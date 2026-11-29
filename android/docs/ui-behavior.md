@@ -8,6 +8,9 @@ document records Android adaptations; actionable code rules are in
 
 `LauncherShell` renders the selected section through a horizontal pager.
 Explicit navigation and settled swipe pages synchronize with `NavigationStore`.
+A slow swipe changes section once it travels `SectionSwipeDistance` (80 dp),
+or half the page when the page is narrower than twice that distance; a fast
+fling changes section in its direction. One gesture changes at most one section.
 Back returns a non-Home section to Home; at Home it is left to the system.
 
 Navigation uses a rail when measured width and height allow it, otherwise a

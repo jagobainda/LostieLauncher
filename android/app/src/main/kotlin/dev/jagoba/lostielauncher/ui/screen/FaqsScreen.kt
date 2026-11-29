@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -74,7 +75,7 @@ fun FaqsScreen(modifier: Modifier = Modifier, viewModel: FaqsViewModel = hiltVie
     Column(
         modifier
             .fillMaxSize()
-            .recalculateWindowInsets()
+            .recalculateNonNegativeWindowInsets()
             .imePadding()
             .padding(
                 horizontal = LauncherSpacing.Screen,
@@ -110,6 +111,9 @@ fun FaqsScreen(modifier: Modifier = Modifier, viewModel: FaqsViewModel = hiltVie
         }
     }
 }
+
+private fun Modifier.recalculateNonNegativeWindowInsets(): Modifier =
+    recalculateWindowInsets().consumeWindowInsets(WindowInsets())
 
 @Composable
 private fun FaqsSearchBar(query: TextFieldState, modifier: Modifier = Modifier) {

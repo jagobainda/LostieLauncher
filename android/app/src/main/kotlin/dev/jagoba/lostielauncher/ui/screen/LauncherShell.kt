@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -27,7 +28,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -305,7 +309,15 @@ private fun SectionPager(
     LaunchedEffect(pagerState) {
         snapshotFlow { SECTIONS[pagerState.settledPage] }.collect { if (it != section) navigate(it) }
     }
-    HorizontalPager(pagerState) { page ->
+    val density = LocalDensity.current
+    val pageWidth by remember(pagerState, density) {
+        derivedStateOf { with(density) { pagerState.layoutInfo.pageSize.toDp() } }
+    }
+    val swipeThreshold = sectionSwipeThreshold(LauncherSizes.SectionSwipeDistance, pageWidth)
+    val flingBehavior = key(swipeThreshold) {
+        PagerDefaults.flingBehavior(state = pagerState, snapPositionalThreshold = swipeThreshold)
+    }
+    HorizontalPager(pagerState, flingBehavior = flingBehavior) { page ->
         SectionContent(SECTIONS[page], state, onRefresh) { content(SECTIONS[page]) }
     }
 }
