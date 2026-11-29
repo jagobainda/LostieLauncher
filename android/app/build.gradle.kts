@@ -140,6 +140,10 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
+val advisoryConstraints = rootProject.buildscript.configurations["classpath"].dependencyConstraints
+    .matching { it.reason.orEmpty().startsWith("GHSA-") }
+listOf("androidLintTool", "ksp").forEach { configurations[it].dependencyConstraints.addAll(advisoryConstraints) }
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
