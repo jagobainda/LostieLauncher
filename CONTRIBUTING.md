@@ -110,9 +110,13 @@ Android game setup and launcher updates use separate configurations:
   setup; recommended updates do not. The fallback minimum is defined in that
   module.
 - [Update module](android/app/src/main/kotlin/dev/jagoba/lostielauncher/core/di/UpdateModule.kt):
-  `public/android/latest.json` provides `versionName` and `downloadUrl` for
-  launcher updates. The APK installer validates the package and version before
-  handing off to Android, which checks the signing key.
+  `public/android/latest.json` provides `versionName`, `downloadUrl` and an
+  optional `minimumVersion` for launcher updates. When `minimumVersion` is
+  valid, the installed launcher is older and the offered release is at least
+  that version, the update is required: the prompt has a single OK button and
+  cannot be dismissed. An invalid `minimumVersion`, or one newer than
+  `versionName`, is logged and ignored. The APK installer validates the package
+  and version before handing off to Android, which checks the signing key.
 
 ## 🔀 Git workflow
 
@@ -354,7 +358,8 @@ Publish in this order:
 2. Build the release with the existing release key.
 3. Upload the APK from `android/release/`.
 4. Update `public/android/latest.json` with the new `versionName` and HTTPS
-   `downloadUrl` only after the APK is available.
+   `downloadUrl` only after the APK is available. Set `minimumVersion` only to
+   force older launchers to update; it must not be newer than `versionName`.
 
 Self-update compares `versionName`; Android also rejects a downgrade in
 `versionCode`. Changing either alone is insufficient.

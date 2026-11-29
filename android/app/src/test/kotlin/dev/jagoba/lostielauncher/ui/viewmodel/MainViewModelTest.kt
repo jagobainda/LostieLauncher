@@ -61,9 +61,11 @@ class MainViewModelTest {
     }
     private val launcherOffer = MutableStateFlow<String?>(null)
     private val launcherDownload = MutableStateFlow<ApkDownloadState>(ApkDownloadState.Checking)
+    private val launcherRequired = MutableStateFlow(false)
     private val launcherUpdate = mockk<LauncherUpdateService>(relaxed = true) {
         every { offeredVersion } returns launcherOffer
         every { download } returns launcherDownload
+        every { updateRequired } returns launcherRequired
     }
 
     @BeforeEach
@@ -339,6 +341,34 @@ class MainViewModelTest {
         runCurrent()
         sut.state.value.launcherUpdatePrompt shouldBe "1.1.0"
     }
+
+    @Test
+    fun `a required launcher update waits for the welcome and game downloads and outlives a cancelled installer`() =
+        runTest(dispatcher) {
+            settings.current.value = AppSettings(hasSeenWelcome = false)
+            launcherOffer.value = "1.1.0"
+            launcherRequired.value = true
+            launcherDownload.value = ApkDownloadState.Available
+            val sut = createSut()
+            runCurrent()
+            sut.state.value.launcherUpdatePrompt shouldBe null
+
+            sut.dismissWelcome()
+            downloads.current.value = listOf(testDownload(testGame(), DownloadStatus.DOWNLOADING))
+            runCurrent()
+            sut.state.value.launcherUpdatePrompt shouldBe null
+
+            downloads.current.value = emptyList()
+            runCurrent()
+            sut.state.value.launcherUpdatePrompt shouldBe "1.1.0"
+            sut.state.value.launcherUpdateRequired shouldBe true
+
+            launcherDownload.value = ApkDownloadState.Cancelled
+            runCurrent()
+            sut.state.value.launcherUpdateCancelled shouldBe true
+            sut.state.value.launcherUpdatePrompt shouldBe "1.1.0"
+            sut.state.value.launcherUpdateRequired shouldBe true
+        }
 
     @Test
     fun `follows the launcher update download in the title bar and reports its failure`() = runTest(dispatcher) {

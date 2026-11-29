@@ -43,6 +43,7 @@ interface Strings {
     val uninstallMaybeRunningMessage: String
     val updateAvailableTitle: String
     val updateAvailableMessage: String
+    val updateRequiredMessage: String
     val settingsGeneral: String
     val settingsAppearance: String
     val settingsAutoUpdate: String

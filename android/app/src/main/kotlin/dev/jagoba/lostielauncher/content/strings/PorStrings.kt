@@ -37,6 +37,7 @@ internal object PorStrings : Strings {
     override val uninstallMaybeRunningMessage = "Parece que {0} está em uso por outro programa (o próprio jogo, um antivírus ou o explorador de arquivos). Se desinstalar agora, alguns arquivos podem não ser apagados. Deseja continuar mesmo assim?"
     override val updateAvailableTitle = "Atualização do launcher disponível"
     override val updateAvailableMessage = "Nova versão {0} disponível. Baixar e instalar?"
+    override val updateRequiredMessage = "A versão {0} é obrigatória para continuar usando o launcher. Ela será baixada e instalada ao confirmar."
     override val settingsGeneral = "Geral"
     override val settingsAppearance = "Aparência"
     override val settingsAutoUpdate = "Atualizações automáticas"

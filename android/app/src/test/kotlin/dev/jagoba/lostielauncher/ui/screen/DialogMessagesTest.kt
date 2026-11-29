@@ -210,6 +210,28 @@ class DialogMessagesTest {
     }
 
     @Test
+    fun `a required launcher update offers only OK with the required version and cannot be dismissed`() {
+        val required = MessageBoxSpec(
+            strings.updateAvailableTitle,
+            "Version 1.1.0 is required to keep using the launcher. " +
+                "It will be downloaded and installed when you press OK.",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.UPDATE,
+            protectFromOverlays = true,
+            dismissible = false,
+        )
+
+        launcherUpdateMessageBox(
+            MainUiState(launcherUpdatePrompt = "1.1.0", launcherUpdateRequired = true),
+            strings,
+        ) shouldBe required
+        launcherUpdateMessageBox(
+            MainUiState(launcherUpdatePrompt = "1.1.0", launcherUpdateRequired = true, launcherUpdateCancelled = true),
+            strings,
+        ) shouldBe required
+    }
+
+    @Test
     fun `a failed launcher update download shows the download error before any prompt`() {
         launcherUpdateMessageBox(
             MainUiState(
@@ -282,6 +304,10 @@ class DialogMessagesTest {
                 localized,
             ).shouldNotBeNull().spec +
             launcherUpdateMessageBox(MainUiState(launcherUpdatePrompt = "1.1.0"), localized).shouldNotBeNull() +
+            launcherUpdateMessageBox(
+                MainUiState(launcherUpdatePrompt = "1.1.0", launcherUpdateRequired = true),
+                localized,
+            ).shouldNotBeNull() +
             installPermissionMessageBox(localized) +
             installCancelledMessageBox(localized) +
             SettingsNotice.entries.map { it.messageBox(localized) }

@@ -160,13 +160,17 @@ internal fun LauncherDialog(
     footerBackground: Color = Color.Transparent,
     secure: Boolean = false,
     protectFromOverlays: Boolean = false,
+    dismissible: Boolean = true,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalLauncherColors.current
     val preferredHeight = Modifier.heightIn(min = minHeight, max = maxHeight)
+    val onClose = onDismiss.takeIf { dismissible }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
+            dismissOnBackPress = dismissible,
+            dismissOnClickOutside = dismissible,
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
             securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit,
@@ -192,9 +196,9 @@ internal fun LauncherDialog(
                     .border(LauncherBorders.Thin, colors.primaryFg),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (!compact) DialogTitleBar(icon, title, onDismiss)
+                if (!compact) DialogTitleBar(icon, title, onClose)
                 Column(Modifier.weight(1f, fill = !centerBody).verticalScroll(rememberScrollState())) {
-                    if (compact) DialogTitleBar(icon, title, onDismiss)
+                    if (compact) DialogTitleBar(icon, title, onClose)
                     body()
                 }
                 Row(
@@ -213,7 +217,7 @@ internal fun LauncherDialog(
 }
 
 @Composable
-private fun DialogTitleBar(@DrawableRes icon: Int, title: String, onClose: () -> Unit) {
+private fun DialogTitleBar(@DrawableRes icon: Int, title: String, onClose: (() -> Unit)?) {
     val colors = LocalLauncherColors.current
     val interactions = remember { MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
@@ -241,20 +245,29 @@ private fun DialogTitleBar(@DrawableRes icon: Int, title: String, onClose: () ->
                 .padding(start = LauncherSpacing.Medium, top = LauncherSpacing.Small, bottom = LauncherSpacing.Small)
                 .weight(1f),
         )
-        Box(
-            Modifier
-                .size(LauncherSizes.TitleBarButton)
-                .background(if (hovered || pressed) FixedColors.WindowsClose else Color.Transparent)
-                .semantics { contentDescription = closeLabel }
-                .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_dialog_close),
-                contentDescription = null,
-                tint = colors.secondaryFg,
-                modifier = Modifier.size(LauncherSizes.DialogCloseIcon),
-            )
+        if (onClose == null) {
+            Spacer(Modifier.width(LauncherSpacing.Card))
+        } else {
+            Box(
+                Modifier
+                    .size(LauncherSizes.TitleBarButton)
+                    .background(if (hovered || pressed) FixedColors.WindowsClose else Color.Transparent)
+                    .semantics { contentDescription = closeLabel }
+                    .clickable(
+                        interactionSource = interactions,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClose,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_dialog_close),
+                    contentDescription = null,
+                    tint = colors.secondaryFg,
+                    modifier = Modifier.size(LauncherSizes.DialogCloseIcon),
+                )
+            }
         }
     }
 }

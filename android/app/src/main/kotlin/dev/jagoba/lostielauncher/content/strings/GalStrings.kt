@@ -37,6 +37,7 @@ internal object GalStrings : Strings {
     override val uninstallMaybeRunningMessage = "Parece que {0} está en uso por outro programa (o propio xogo, un antivirus ou o explorador de ficheiros). Se o desinstalas agora é posible que queden ficheiros sen borrar. Queres continuar de todos os xeitos?"
     override val updateAvailableTitle = "Actualización do launcher dispoñible"
     override val updateAvailableMessage = "Nova versión {0} dispoñible. Descargar e instalar?"
+    override val updateRequiredMessage = "A versión {0} é obrigatoria para seguir usando o launcher. Descargarase e instalarase ao aceptar."
     override val settingsGeneral = "Xeral"
     override val settingsAppearance = "Aparencia"
     override val settingsAutoUpdate = "Actualizacións automáticas"

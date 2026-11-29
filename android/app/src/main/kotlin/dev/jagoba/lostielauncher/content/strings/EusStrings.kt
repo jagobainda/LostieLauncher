@@ -37,6 +37,7 @@ internal object EusStrings : Strings {
     override val uninstallMaybeRunningMessage = "Badirudi {0} beste programa batek erabiltzen duela (jokoa bera, antibirus bat edo fitxategi-arakatzailea). Orain desinstalatzen baduzu, baliteke fitxategi batzuk ezabatu gabe geratzea. Jarraitu nahi duzu?"
     override val updateAvailableTitle = "Launcher-aren eguneraketa eskuragarri"
     override val updateAvailableMessage = "{0} bertsio berria eskuragarri. Deskargatu eta instalatu?"
+    override val updateRequiredMessage = "{0} bertsioa derrigorrezkoa da launcher-a erabiltzen jarraitzeko. Onartzean deskargatu eta instalatuko da."
     override val settingsGeneral = "Orokorra"
     override val settingsAppearance = "Itxura"
     override val settingsAutoUpdate = "Eguneraketa automatikoak"

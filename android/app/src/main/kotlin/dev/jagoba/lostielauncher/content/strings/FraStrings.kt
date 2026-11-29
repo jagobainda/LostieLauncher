@@ -37,6 +37,7 @@ internal object FraStrings : Strings {
     override val uninstallMaybeRunningMessage = "{0} semble être utilisé par un autre programme (le jeu lui-même, un antivirus ou l'explorateur de fichiers). Si vous le désinstallez maintenant, des fichiers pourraient rester. Voulez-vous continuer quand même ?"
     override val updateAvailableTitle = "Mise à jour du launcher disponible"
     override val updateAvailableMessage = "Nouvelle version {0} disponible. Télécharger et installer ?"
+    override val updateRequiredMessage = "La version {0} est obligatoire pour continuer à utiliser le launcher. Elle sera téléchargée et installée après validation."
     override val settingsGeneral = "Général"
     override val settingsAppearance = "Apparence"
     override val settingsAutoUpdate = "Mises à jour automatiques"

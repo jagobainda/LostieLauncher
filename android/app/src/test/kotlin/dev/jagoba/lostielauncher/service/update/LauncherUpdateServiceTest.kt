@@ -30,6 +30,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
 
 @DisplayName("LauncherUpdateService")
@@ -334,8 +335,159 @@ class LauncherUpdateServiceTest {
         installer.parentFile?.exists() shouldBe false
     }
 
-    private fun serveRelease(version: String, url: String = APK_URL) {
-        server.enqueue(MockResponse.Builder().body("""{"versionName":"$version","downloadUrl":"$url"}""").build())
+    @Test
+    fun `a minimum above the installed version makes the update required`() = runTest(dispatcher) {
+        serveRelease("1.1.0", minimum = "1.1.0")
+        val sut = createSut()
+
+        sut.refresh()
+
+        sut.offeredVersion.value shouldBe "1.1.0"
+        sut.updateRequired.value shouldBe true
+        sut.download.value shouldBe ApkDownloadState.Available
+    }
+
+    @Test
+    fun `an unknown installed version never makes the update required`() = runTest(dispatcher) {
+        every { packages.installedPackage(PACKAGE) } returns null
+        serveRelease("1.1.0", minimum = "1.1.0")
+        val sut = createSut()
+
+        sut.refresh()
+
+        sut.offeredVersion.value shouldBe "1.1.0"
+        sut.updateRequired.value shouldBe false
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = ["1.0.0", "0.9.0"])
+    fun `the update stays optional without a minimum or once the installed version meets it`(minimum: String?) =
+        runTest(dispatcher) {
+            serveRelease("1.1.0", minimum = minimum)
+            val sut = createSut()
+
+            sut.refresh()
+
+            sut.offeredVersion.value shouldBe "1.1.0"
+            sut.updateRequired.value shouldBe false
+            verify(exactly = 0) { logger.error(any(), any()) }
+        }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["latest", "1.2.0"])
+    fun `an invalid minimum or one above the offered release is logged once and the update stays optional`(
+        minimum: String,
+    ) = runTest(dispatcher) {
+        serveRelease("1.1.0", minimum = minimum)
+        val sut = createSut()
+
+        sut.refresh()
+        sut.refresh()
+
+        sut.offeredVersion.value shouldBe "1.1.0"
+        sut.updateRequired.value shouldBe false
+        verify(exactly = 1) {
+            logger.error(
+                "Launcher release feed minimum version $minimum is invalid or newer than 1.1.0; " +
+                    "the update is optional.",
+            )
+        }
+    }
+
+    @Test
+    fun `a feed that could not be read requires nothing`() = runTest(dispatcher) {
+        server.enqueue(MockResponse.Builder().code(500).build())
+        val sut = createSut()
+
+        sut.refresh()
+
+        sut.offeredVersion.value shouldBe null
+        sut.updateRequired.value shouldBe false
+    }
+
+    @Test
+    fun `a required update cannot be declined`() = runTest(dispatcher) {
+        serveRelease("1.1.0", minimum = "1.1.0")
+        val sut = createSut()
+        sut.refresh()
+
+        sut.decline()
+        sut.refresh()
+
+        sut.offeredVersion.value shouldBe "1.1.0"
+        sut.updateRequired.value shouldBe true
+        verify(exactly = 0) { logger.info("Update to 1.1.0 declined by user.") }
+    }
+
+    @Test
+    fun `refusing the unknown-sources permission returns to the required update`() = runTest(dispatcher) {
+        serveRelease("1.1.0", minimum = "1.1.0")
+        installer.parentFile?.mkdirs()
+        installer.writeText("apk")
+        every { packages.archivePackage(installer, PACKAGE) } returns SignedApk("1.1.0", setOf("official"))
+        every { packages.canRequestPackageInstalls() } returns false
+        val sut = createSut()
+        sut.refresh()
+
+        sut.install()
+        sut.dismissPermissionRequest()
+
+        sut.download.value shouldBe ApkDownloadState.Available
+        sut.offeredVersion.value shouldBe "1.1.0"
+        sut.updateRequired.value shouldBe true
+    }
+
+    @Test
+    fun `cancelling the system installer keeps the required update and lets it start again`() = runTest(dispatcher) {
+        serveRelease("1.1.0", minimum = "1.1.0")
+        installer.parentFile?.mkdirs()
+        installer.writeText("apk")
+        every { packages.archivePackage(installer, PACKAGE) } returns SignedApk("1.1.0", setOf("official"))
+        val sut = createSut()
+        sut.refresh()
+        sut.install()
+
+        sut.refresh()
+        sut.decline()
+
+        sut.download.value shouldBe ApkDownloadState.Cancelled
+        sut.offeredVersion.value shouldBe "1.1.0"
+        sut.updateRequired.value shouldBe true
+        sut.install()
+        sut.download.value shouldBe ApkDownloadState.Installing
+    }
+
+    @Test
+    fun `acknowledging a failed required update hides it for this session only`() = runTest(dispatcher) {
+        serveRelease("1.1.0", minimum = "1.1.0")
+        serveRelease("1.1.0", minimum = "1.1.0")
+        coEvery { transfer.download(any(), any()) } returns DownloadTransferResult.Failed("boom")
+        val sut = createSut()
+        sut.refresh()
+        sut.install()
+
+        sut.acknowledgeFailure()
+        sut.refresh()
+
+        sut.offeredVersion.value shouldBe null
+        sut.updateRequired.value shouldBe false
+        verify(exactly = 1) {
+            logger.info("Required update to 1.1.0 failed; it will be offered again on the next start.")
+        }
+        val restarted = createSut()
+        restarted.refresh()
+        restarted.offeredVersion.value shouldBe "1.1.0"
+        restarted.updateRequired.value shouldBe true
+    }
+
+    private fun serveRelease(version: String, url: String = APK_URL, minimum: String? = null) {
+        val minimumField = minimum?.let { ",\"minimumVersion\":\"$it\"" }.orEmpty()
+        server.enqueue(
+            MockResponse.Builder()
+                .body("""{"versionName":"$version","downloadUrl":"$url"$minimumField}""")
+                .build(),
+        )
     }
 
     private companion object {

@@ -37,6 +37,7 @@ internal object EspStrings : Strings {
     override val uninstallMaybeRunningMessage = "Parece que {0} está en uso por otro programa (el propio juego, un antivirus o el explorador de archivos). Si lo desinstalas ahora es posible que queden archivos sin borrar. ¿Quieres continuar de todas formas?"
     override val updateAvailableTitle = "Actualización del launcher disponible"
     override val updateAvailableMessage = "Nueva versión {0} disponible. ¿Descargar e instalar?"
+    override val updateRequiredMessage = "La versión {0} es obligatoria para seguir usando el launcher. Se descargará e instalará al aceptar."
     override val settingsGeneral = "General"
     override val settingsAppearance = "Apariencia"
     override val settingsAutoUpdate = "Actualizaciones automáticas"

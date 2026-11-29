@@ -37,6 +37,7 @@ internal object CatStrings : Strings {
     override val uninstallMaybeRunningMessage = "Sembla que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si el desinstal·les ara, pot ser que quedin fitxers sense esborrar. Vols continuar igualment?"
     override val updateAvailableTitle = "Actualització del launcher disponible"
     override val updateAvailableMessage = "Nova versió {0} disponible. Descarregar i instal·lar?"
+    override val updateRequiredMessage = "La versió {0} és obligatòria per continuar utilitzant el launcher. Es descarregarà i s'instal·larà en acceptar."
     override val settingsGeneral = "General"
     override val settingsAppearance = "Aparença"
     override val settingsAutoUpdate = "Actualitzacions automàtiques"

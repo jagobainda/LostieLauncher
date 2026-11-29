@@ -34,6 +34,12 @@ fun LauncherUpdateDialogs(
             onDismiss = onDismissPermission,
         )
 
+        !spec.dismissible -> LauncherMessageBox(
+            spec = spec,
+            onConfirm = onAccept,
+            onDismiss = {},
+        )
+
         else -> LauncherMessageBox(
             spec = spec,
             onConfirm = onAccept,
@@ -46,6 +52,15 @@ internal fun launcherUpdateMessageBox(state: MainUiState, strings: Strings): Mes
     state.launcherUpdateFailed -> errorMessageBox(strings.downloadErrorTitle, strings.downloadErrorMessage)
 
     state.launcherUpdatePermissionRequired -> installPermissionMessageBox(strings)
+
+    state.launcherUpdateRequired && state.launcherUpdatePrompt != null -> MessageBoxSpec(
+        strings.updateAvailableTitle,
+        strings.updateRequiredMessage.withArgs(state.launcherUpdatePrompt),
+        MessageBoxButtons.OK,
+        MessageBoxIcon.UPDATE,
+        protectFromOverlays = true,
+        dismissible = false,
+    )
 
     state.launcherUpdateCancelled -> installCancelledMessageBox(strings)
 

@@ -5,6 +5,8 @@ import dev.jagoba.lostielauncher.model.ApkTarget
 import dev.jagoba.lostielauncher.model.LauncherUpdateOptions
 import dev.jagoba.lostielauncher.service.apk.ApkReleaseInstallerFactory
 import dev.jagoba.lostielauncher.util.log.Logger
+import dev.jagoba.lostielauncher.util.policy.ApkUpdateRequirement
+import dev.jagoba.lostielauncher.util.policy.ApkVersionPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ sealed interface LauncherUpdateCheckResult {
 
 interface LauncherUpdateService {
     val offeredVersion: StateFlow<String?>
+    val updateRequired: StateFlow<Boolean>
     val download: StateFlow<ApkDownloadState>
 
     suspend fun refresh()
@@ -59,10 +62,15 @@ internal class DefaultLauncherUpdateService @Inject constructor(
     private val gate = Mutex()
     private val mutableOfferedVersion = MutableStateFlow<String?>(null)
     override val offeredVersion: StateFlow<String?> = mutableOfferedVersion.asStateFlow()
+    private val mutableUpdateRequired = MutableStateFlow(false)
+    override val updateRequired: StateFlow<Boolean> = mutableUpdateRequired.asStateFlow()
     override val download: StateFlow<ApkDownloadState> = installer.download
 
     @Volatile
     private var answered: String? = null
+
+    @Volatile
+    private var requirement = ApkUpdateRequirement.OPTIONAL
 
     private val currentOffered: String? get() = installer.offered?.versionName
 
@@ -96,10 +104,11 @@ internal class DefaultLauncherUpdateService @Inject constructor(
 
     override fun dismissPermissionRequest() {
         installer.dismissPermissionRequest()
-        currentOffered?.let(::answer)
+        if (!updateRequired.value) currentOffered?.let(::answer)
     }
 
     override fun decline() {
+        if (updateRequired.value) return
         val version = currentOffered ?: return
         logger.info("Update to $version declined by user.")
         installer.dismissCancelled()
@@ -107,8 +116,11 @@ internal class DefaultLauncherUpdateService @Inject constructor(
     }
 
     override fun acknowledgeFailure() {
+        val required = updateRequired.value
         installer.acknowledgeFailure()
-        currentOffered?.let(::answer)
+        val version = currentOffered ?: return
+        if (required) logger.info("Required update to $version failed; it will be offered again on the next start.")
+        answer(version)
     }
 
     private suspend fun read(force: Boolean): Boolean {
@@ -117,11 +129,11 @@ internal class DefaultLauncherUpdateService @Inject constructor(
     }
 
     private suspend fun evaluate(settleInstalling: Boolean): String? {
-        val version = installer.settle(
-            installer.installedPackage()?.version,
-            null,
-            settleInstalling = settleInstalling,
-        )?.versionName
+        val installedVersion = installer.installedPackage()?.version
+        val offered = installer.settle(installedVersion, null, settleInstalling = settleInstalling)
+        requirement = offered?.let { ApkVersionPolicy.requirement(it.versionName, installedVersion, it.minimumVersion) }
+            ?: ApkUpdateRequirement.OPTIONAL
+        val version = offered?.versionName
         if (version == null) installer.deleteInstaller()
         publish()
         return version
@@ -133,10 +145,18 @@ internal class DefaultLauncherUpdateService @Inject constructor(
     }
 
     private fun publish() {
-        mutableOfferedVersion.value = currentOffered?.takeIf { it != answered }
+        val version = currentOffered?.takeIf { it != answered }
+        mutableUpdateRequired.value = version != null && requirement == ApkUpdateRequirement.REQUIRED
+        mutableOfferedVersion.value = version
     }
 
     private fun logOutcome(version: String?) {
+        if (requirement == ApkUpdateRequirement.INVALID_MINIMUM) {
+            logger.error(
+                "Launcher release feed minimum version ${installer.offered?.minimumVersion} is invalid or newer " +
+                    "than $version; the update is optional.",
+            )
+        }
         logger.info(if (version == null) "No updates available." else "Update available: $version.")
     }
 }

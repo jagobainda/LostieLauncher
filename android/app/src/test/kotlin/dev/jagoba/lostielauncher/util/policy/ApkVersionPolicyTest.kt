@@ -79,6 +79,30 @@ class ApkVersionPolicyTest {
         ApkVersionPolicy.isOffered(release, installed, null) shouldBe offered
     }
 
+    @ParameterizedTest(name = "release {0}, installed {1}, minimum {2} -> {3}")
+    @CsvSource(
+        "1.2.0, 1.0.0, , OPTIONAL",
+        "1.2.0, 1.0.0, 1.1.0, REQUIRED",
+        "1.2.0, 1.0.0, 1.2.0, REQUIRED",
+        "1.2.0, 1.1.0-beta1, 1.1.0, REQUIRED",
+        "1.2.0, 1.1.0, 1.1.0, OPTIONAL",
+        "1.2.0, 1.1.5, v1.1.0, OPTIONAL",
+        "1.2.0, 1.0.0, 1.3.0, INVALID_MINIMUM",
+        "1.2.0, 1.0.0, latest, INVALID_MINIMUM",
+        "1.2.0, 1.0.0, '', INVALID_MINIMUM",
+        "1.2.0, , 1.1.0, OPTIONAL",
+        "1.2.0, unknown, 1.1.0, OPTIONAL",
+        "1.2.0, , 1.3.0, INVALID_MINIMUM",
+    )
+    fun `requires the update only below a minimum that the offered release satisfies`(
+        release: String,
+        installed: String?,
+        minimum: String?,
+        expected: String,
+    ) {
+        ApkVersionPolicy.requirement(release, installed, minimum) shouldBe ApkUpdateRequirement.valueOf(expected)
+    }
+
     private companion object {
         const val MINIMUM = "0.4.0"
     }

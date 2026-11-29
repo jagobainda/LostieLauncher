@@ -37,6 +37,7 @@ internal object EngStrings : Strings {
     override val uninstallMaybeRunningMessage = "{0} looks like it is in use by another program (the game itself, an antivirus or the file explorer). Uninstalling now may leave files behind. Do you want to continue anyway?"
     override val updateAvailableTitle = "Launcher update available"
     override val updateAvailableMessage = "New version {0} available. Download and install?"
+    override val updateRequiredMessage = "Version {0} is required to keep using the launcher. It will be downloaded and installed when you press OK."
     override val settingsGeneral = "General"
     override val settingsAppearance = "Appearance"
     override val settingsAutoUpdate = "Automatic updates"
