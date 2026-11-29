@@ -485,10 +485,6 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { record(downloads.pause(gameId)) }
     }
 
-    fun resume(gameId: String) {
-        viewModelScope.launch { record(downloads.resume(gameId)) }
-    }
-
     fun requestCancel(gameId: String) {
         if (find(gameId)?.canCancel != true) return
         updateTransient { it.copy(pendingCancelGameId = gameId) }
