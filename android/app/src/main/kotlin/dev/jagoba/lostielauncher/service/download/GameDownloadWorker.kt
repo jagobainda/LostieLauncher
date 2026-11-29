@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import dagger.hilt.android.EntryPointAccessors
 import dev.jagoba.lostielauncher.content.Strings
 import dev.jagoba.lostielauncher.content.stringsFor
+import dev.jagoba.lostielauncher.model.DownloadStatus
 import dev.jagoba.lostielauncher.model.GameInstallationResult
 import kotlinx.coroutines.flow.first
 
@@ -48,6 +49,10 @@ internal class GameDownloadWorker(appContext: Context, parameters: WorkerParamet
 
         override suspend fun notifyResult(displayName: String, result: GameInstallationResult) {
             dependencies.foregroundInfoFactory().notifyResult(displayName, result, strings())
+        }
+
+        override suspend fun notifyTransferResult(displayName: String, status: DownloadStatus) {
+            dependencies.foregroundInfoFactory().notifyTransferResult(displayName, status, strings())
         }
 
         override fun clearResult(displayName: String) {

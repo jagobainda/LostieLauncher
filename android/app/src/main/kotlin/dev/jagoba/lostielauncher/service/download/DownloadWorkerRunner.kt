@@ -31,6 +31,8 @@ internal interface DownloadWorkerRuntime {
 
     suspend fun notifyResult(displayName: String, result: GameInstallationResult)
 
+    suspend fun notifyTransferResult(displayName: String, status: DownloadStatus)
+
     fun clearResult(displayName: String)
 }
 
@@ -86,7 +88,7 @@ internal class DownloadWorkerRunner @Inject constructor(
                 throw cancelled
             } catch (error: Exception) {
                 logger.error("Download worker failed for $gameId.", error)
-                finish(entity, workId, DownloadStatus.FAILED, error.message)
+                finish(entity, workId, runtime, DownloadStatus.FAILED, error.message)
             } finally {
                 withContext(NonCancellable) { notifications.clearFallback() }
             }
@@ -128,6 +130,7 @@ internal class DownloadWorkerRunner @Inject constructor(
             expectedStatuses = DownloadStatus.TransferringNames,
         )
         if (changed == 0) return DownloadWorkerOutcome.SUCCESS
+        runtime.clearResult(entity.displayName)
         val initialProgress = DownloadProgress(
             percent = entity.percent,
             bytesPerSecond = 0.0,
@@ -147,6 +150,7 @@ internal class DownloadWorkerRunner @Inject constructor(
                 finish(
                     entity,
                     workId,
+                    runtime,
                     DownloadStatus.PERMISSION_DENIED,
                     PERMISSION_DENIED_MESSAGE,
                     clearSensitiveData = true,
@@ -156,6 +160,7 @@ internal class DownloadWorkerRunner @Inject constructor(
             is DownloadTransferResult.Failed -> finish(
                 entity,
                 workId,
+                runtime,
                 DownloadStatus.FAILED,
                 result.message,
             )
@@ -223,13 +228,7 @@ internal class DownloadWorkerRunner @Inject constructor(
             clearSensitiveData = installed,
         )
         notifications.clearFallback()
-        try {
-            runtime.notifyResult(entity.displayName, result)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            logger.error("Installation result could not be notified for ${entity.gameId}.", error)
-        }
+        publishResult(entity) { runtime.notifyResult(entity.displayName, result) }
         return if (installed) DownloadWorkerOutcome.SUCCESS else DownloadWorkerOutcome.FAILURE
     }
 
@@ -312,12 +311,13 @@ internal class DownloadWorkerRunner @Inject constructor(
     private suspend fun finish(
         entity: DownloadEntity,
         workId: String,
+        runtime: DownloadWorkerRuntime,
         status: DownloadStatus,
         errorMessage: String?,
         clearSensitiveData: Boolean = false,
     ): DownloadWorkerOutcome {
         logger.error("Download failed: ${entity.gameId} ($status): $errorMessage")
-        dao.finish(
+        val changed = dao.finish(
             gameId = entity.gameId,
             workId = workId,
             expectedStatus = DownloadStatus.DOWNLOADING.name,
@@ -325,7 +325,18 @@ internal class DownloadWorkerRunner @Inject constructor(
             errorMessage = errorMessage,
             clearSensitiveData = clearSensitiveData,
         )
+        if (changed > 0) publishResult(entity) { runtime.notifyTransferResult(entity.displayName, status) }
         return DownloadWorkerOutcome.FAILURE
+    }
+
+    private suspend fun publishResult(entity: DownloadEntity, notify: suspend () -> Unit) {
+        try {
+            notify()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            logger.error("Download result could not be notified for ${entity.gameId}.", error)
+        }
     }
 
     private suspend fun deleteArtifacts(entity: DownloadEntity) {

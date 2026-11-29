@@ -84,10 +84,12 @@ installation keeps its archive, except after a hash failure. The card offers
 Retry, which installs the kept archive or downloads it again when it is gone,
 and Cancel, which deletes it; the cache purge removes an abandoned archive. The
 worker ends with a notification of the result: installed, failed or missing
-storage access. When a worker starts in the background on Android 12+ (for
-example after a reboot on Android 15+, where a `dataSync` foreground service
-cannot start from `BOOT_COMPLETED`), it posts a regular progress notification
-instead of promoting immediately, upgrades to a foreground service if the
+storage access, for the installation and also for a failed transfer. A
+cancelled, paused or system-interrupted download posts none, and starting a
+download or installation removes the previous result. When a worker starts in
+the background on Android 12+ (for example after a reboot on Android 15+,
+where a `dataSync` foreground service cannot start from `BOOT_COMPLETED`), it
+posts a regular progress notification instead of promoting immediately, upgrades to a foreground service if the
 launcher enters the foreground while it is still running, and clears the
 fallback notification when it stops. Desktop instead returns the card to
 Download and has no final notification.

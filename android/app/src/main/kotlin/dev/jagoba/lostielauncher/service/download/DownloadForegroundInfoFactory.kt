@@ -13,6 +13,7 @@ import androidx.work.ForegroundInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.jagoba.lostielauncher.R
 import dev.jagoba.lostielauncher.content.Strings
+import dev.jagoba.lostielauncher.model.DownloadStatus
 import dev.jagoba.lostielauncher.model.GameInstallationResult
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +26,8 @@ internal interface DownloadForegroundInfoFactory {
     fun clearProgress(displayName: String)
 
     fun notifyResult(displayName: String, result: GameInstallationResult, strings: Strings)
+
+    fun notifyTransferResult(displayName: String, status: DownloadStatus, strings: Strings)
 
     fun clearResult(displayName: String)
 }
@@ -68,7 +71,19 @@ internal class AndroidDownloadForegroundInfoFactory @Inject constructor(
     }
 
     override fun notifyResult(displayName: String, result: GameInstallationResult, strings: Strings) {
-        val text = installationResultNotificationText(result, strings) ?: return
+        publishResult(displayName, installationResultNotificationText(result, strings), strings)
+    }
+
+    override fun notifyTransferResult(displayName: String, status: DownloadStatus, strings: Strings) {
+        publishResult(displayName, transferResultNotificationText(status, strings), strings)
+    }
+
+    override fun clearResult(displayName: String) {
+        notificationManager.cancel(resultNotificationId(displayName))
+    }
+
+    private fun publishResult(displayName: String, text: String?, strings: Strings) {
+        if (text == null) return
         val notification = notificationBuilder(strings)
             .setContentTitle(displayName)
             .setContentText(text)
@@ -76,10 +91,6 @@ internal class AndroidDownloadForegroundInfoFactory @Inject constructor(
             .setAutoCancel(true)
             .build()
         notificationManager.notify(resultNotificationId(displayName), notification)
-    }
-
-    override fun clearResult(displayName: String) {
-        notificationManager.cancel(resultNotificationId(displayName))
     }
 
     private fun progressNotification(
