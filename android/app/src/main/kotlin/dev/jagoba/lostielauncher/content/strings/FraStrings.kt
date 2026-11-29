@@ -82,6 +82,7 @@ internal object FraStrings : Strings {
     override val statusVerifying = "Vérification de l'intégrité..."
     override val statusUninstalling = "Désinstallation en cours..."
     override val statusWaitingForConnection = "En attente de connexion..."
+    override val statusWaitingForWifi = "En attente du Wi-Fi..."
     override val statusInstallationPending = "En attente d'installation..."
     override val statusNotSupportedYet = "Pas encore disponible sur Android"
     override val notSupportedYetMessage = "L'installation, le lancement, l'ouverture des dossiers et la désinstallation des jeux ne sont pas encore disponibles dans la version Android."

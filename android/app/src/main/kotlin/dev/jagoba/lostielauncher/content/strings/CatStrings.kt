@@ -82,6 +82,7 @@ internal object CatStrings : Strings {
     override val statusVerifying = "Comprovant integritat..."
     override val statusUninstalling = "Desinstal·lant..."
     override val statusWaitingForConnection = "Esperant connexió..."
+    override val statusWaitingForWifi = "Esperant Wi-Fi..."
     override val statusInstallationPending = "Esperant per instal·lar..."
     override val statusNotSupportedYet = "Encara no disponible a Android"
     override val notSupportedYetMessage = "Instal·lar, jugar, obrir les seves carpetes i desinstal·lar jocs encara no està disponible a la versió d'Android."

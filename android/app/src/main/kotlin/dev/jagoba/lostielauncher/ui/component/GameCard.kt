@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import dev.jagoba.lostielauncher.R
+import dev.jagoba.lostielauncher.content.Strings
 import dev.jagoba.lostielauncher.model.LibraryCardStatus
 import dev.jagoba.lostielauncher.ui.LocalStrings
 import dev.jagoba.lostielauncher.ui.theme.FixedColors
@@ -87,6 +88,7 @@ data class LibraryGameCardState(
     val canPause: Boolean = true,
     val canCancel: Boolean = true,
     val canUpdate: Boolean = true,
+    val waitingForWifi: Boolean = false,
 )
 
 @Immutable
@@ -450,6 +452,13 @@ private fun IndeterminateProgress() {
     )
 }
 
+internal fun downloadProgressDetail(state: LibraryGameCardState, strings: Strings): String? = when {
+    state.status != LibraryCardStatus.DOWNLOADING -> null
+    state.waitingForWifi -> strings.statusWaitingForWifi
+    state.waitingForConnection -> strings.statusWaitingForConnection
+    else -> state.remainingTime?.takeIf { it.isNotEmpty() }
+}
+
 @Composable
 private fun DownloadProgress(state: LibraryGameCardState) {
     val colors = LocalLauncherColors.current
@@ -474,11 +483,7 @@ private fun DownloadProgress(state: LibraryGameCardState) {
 
         else -> "${value.roundToInt()}%"
     }
-    val detail = when {
-        !downloading -> null
-        state.waitingForConnection -> strings.statusWaitingForConnection
-        else -> state.remainingTime?.takeIf { it.isNotEmpty() }
-    }
+    val detail = downloadProgressDetail(state, strings)
     Column {
         if (indeterminate) {
             IndeterminateProgress()

@@ -19,6 +19,8 @@ interface DownloadManager {
 
     suspend fun cancel(gameId: String): DownloadCommandResult
 
+    suspend fun cancelAutomatic()
+
     suspend fun purgeStale(knownGameIds: Set<String>): Int
 
     suspend fun destination(): DownloadDestination

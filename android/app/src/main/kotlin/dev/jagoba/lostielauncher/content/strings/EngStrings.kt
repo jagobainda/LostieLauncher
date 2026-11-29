@@ -82,6 +82,7 @@ internal object EngStrings : Strings {
     override val statusVerifying = "Verifying integrity..."
     override val statusUninstalling = "Uninstalling..."
     override val statusWaitingForConnection = "Waiting for connection..."
+    override val statusWaitingForWifi = "Waiting for Wi-Fi..."
     override val statusInstallationPending = "Waiting to install..."
     override val statusNotSupportedYet = "Not available on Android yet"
     override val notSupportedYetMessage = "Installing, playing and uninstalling games, and opening their folders, is not available in the Android version yet."

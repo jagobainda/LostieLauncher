@@ -33,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 
 @DisplayName("DefaultDownloadManager")
@@ -42,6 +43,7 @@ class DefaultDownloadManagerTest {
     private val fileStore = mockk<DownloadFileStore>()
     private val logger = mockk<Logger>(relaxed = true)
     private val workId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+    private val waitingStatuses = listOf(DownloadStatus.QUEUED.name)
     private val destinationPath = File("downloads/demo.zip").absolutePath
     private val keptDestinationPath = File("downloads/kept.zip").absolutePath
 
@@ -59,11 +61,11 @@ class DefaultDownloadManagerTest {
         every { fileStore.hasArtifacts(any()) } returns true
         every { fileStore.purgeStale(any(), any(), any(), any()) } returns 0
         coEvery { dao.get(any()) } returns null
-        coEvery { dao.countWithStatuses(any()) } returns 0
         coEvery { dao.getWithStatuses(any()) } returns emptyList()
         coEvery { dao.deleteByGameIds(any()) } returns 0
         coEvery { dao.upsert(any()) } returns Unit
         coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+        coEvery { dao.cancelAutomatic(any(), any(), any(), any()) } returns 1
     }
 
     @Test
@@ -79,42 +81,49 @@ class DefaultDownloadManagerTest {
         entity.captured.url shouldBe "https://cdn.test/games/demo/1.zip"
         entity.captured.expectedSha256 shouldBe "a".repeat(64)
         entity.captured.variant shouldBe null
+        entity.captured.automatic shouldBe false
         verify(exactly = 1) { fileStore.deleteArtifacts(destinationPath) }
         verify(exactly = 1) { scheduler.enqueue("demo", workId, false) }
     }
 
     @Test
     fun `enqueues automatic downloads with an unmetered network requirement`() = runTest {
+        val entity = slot<DownloadEntity>()
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
         sut.start(request(requiresUnmeteredNetwork = true)) shouldBe DownloadCommandResult.ACCEPTED
 
+        coVerify(exactly = 1) { dao.upsert(capture(entity)) }
+        entity.captured.automatic shouldBe true
         verify(exactly = 1) { scheduler.enqueue("demo", workId, true) }
     }
 
     @Test
     fun `keeps the unmetered network requirement when retrying a failed partial automatically`() = runTest {
         coEvery { dao.get("demo") } returns entity(DownloadStatus.FAILED)
-        coEvery { dao.replaceWork(any(), any(), any(), any()) } returns 1
+        coEvery { dao.replaceWork(any(), any(), any(), any(), any()) } returns 1
         every { fileStore.hasResumablePartial(destinationPath) } returns true
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
         sut.start(request(requiresUnmeteredNetwork = true)) shouldBe DownloadCommandResult.ACCEPTED
 
+        coVerify(exactly = 1) {
+            dao.replaceWork("demo", DownloadStatus.FAILED.name, workId.toString(), DownloadStatus.QUEUED.name, true)
+        }
         verify(exactly = 1) { scheduler.enqueue("demo", workId, true) }
     }
 
     @Test
     fun `retries a failed matching download without deleting its resumable partial`() = runTest {
-        coEvery { dao.get("demo") } returns entity(DownloadStatus.FAILED)
-        coEvery { dao.replaceWork(any(), any(), any(), any()) } returns 1
+        coEvery { dao.get("demo") } returns entity(DownloadStatus.FAILED, automatic = true)
+        coEvery { dao.replaceWork(any(), any(), any(), any(), any()) } returns 1
         every { fileStore.hasResumablePartial(destinationPath) } returns true
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
         sut.start(request()) shouldBe DownloadCommandResult.ACCEPTED
 
         coVerify(exactly = 1) {
-            dao.replaceWork("demo", DownloadStatus.FAILED.name, workId.toString(), DownloadStatus.QUEUED.name)
+            dao.replaceWork("demo", DownloadStatus.FAILED.name, workId.toString(), DownloadStatus.QUEUED.name, false)
         }
         coVerify(exactly = 0) { dao.upsert(any()) }
         verify(exactly = 0) { fileStore.deleteArtifacts(any()) }
@@ -127,14 +136,14 @@ class DefaultDownloadManagerTest {
             expectedSha256 = null,
             variant = null,
         )
-        coEvery { dao.replaceWork(any(), any(), any(), any()) } returns 1
+        coEvery { dao.replaceWork(any(), any(), any(), any(), any()) } returns 1
         every { fileStore.hasResumablePartial(destinationPath) } returns true
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
         sut.start(request()) shouldBe DownloadCommandResult.ACCEPTED
 
         coVerify(exactly = 1) {
-            dao.replaceWork("demo", DownloadStatus.FAILED.name, workId.toString(), DownloadStatus.QUEUED.name)
+            dao.replaceWork("demo", DownloadStatus.FAILED.name, workId.toString(), DownloadStatus.QUEUED.name, false)
         }
         coVerify(exactly = 0) { dao.upsert(any()) }
         verify(exactly = 0) { fileStore.deleteArtifacts(any()) }
@@ -155,7 +164,7 @@ class DefaultDownloadManagerTest {
 
         sut.start(request()) shouldBe DownloadCommandResult.ACCEPTED
 
-        coVerify(exactly = 0) { dao.replaceWork(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.replaceWork(any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { dao.upsert(capture(replacement)) }
         replacement.captured.expectedSha256 shouldBe request().expectedSha256
         replacement.captured.variant shouldBe request().variant
@@ -179,7 +188,8 @@ class DefaultDownloadManagerTest {
     fun `restarts a paused download in internal storage when its saved path is legacy`() = runTest {
         val legacyPath = File("legacy/downloads/demo.zip").absolutePath
         val updated = slot<DownloadEntity>()
-        coEvery { dao.get("demo") } returns entity(DownloadStatus.PAUSED).copy(destinationPath = legacyPath)
+        coEvery { dao.get("demo") } returns
+            entity(DownloadStatus.PAUSED, automatic = true).copy(destinationPath = legacyPath)
         every { fileStore.isManagedPath(legacyPath) } returns false
         every { fileStore.relocatePath(legacyPath) } returns destinationPath
         val sut = createSut(StandardTestDispatcher(testScheduler))
@@ -187,9 +197,9 @@ class DefaultDownloadManagerTest {
         sut.resume("demo") shouldBe DownloadCommandResult.ACCEPTED
 
         verify(exactly = 1) { fileStore.deleteArtifacts(legacyPath) }
-        coVerify(exactly = 0) { dao.replaceWork(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.replaceWork(any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { dao.upsert(capture(updated)) }
-        updated.captured shouldBe entity(DownloadStatus.QUEUED).copy(
+        updated.captured shouldBe entity(DownloadStatus.QUEUED, automatic = false).copy(
             destinationPath = destinationPath,
             percent = 0.0,
             bytesPerSecond = 0.0,
@@ -204,7 +214,7 @@ class DefaultDownloadManagerTest {
         val legacyPath = File("legacy/downloads/demo.zip").absolutePath
         val updated = slot<DownloadEntity>()
         coEvery { dao.get("demo") } returns
-            entity(DownloadStatus.INSTALLATION_FAILED).copy(destinationPath = legacyPath)
+            entity(DownloadStatus.INSTALLATION_FAILED, automatic = true).copy(destinationPath = legacyPath)
         every { fileStore.isManagedPath(legacyPath) } returns false
         every { fileStore.relocatePath(legacyPath) } returns destinationPath
         val sut = createSut(StandardTestDispatcher(testScheduler))
@@ -214,7 +224,7 @@ class DefaultDownloadManagerTest {
         verify(exactly = 0) { fileStore.hasArchive(any()) }
         verify(exactly = 1) { fileStore.deleteArtifacts(legacyPath) }
         coVerify(exactly = 1) { dao.upsert(capture(updated)) }
-        updated.captured shouldBe entity(DownloadStatus.QUEUED).copy(
+        updated.captured shouldBe entity(DownloadStatus.QUEUED, automatic = false).copy(
             destinationPath = destinationPath,
             percent = 0.0,
             downloadedBytes = 0,
@@ -225,11 +235,94 @@ class DefaultDownloadManagerTest {
 
     @Test
     fun `rejects a second active download`() = runTest {
-        coEvery { dao.countWithStatuses(any()) } returns 1
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(entity(DownloadStatus.DOWNLOADING))
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
         sut.start(request()) shouldBe DownloadCommandResult.BUSY
 
+        coVerify(exactly = 0) { dao.upsert(any()) }
+        verify(exactly = 0) { scheduler.enqueue(any(), any(), any()) }
+    }
+
+    @Test
+    fun `manual start evicts a waiting automatic download and deletes its artifacts`() = runTest {
+        val otherWorkId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val otherPath = File("downloads/other.zip").absolutePath
+        val waiting = entity(DownloadStatus.QUEUED, automatic = true).copy(
+            gameId = "other",
+            workId = otherWorkId.toString(),
+            destinationPath = otherPath,
+        )
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(waiting)
+        val sut = createSut(StandardTestDispatcher(testScheduler))
+
+        sut.start(request()) shouldBe DownloadCommandResult.ACCEPTED
+
+        coVerify(exactly = 1) {
+            dao.cancelAutomatic("other", otherWorkId.toString(), waitingStatuses, DownloadStatus.CANCELLED.name)
+        }
+        coVerify(exactly = 1) { scheduler.cancel(otherWorkId) }
+        verify(exactly = 1) { fileStore.deleteArtifacts(otherPath) }
+        coVerify(exactly = 1) { dao.upsert(match { it.gameId == "demo" && !it.automatic }) }
+        verify(exactly = 1) { scheduler.enqueue("demo", workId, false) }
+    }
+
+    @Test
+    fun `manual start returns busy without deleting artifacts if eviction loses a race`() = runTest {
+        val otherWorkId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val otherPath = File("downloads/other.zip").absolutePath
+        val waiting = entity(DownloadStatus.QUEUED, automatic = true).copy(
+            gameId = "other",
+            workId = otherWorkId.toString(),
+            destinationPath = otherPath,
+        )
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returnsMany listOf(
+            listOf(waiting),
+            listOf(waiting.copy(status = DownloadStatus.DOWNLOADING.name)),
+        )
+        coEvery {
+            dao.cancelAutomatic("other", otherWorkId.toString(), waitingStatuses, DownloadStatus.CANCELLED.name)
+        } returns 0
+        val sut = createSut(StandardTestDispatcher(testScheduler))
+
+        sut.start(request()) shouldBe DownloadCommandResult.BUSY
+
+        coVerify(exactly = 1) {
+            dao.cancelAutomatic("other", otherWorkId.toString(), waitingStatuses, DownloadStatus.CANCELLED.name)
+        }
+        coVerify(exactly = 0) { scheduler.cancel(any()) }
+        verify(exactly = 0) { fileStore.deleteArtifacts(any()) }
+        coVerify(exactly = 0) { dao.upsert(any()) }
+        verify(exactly = 0) { scheduler.enqueue(any(), any(), any()) }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DownloadStatus::class, names = ["DOWNLOADING", "INSTALLING"])
+    fun `manual start returns busy while an automatic download is downloading or installing`(status: DownloadStatus) =
+        runTest {
+            val active = entity(status, automatic = true).copy(gameId = "other")
+            coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(active)
+            val sut = createSut(StandardTestDispatcher(testScheduler))
+
+            sut.start(request()) shouldBe DownloadCommandResult.BUSY
+
+            coVerify(exactly = 0) { dao.cancelAutomatic(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { scheduler.cancel(any()) }
+            verify(exactly = 0) { fileStore.deleteArtifacts(any()) }
+            coVerify(exactly = 0) { dao.upsert(any()) }
+            verify(exactly = 0) { scheduler.enqueue(any(), any(), any()) }
+        }
+
+    @Test
+    fun `automatic start returns busy while another automatic download is waiting for Wi-Fi`() = runTest {
+        val waiting = entity(DownloadStatus.QUEUED, automatic = true).copy(gameId = "other")
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(waiting)
+        val sut = createSut(StandardTestDispatcher(testScheduler))
+
+        sut.start(request(requiresUnmeteredNetwork = true)) shouldBe DownloadCommandResult.BUSY
+
+        coVerify(exactly = 0) { dao.cancelAutomatic(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { scheduler.cancel(any()) }
         coVerify(exactly = 0) { dao.upsert(any()) }
         verify(exactly = 0) { scheduler.enqueue(any(), any(), any()) }
     }
@@ -259,7 +352,7 @@ class DefaultDownloadManagerTest {
     @Test
     fun `retries a failed installation from the kept archive with a new worker`() = runTest {
         val entity = slot<DownloadEntity>()
-        coEvery { dao.get("demo") } returns entity(DownloadStatus.INSTALLATION_FAILED).copy(
+        coEvery { dao.get("demo") } returns entity(DownloadStatus.INSTALLATION_FAILED, automatic = true).copy(
             workId = "old-work",
             errorMessage = "ExtractionFailed",
         )
@@ -269,7 +362,7 @@ class DefaultDownloadManagerTest {
         sut.retry("demo") shouldBe DownloadCommandResult.ACCEPTED
 
         coVerify(exactly = 1) { dao.upsert(capture(entity)) }
-        entity.captured shouldBe entity(DownloadStatus.INSTALLING)
+        entity.captured shouldBe entity(DownloadStatus.INSTALLING, automatic = false)
         verify(exactly = 0) { fileStore.deleteArtifacts(any()) }
         verify(exactly = 1) { scheduler.enqueue("demo", workId, false) }
     }
@@ -277,7 +370,7 @@ class DefaultDownloadManagerTest {
     @Test
     fun `downloads the archive again when a failed installation no longer has it`() = runTest {
         val entity = slot<DownloadEntity>()
-        coEvery { dao.get("demo") } returns entity(DownloadStatus.INSTALLATION_FAILED)
+        coEvery { dao.get("demo") } returns entity(DownloadStatus.INSTALLATION_FAILED, automatic = true)
         every { fileStore.hasArchive(destinationPath) } returns false
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
@@ -285,7 +378,7 @@ class DefaultDownloadManagerTest {
 
         coVerify(exactly = 1) { dao.upsert(capture(entity)) }
         entity.captured shouldBe
-            entity(DownloadStatus.QUEUED).copy(percent = 0.0, downloadedBytes = 0, totalBytes = null)
+            entity(DownloadStatus.QUEUED, automatic = false).copy(percent = 0.0, downloadedBytes = 0, totalBytes = null)
         verify(exactly = 1) { scheduler.enqueue("demo", workId, false) }
     }
 
@@ -295,7 +388,7 @@ class DefaultDownloadManagerTest {
             entity(DownloadStatus.FAILED),
             entity(DownloadStatus.INSTALLATION_FAILED),
         )
-        coEvery { dao.countWithStatuses(any()) } returns 1
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(entity(DownloadStatus.DOWNLOADING))
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
         sut.retry("demo") shouldBe DownloadCommandResult.INVALID_STATE
@@ -306,15 +399,69 @@ class DefaultDownloadManagerTest {
     }
 
     @Test
+    fun `manual retry evicts a waiting automatic download and converts the retried row to manual`() = runTest {
+        val otherWorkId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val otherPath = File("downloads/other.zip").absolutePath
+        val waiting = entity(DownloadStatus.QUEUED, automatic = true).copy(
+            gameId = "other",
+            workId = otherWorkId.toString(),
+            destinationPath = otherPath,
+        )
+        val updated = slot<DownloadEntity>()
+        coEvery { dao.get("demo") } returns entity(DownloadStatus.INSTALLATION_FAILED, automatic = true)
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(waiting)
+        every { fileStore.hasArchive(destinationPath) } returns true
+        val sut = createSut(StandardTestDispatcher(testScheduler))
+
+        sut.retry("demo") shouldBe DownloadCommandResult.ACCEPTED
+
+        coVerify(exactly = 1) {
+            dao.cancelAutomatic("other", otherWorkId.toString(), waitingStatuses, DownloadStatus.CANCELLED.name)
+        }
+        coVerify(exactly = 1) { scheduler.cancel(otherWorkId) }
+        verify(exactly = 1) { fileStore.deleteArtifacts(otherPath) }
+        coVerify(exactly = 1) { dao.upsert(capture(updated)) }
+        updated.captured.automatic shouldBe false
+        verify(exactly = 1) { scheduler.enqueue("demo", workId, false) }
+    }
+
+    @Test
     fun `resumes a paused transfer with a new worker`() = runTest {
-        coEvery { dao.get("demo") } returns entity(DownloadStatus.PAUSED)
-        coEvery { dao.replaceWork(any(), any(), any(), any()) } returns 1
+        coEvery { dao.get("demo") } returns entity(DownloadStatus.PAUSED, automatic = true)
+        coEvery { dao.replaceWork(any(), any(), any(), any(), any()) } returns 1
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
         sut.resume("demo") shouldBe DownloadCommandResult.ACCEPTED
 
         coVerify(exactly = 1) {
-            dao.replaceWork("demo", DownloadStatus.PAUSED.name, workId.toString(), DownloadStatus.QUEUED.name)
+            dao.replaceWork("demo", DownloadStatus.PAUSED.name, workId.toString(), DownloadStatus.QUEUED.name, false)
+        }
+        verify(exactly = 1) { scheduler.enqueue("demo", workId, false) }
+    }
+
+    @Test
+    fun `manual resume evicts a waiting automatic download and converts the resumed row to manual`() = runTest {
+        val otherWorkId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val otherPath = File("downloads/other.zip").absolutePath
+        val waiting = entity(DownloadStatus.QUEUED, automatic = true).copy(
+            gameId = "other",
+            workId = otherWorkId.toString(),
+            destinationPath = otherPath,
+        )
+        coEvery { dao.get("demo") } returns entity(DownloadStatus.PAUSED, automatic = true)
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(waiting)
+        coEvery { dao.replaceWork(any(), any(), any(), any(), any()) } returns 1
+        val sut = createSut(StandardTestDispatcher(testScheduler))
+
+        sut.resume("demo") shouldBe DownloadCommandResult.ACCEPTED
+
+        coVerify(exactly = 1) {
+            dao.cancelAutomatic("other", otherWorkId.toString(), waitingStatuses, DownloadStatus.CANCELLED.name)
+        }
+        coVerify(exactly = 1) { scheduler.cancel(otherWorkId) }
+        verify(exactly = 1) { fileStore.deleteArtifacts(otherPath) }
+        coVerify(exactly = 1) {
+            dao.replaceWork("demo", DownloadStatus.PAUSED.name, workId.toString(), DownloadStatus.QUEUED.name, false)
         }
         verify(exactly = 1) { scheduler.enqueue("demo", workId, false) }
     }
@@ -330,6 +477,60 @@ class DefaultDownloadManagerTest {
         coVerify(exactly = 1) { dao.setStatus("demo", DownloadStatus.CANCELLED.name, null, true) }
         coVerify(exactly = 1) { scheduler.cancel(workId) }
         verify(exactly = 1) { fileStore.deleteArtifacts(destinationPath) }
+    }
+
+    @Test
+    fun `cancelAutomatic cancels active automatic downloads without touching manual ones`() = runTest {
+        val autoWorkId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val manualWorkId = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
+        val autoPath = File("downloads/auto.zip").absolutePath
+        val manualPath = File("downloads/manual.zip").absolutePath
+        val automatic = entity(DownloadStatus.DOWNLOADING, automatic = true).copy(
+            gameId = "auto",
+            workId = autoWorkId.toString(),
+            destinationPath = autoPath,
+        )
+        val manual = entity(DownloadStatus.QUEUED, automatic = false).copy(
+            gameId = "manual",
+            workId = manualWorkId.toString(),
+            destinationPath = manualPath,
+        )
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(automatic, manual)
+        val sut = createSut(StandardTestDispatcher(testScheduler))
+
+        sut.cancelAutomatic()
+
+        coVerify(exactly = 1) {
+            dao.cancelAutomatic(
+                "auto",
+                autoWorkId.toString(),
+                DownloadStatus.ActiveNames,
+                DownloadStatus.CANCELLED.name,
+            )
+        }
+        coVerify(exactly = 1) { scheduler.cancel(autoWorkId) }
+        verify(exactly = 1) { fileStore.deleteArtifacts(autoPath) }
+        coVerify(exactly = 0) { dao.cancelAutomatic("manual", any(), any(), any()) }
+        coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { scheduler.cancel(manualWorkId) }
+        verify(exactly = 0) { fileStore.deleteArtifacts(manualPath) }
+    }
+
+    @Test
+    fun `cancelAutomatic leaves a download that finished after it was read`() = runTest {
+        val installing = entity(DownloadStatus.INSTALLING, automatic = true)
+        coEvery { dao.getWithStatuses(DownloadStatus.ActiveNames) } returns listOf(installing)
+        coEvery { dao.cancelAutomatic(any(), any(), any(), any()) } returns 0
+        val sut = createSut(StandardTestDispatcher(testScheduler))
+
+        sut.cancelAutomatic()
+
+        coVerify(exactly = 1) {
+            dao.cancelAutomatic("demo", workId.toString(), DownloadStatus.ActiveNames, DownloadStatus.CANCELLED.name)
+        }
+        coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { scheduler.cancel(any()) }
+        verify(exactly = 0) { fileStore.deleteArtifacts(any()) }
     }
 
     @Test
@@ -350,13 +551,14 @@ class DefaultDownloadManagerTest {
 
     @Test
     fun `maps persistent entities into observable presentation state`() = runTest {
-        every { dao.observeAll() } returns flowOf(listOf(entity(DownloadStatus.DOWNLOADING)))
+        every { dao.observeAll() } returns flowOf(listOf(entity(DownloadStatus.DOWNLOADING, automatic = true)))
         val sut = createSut(StandardTestDispatcher(testScheduler))
 
         sut.downloads.test {
             val item = awaitItem().single()
             item.gameId shouldBe "demo"
             item.status shouldBe DownloadStatus.DOWNLOADING
+            item.automatic shouldBe true
             awaitComplete()
         }
     }
@@ -466,7 +668,7 @@ class DefaultDownloadManagerTest {
         requiresUnmeteredNetwork = requiresUnmeteredNetwork,
     )
 
-    private fun entity(status: DownloadStatus) = DownloadEntity(
+    private fun entity(status: DownloadStatus, automatic: Boolean = false) = DownloadEntity(
         gameId = "demo",
         displayName = "Demo",
         version = "1.0",
@@ -483,5 +685,6 @@ class DefaultDownloadManagerTest {
         totalBytes = 100,
         errorMessage = null,
         createdAtEpochMillis = 1,
+        automatic = automatic,
     )
 }

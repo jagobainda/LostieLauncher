@@ -88,6 +88,7 @@ interface Strings {
     val statusVerifying: String
     val statusUninstalling: String
     val statusWaitingForConnection: String
+    val statusWaitingForWifi: String
     val statusInstallationPending: String
     val statusNotSupportedYet: String
     val notSupportedYetMessage: String

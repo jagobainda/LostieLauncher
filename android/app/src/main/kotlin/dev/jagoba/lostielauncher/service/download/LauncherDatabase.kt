@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [DownloadEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 internal abstract class LauncherDatabase : RoomDatabase() {
@@ -18,5 +18,11 @@ internal val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE downloads ADD COLUMN expected_sha256 TEXT")
         db.execSQL("ALTER TABLE downloads ADD COLUMN variant TEXT")
+    }
+}
+
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE downloads ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
     }
 }

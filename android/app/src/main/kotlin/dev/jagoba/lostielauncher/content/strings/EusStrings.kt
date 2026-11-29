@@ -82,6 +82,7 @@ internal object EusStrings : Strings {
     override val statusVerifying = "Osotasuna egiaztatzen..."
     override val statusUninstalling = "Desinstalatzen..."
     override val statusWaitingForConnection = "Konexioaren zain..."
+    override val statusWaitingForWifi = "Wi-Fiaren zain..."
     override val statusInstallationPending = "Instalatzeko zain..."
     override val statusNotSupportedYet = "Oraindik ez dago erabilgarri Androiden"
     override val notSupportedYetMessage = "Jokoak instalatzea, jokatzea, haien karpetak irekitzea eta desinstalatzea ez dago oraindik erabilgarri Android bertsioan."

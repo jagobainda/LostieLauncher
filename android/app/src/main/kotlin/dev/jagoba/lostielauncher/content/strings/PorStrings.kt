@@ -82,6 +82,7 @@ internal object PorStrings : Strings {
     override val statusVerifying = "Verificando integridade..."
     override val statusUninstalling = "Desinstalando..."
     override val statusWaitingForConnection = "Aguardando conexão..."
+    override val statusWaitingForWifi = "Aguardando Wi-Fi..."
     override val statusInstallationPending = "Aguardando instalação..."
     override val statusNotSupportedYet = "Ainda não disponível no Android"
     override val notSupportedYetMessage = "Instalar, jogar, abrir as pastas e desinstalar jogos ainda não está disponível na versão para Android."

@@ -82,6 +82,7 @@ internal object ValStrings : Strings {
     override val statusVerifying = "Comprovant integritat..."
     override val statusUninstalling = "Desinstal·lant..."
     override val statusWaitingForConnection = "Esperant connexió..."
+    override val statusWaitingForWifi = "Esperant Wi-Fi..."
     override val statusInstallationPending = "Esperant per a instal·lar..."
     override val statusNotSupportedYet = "Encara no disponible en Android"
     override val notSupportedYetMessage = "Instal·lar, jugar, obrir les seues carpetes i desinstal·lar jocs encara no està disponible en la versió d'Android."

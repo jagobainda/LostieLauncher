@@ -35,6 +35,8 @@ internal data class DownloadEntity(
     val errorMessage: String?,
     @ColumnInfo(name = "created_at_epoch_millis")
     val createdAtEpochMillis: Long,
+    @ColumnInfo(name = "automatic", defaultValue = "0")
+    val automatic: Boolean = false,
 ) {
     fun toSnapshot(): DownloadSnapshot = DownloadSnapshot(
         gameId = gameId,
@@ -46,6 +48,7 @@ internal data class DownloadEntity(
         downloadedBytes = downloadedBytes,
         totalBytes = totalBytes,
         errorMessage = errorMessage,
+        automatic = automatic,
     )
 }
 

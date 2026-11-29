@@ -82,6 +82,7 @@ internal object EspStrings : Strings {
     override val statusVerifying = "Comprobando integridad..."
     override val statusUninstalling = "Desinstalando..."
     override val statusWaitingForConnection = "Esperando conexión..."
+    override val statusWaitingForWifi = "Esperando Wi-Fi..."
     override val statusInstallationPending = "Esperando para instalar..."
     override val statusNotSupportedYet = "Aún no disponible en Android"
     override val notSupportedYetMessage = "Instalar, jugar, abrir sus carpetas y desinstalar juegos todavía no está disponible en la versión de Android."

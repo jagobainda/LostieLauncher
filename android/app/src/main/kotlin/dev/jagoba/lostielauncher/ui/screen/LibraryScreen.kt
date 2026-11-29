@@ -104,20 +104,24 @@ fun LibraryScreen(
     }
 }
 
-internal fun LibraryGameUiState.toCardState() = LibraryGameCardState(
-    title = game.name,
-    logoUrl = game.logoUrl,
-    size = formattedSize,
-    version = game.version,
-    status = status,
-    progress = download?.percent?.toFloat() ?: 0f,
-    extractionProgress = (installation as? GameInstallationState.Extracting)?.percent?.toFloat(),
-    remainingTime = remainingTime,
-    speed = download?.takeIf { it.status == DownloadStatus.DOWNLOADING }
-        ?.let { DownloadSpeedFormatter.format(it.bytesPerSecond) },
-    waitingForConnection = download?.status == DownloadStatus.QUEUED,
-    canStart = canStart,
-    canPause = canPause,
-    canCancel = canCancel,
-    canUpdate = canUpdate,
-)
+internal fun LibraryGameUiState.toCardState(): LibraryGameCardState {
+    val queuedDownload = download?.takeIf { it.status == DownloadStatus.QUEUED }
+    return LibraryGameCardState(
+        title = game.name,
+        logoUrl = game.logoUrl,
+        size = formattedSize,
+        version = game.version,
+        status = status,
+        progress = download?.percent?.toFloat() ?: 0f,
+        extractionProgress = (installation as? GameInstallationState.Extracting)?.percent?.toFloat(),
+        remainingTime = remainingTime,
+        speed = download?.takeIf { it.status == DownloadStatus.DOWNLOADING }
+            ?.let { DownloadSpeedFormatter.format(it.bytesPerSecond) },
+        waitingForConnection = queuedDownload?.automatic == false,
+        waitingForWifi = queuedDownload?.automatic == true,
+        canStart = canStart,
+        canPause = canPause,
+        canCancel = canCancel,
+        canUpdate = canUpdate,
+    )
+}

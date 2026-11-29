@@ -110,11 +110,20 @@ all-files access on Android 11+, or legacy write permission on older supported
 versions. User-started install/update and a retried installation wait for that
 access. Notification permission affects progress and result visibility and is a
 separate request. Automatic game updates observe the auto-update setting:
-enabling it checks for outdated regular games and enqueues them with an
-unmetered-network WorkManager constraint (`NetworkType.UNMETERED`), while
-disabling it stops remaining updates and cancels any automatic update in
-progress without affecting manual downloads. Manual downloads, resumes and
-retries use `NetworkType.CONNECTED`.
+enabling it checks for outdated regular games and enqueues them one at a time
+with an unmetered-network WorkManager constraint (`NetworkType.UNMETERED`).
+Room marks each row as automatic. An automatic update that is cancelled or
+replaced by a manual download stops the rest of the batch until the next start
+or re-enable. While it waits in `QUEUED`, the card shows "Waiting for
+Wi-Fi..." with Cancel, and it does not block other cards, refreshing or the
+launcher update check and prompt. A manual start,
+resume or retry cancels a waiting automatic update first, and a resumed or
+retried row becomes manual. Once transferring or installing, an automatic
+update blocks like a manual one, and an automatic start never displaces
+another download. Disabling the setting, also when it is already off at
+startup, cancels every active automatic row recorded in Room without affecting
+manual downloads. Manual downloads, resumes and retries use
+`NetworkType.CONNECTED`.
 
 `KirinSetupService` checks server requirements and the installed Kirin version.
 The last valid minimum version received from the server is persisted in

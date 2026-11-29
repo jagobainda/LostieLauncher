@@ -82,6 +82,7 @@ internal object GalStrings : Strings {
     override val statusVerifying = "Comprobando integridade..."
     override val statusUninstalling = "Desinstalando..."
     override val statusWaitingForConnection = "Agardando conexión..."
+    override val statusWaitingForWifi = "Agardando Wi-Fi..."
     override val statusInstallationPending = "Agardando para instalar..."
     override val statusNotSupportedYet = "Aínda non dispoñible en Android"
     override val notSupportedYetMessage = "Instalar, xogar, abrir os seus cartafoles e desinstalar xogos aínda non está dispoñible na versión de Android."

@@ -258,6 +258,33 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun `a waiting automatic update leaves other library cards startable and updatable`() = runTest(dispatcher) {
+        val waiting = testGame(name = "Waiting")
+        val available = testGame(name = "Available")
+        val outdated = testGame(name = "Outdated", version = "v2.0")
+        content.games = listOf(waiting, available, outdated)
+        installation.current.value = InstalledGamesState.Available(listOf(installedAs(outdated, "v1.0")))
+        downloads.current.value = listOf(testDownload(waiting, DownloadStatus.QUEUED, automatic = true))
+        val sut = createSut(backgroundScope)
+        runCurrent()
+
+        val rows = sut.state.value.games.associateBy { it.gameId }
+        rows.getValue(waiting.gameId).status shouldBe LibraryCardStatus.DOWNLOADING
+        rows.getValue(waiting.gameId).canCancel shouldBe true
+        rows.getValue(waiting.gameId).canStart shouldBe false
+        rows.getValue(available.gameId).canStart shouldBe true
+        rows.getValue(available.gameId).canSwitchSpecialVersion shouldBe true
+        rows.getValue(outdated.gameId).canUpdate shouldBe true
+
+        sut.requestDownload(available.gameId)
+        runCurrent()
+        sut.state.value.pendingDownloadGameId shouldBe available.gameId
+        sut.confirmDownload()
+        runCurrent()
+        downloads.starts.single().args.gameId shouldBe available.gameId
+    }
+
+    @Test
     fun `unsupported installation shows installation seam outcome`() = runTest(dispatcher) {
         val remote = testGame()
         content.games = listOf(remote)

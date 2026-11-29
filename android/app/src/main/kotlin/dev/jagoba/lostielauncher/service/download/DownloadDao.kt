@@ -14,9 +14,6 @@ internal interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE game_id = :gameId")
     suspend fun get(gameId: String): DownloadEntity?
 
-    @Query("SELECT COUNT(*) FROM downloads WHERE status IN (:statuses)")
-    suspend fun countWithStatuses(statuses: List<String>): Int
-
     @Query("SELECT * FROM downloads WHERE status IN (:statuses)")
     suspend fun getWithStatuses(statuses: List<String>): List<DownloadEntity>
 
@@ -26,11 +23,30 @@ internal interface DownloadDao {
     @Query(
         """
         UPDATE downloads
-        SET work_id = :workId, status = :status, error_message = NULL
+        SET work_id = :workId, status = :status, error_message = NULL, automatic = :automatic
         WHERE game_id = :gameId AND status = :expectedStatus
         """,
     )
-    suspend fun replaceWork(gameId: String, expectedStatus: String, workId: String, status: String): Int
+    suspend fun replaceWork(
+        gameId: String,
+        expectedStatus: String,
+        workId: String,
+        status: String,
+        automatic: Boolean,
+    ): Int
+
+    @Query(
+        """
+        UPDATE downloads
+        SET status = :status,
+            error_message = NULL,
+            bytes_per_second = 0,
+            key = NULL,
+            url = ''
+        WHERE game_id = :gameId AND work_id = :workId AND status IN (:expectedStatuses) AND automatic = 1
+        """,
+    )
+    suspend fun cancelAutomatic(gameId: String, workId: String, expectedStatuses: List<String>, status: String): Int
 
     @Query(
         """

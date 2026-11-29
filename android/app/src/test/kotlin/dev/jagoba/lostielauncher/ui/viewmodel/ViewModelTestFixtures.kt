@@ -150,6 +150,17 @@ internal class TestDownloads : DownloadManager {
         return result
     }
 
+    override suspend fun cancelAutomatic() {
+        current.value = current.value.map { snapshot ->
+            if (snapshot.automatic && snapshot.status.isActive) {
+                cancelled += snapshot.gameId
+                snapshot.copy(status = DownloadStatus.CANCELLED, bytesPerSecond = 0.0)
+            } else {
+                snapshot
+            }
+        }
+    }
+
     override suspend fun purgeStale(knownGameIds: Set<String>): Int {
         purged += knownGameIds
         return 0
@@ -237,8 +248,8 @@ internal class TestExternalLinkService : ExternalLinkService {
 internal fun testGame(id: UUID? = UUID.randomUUID(), name: String = "Test Game", version: String = "v2.0"): GameInfo =
     GameInfo(id, name, version, 1.0, "", "", null, "/test.zip", "a".repeat(64))
 
-internal fun testDownload(game: GameInfo, status: DownloadStatus): DownloadSnapshot =
-    DownloadSnapshot(game.gameId, game.name, game.version, status, 50.0, 10.0, 100, 200, null)
+internal fun testDownload(game: GameInfo, status: DownloadStatus, automatic: Boolean = false): DownloadSnapshot =
+    DownloadSnapshot(game.gameId, game.name, game.version, status, 50.0, 10.0, 100, 200, null, automatic)
 
 internal fun installedAs(game: GameInfo, version: String = game.version, type: String? = null): LocalGame =
     LocalGame(requireNotNull(game.id), game.name, version, type)
