@@ -55,6 +55,7 @@ object LauncherSizes {
     val ShellPillHeight: Dp = 22.dp
     val ShellPillIcon: Dp = 12.dp
     val NavigationRailBreakpoint: Dp = 600.dp
+    val SectionSwipeDistance: Dp = 80.dp
     val MinimumTouchTarget: Dp = 48.dp
     val GameCardLogoWidth: Dp = 110.dp
     val GameCardLogoHeight: Dp = 80.dp
