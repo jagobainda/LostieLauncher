@@ -2,6 +2,7 @@ package dev.jagoba.lostielauncher.service.download
 
 import dev.jagoba.lostielauncher.content.strings.EngStrings
 import dev.jagoba.lostielauncher.model.DownloadProgress
+import dev.jagoba.lostielauncher.model.DownloadStatus
 import dev.jagoba.lostielauncher.model.GameInstallationResult
 import dev.jagoba.lostielauncher.model.GameInstallationState
 import dev.jagoba.lostielauncher.model.LocalGame
@@ -96,6 +97,18 @@ class DownloadNotificationContentTest {
             GameInstallationResult.RegistryFailed,
         ).forEach { installationResultNotificationText(it, EngStrings) shouldBe EngStrings.installationErrorTitle }
         installationResultNotificationText(GameInstallationResult.NotSupportedYet, EngStrings) shouldBe null
+    }
+
+    @Test
+    fun `names only the transfer outcomes that end a download with an error`() {
+        val notified = listOf(DownloadStatus.FAILED, DownloadStatus.PERMISSION_DENIED)
+
+        transferResultNotificationText(DownloadStatus.FAILED, EngStrings) shouldBe EngStrings.downloadErrorTitle
+        transferResultNotificationText(DownloadStatus.PERMISSION_DENIED, EngStrings) shouldBe
+            EngStrings.downloadPermissionDeniedTitle
+        DownloadStatus.entries.filterNot { it in notified }.forEach {
+            transferResultNotificationText(it, EngStrings) shouldBe null
+        }
     }
 
     private companion object {

@@ -13,6 +13,8 @@ import io.mockk.verify
 import java.util.UUID
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 @DisplayName("WorkManagerDownloadScheduler")
 class WorkManagerDownloadSchedulerTest {
@@ -31,20 +33,26 @@ class WorkManagerDownloadSchedulerTest {
             .requiredNetworkType shouldBe NetworkType.UNMETERED
     }
 
-    @Test
-    fun `enqueues unique work with the requested work id`() {
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `enqueues unique work with the requested work id and network constraint`(requiresUnmeteredNetwork: Boolean) {
         val request = slot<OneTimeWorkRequest>()
         every {
             workManager.enqueueUniqueWork(any(), any(), capture(request))
         } returns mockk<Operation>()
         val sut = createSut()
 
-        sut.enqueue("demo", workId, requiresUnmeteredNetwork = true)
+        sut.enqueue("demo", workId, requiresUnmeteredNetwork = requiresUnmeteredNetwork)
 
         verify(exactly = 1) {
             workManager.enqueueUniqueWork("game-download:demo", ExistingWorkPolicy.REPLACE, any<OneTimeWorkRequest>())
         }
         request.captured.id shouldBe workId
+        request.captured.workSpec.constraints.requiredNetworkType shouldBe if (requiresUnmeteredNetwork) {
+            NetworkType.UNMETERED
+        } else {
+            NetworkType.CONNECTED
+        }
     }
 
     private fun createSut() = WorkManagerDownloadScheduler(workManager)

@@ -63,6 +63,7 @@ class DownloadWorkerRunnerTest {
         coEvery { runtime.notifyProgress(any(), any()) } returns Unit
         every { runtime.clearProgress(any()) } returns Unit
         coEvery { runtime.notifyResult(any(), any()) } returns Unit
+        coEvery { runtime.notifyTransferResult(any(), any()) } returns Unit
         every { runtime.clearResult(any()) } returns Unit
         every { installer.observeInstallation(any()) } returns emptyFlow()
     }
@@ -459,6 +460,94 @@ class DownloadWorkerRunnerTest {
     }
 
     @Test
+    fun `notifies a failed transfer after recording it`() = runTest {
+        coEvery { transfer.download(any(), any()) } returns DownloadTransferResult.Failed("network")
+        val sut = createSut()
+
+        sut.run(GAME_ID, WORK_ID, runtime) shouldBe DownloadWorkerOutcome.FAILURE
+
+        coVerifyOrder {
+            dao.finish(GAME_ID, WORK_ID, DownloadStatus.DOWNLOADING.name, DownloadStatus.FAILED.name, "network")
+            runtime.notifyTransferResult("Demo", DownloadStatus.FAILED)
+        }
+        coVerify(exactly = 1) { runtime.notifyTransferResult(any(), any()) }
+        coVerify(exactly = 0) { runtime.notifyResult(any(), any()) }
+    }
+
+    @Test
+    fun `notifies a transfer whose storage permission is denied`() = runTest {
+        coEvery { transfer.download(any(), any()) } returns DownloadTransferResult.PermissionDenied
+        val sut = createSut()
+
+        sut.run(GAME_ID, WORK_ID, runtime) shouldBe DownloadWorkerOutcome.FAILURE
+
+        coVerify(exactly = 1) { runtime.notifyTransferResult("Demo", DownloadStatus.PERMISSION_DENIED) }
+        coVerify(exactly = 1) { runtime.notifyTransferResult(any(), any()) }
+    }
+
+    @Test
+    fun `does not notify a failed transfer when a newer worker owns the row`() = runTest {
+        coEvery { transfer.download(any(), any()) } returns DownloadTransferResult.Failed("network")
+        coEvery { dao.finish(any(), any(), any(), any(), any(), any()) } returns 0
+        val sut = createSut()
+
+        sut.run(GAME_ID, WORK_ID, runtime) shouldBe DownloadWorkerOutcome.FAILURE
+
+        coVerify(exactly = 0) { runtime.notifyTransferResult(any(), any()) }
+    }
+
+    @Test
+    fun `notifies an unexpected worker failure`() = runTest {
+        coEvery { transfer.download(any(), any()) } throws IOException("boom")
+        val sut = createSut()
+
+        sut.run(GAME_ID, WORK_ID, runtime) shouldBe DownloadWorkerOutcome.FAILURE
+
+        coVerify(exactly = 1) { runtime.notifyTransferResult("Demo", DownloadStatus.FAILED) }
+    }
+
+    @Test
+    fun `keeps the failed outcome when the transfer result cannot be notified`() = runTest {
+        coEvery { transfer.download(any(), any()) } returns DownloadTransferResult.Failed("network")
+        coEvery { runtime.notifyTransferResult(any(), any()) } throws IllegalStateException("notify")
+        val sut = createSut()
+
+        sut.run(GAME_ID, WORK_ID, runtime) shouldBe DownloadWorkerOutcome.FAILURE
+
+        verify(exactly = 1) { logger.error("Download result could not be notified for demo.", any()) }
+        verify(exactly = 0) { logger.error("Download worker failed for demo.", any()) }
+    }
+
+    @ParameterizedTest
+    @MethodSource("interruptedStatuses")
+    fun `does not notify a result when the transfer is cancelled, paused or interrupted`(status: DownloadStatus) =
+        runTest {
+            coEvery { dao.get(GAME_ID) } returnsMany listOf(entity(), entity().copy(status = status.name))
+            coEvery { transfer.download(any(), any()) } throws CancellationException("stopped")
+            val sut = createSut()
+
+            shouldThrow<CancellationException> { sut.run(GAME_ID, WORK_ID, runtime) }
+            coVerify(exactly = 0) { runtime.notifyTransferResult(any(), any()) }
+            coVerify(exactly = 0) { runtime.notifyResult(any(), any()) }
+        }
+
+    @Test
+    fun `clears the previous result notification when the download starts`() = runTest {
+        coEvery { transfer.download(any(), any()) } returns DownloadTransferResult.Failed("network")
+        val sut = createSut()
+
+        sut.run(GAME_ID, WORK_ID, runtime)
+
+        coVerifyOrder {
+            dao.setWorkerStatus(GAME_ID, WORK_ID, DownloadStatus.DOWNLOADING.name, DownloadStatus.TransferringNames)
+            runtime.clearResult("Demo")
+            runtime.setForeground("Demo", DownloadNotificationPhase.Downloading(DownloadProgress(25.0, 0.0, 25, 100)))
+            transfer.download(any(), any())
+        }
+        verify(exactly = 1) { runtime.clearResult("Demo") }
+    }
+
+    @Test
     fun `keeps a partial when cancellation represents a pause`() = runTest {
         coEvery { dao.get(GAME_ID) } returnsMany listOf(entity(), entity().copy(status = DownloadStatus.PAUSED.name))
         coEvery { transfer.download(any(), any()) } throws CancellationException("paused")
@@ -581,6 +670,13 @@ class DownloadWorkerRunnerTest {
             DownloadStatus.QUEUED,
             DownloadStatus.DOWNLOADING,
             DownloadStatus.INSTALLING,
+        )
+
+        @JvmStatic
+        fun interruptedStatuses() = listOf(
+            DownloadStatus.CANCELLED,
+            DownloadStatus.PAUSED,
+            DownloadStatus.DOWNLOADING,
         )
 
         @JvmStatic

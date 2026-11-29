@@ -83,6 +83,12 @@ Leaving the section clears focus and dismisses the keyboard.
 The launcher asks before downloading its own APK and then opens the system
 installer. No holds for the process unless a manual update check resets the
 offer. The download-progress pill is visible across sections.
+When the feed's `minimumVersion` makes the update required, the prompt offers
+only OK and cannot be dismissed; refusing the unknown-sources permission or
+cancelling the system installer returns to it. If the download or validation
+fails, acknowledging the error lets the launcher be used for the rest of the
+session and the prompt returns on the next start. This differs deliberately
+from desktop, where Velopack does not force updates.
 
 Settings keeps appearance, games auto-update and launcher version/update checks.
 The auto-update row can toggle as a whole and preserves switch semantics.

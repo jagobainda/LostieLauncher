@@ -23,6 +23,7 @@ data class MessageBoxSpec(
     val buttons: MessageBoxButtons = MessageBoxButtons.OK,
     val icon: MessageBoxIcon = MessageBoxIcon.UPDATE,
     val protectFromOverlays: Boolean = false,
+    val dismissible: Boolean = true,
 )
 
 @Composable
@@ -41,6 +42,7 @@ fun LauncherMessageBox(spec: MessageBoxSpec, onConfirm: () -> Unit, onDismiss: (
         onDismiss = onDismiss,
         centerBody = true,
         protectFromOverlays = spec.protectFromOverlays,
+        dismissible = spec.dismissible,
         footer = {
             DialogFooterButtons {
                 when (spec.buttons) {

@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.jagoba.lostielauncher.service.download.DownloadDao
 import dev.jagoba.lostielauncher.service.download.LauncherDatabase
 import dev.jagoba.lostielauncher.service.download.MIGRATION_1_2
+import dev.jagoba.lostielauncher.service.download.MIGRATION_2_3
 import javax.inject.Singleton
 
 @Module
@@ -21,7 +22,7 @@ internal object DatabaseModule {
     @Singleton
     internal fun provideDatabase(@ApplicationContext context: Context): LauncherDatabase =
         Room.databaseBuilder(context, LauncherDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
             .build()
 

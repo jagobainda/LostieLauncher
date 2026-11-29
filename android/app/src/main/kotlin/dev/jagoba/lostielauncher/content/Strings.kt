@@ -43,6 +43,7 @@ interface Strings {
     val uninstallMaybeRunningMessage: String
     val updateAvailableTitle: String
     val updateAvailableMessage: String
+    val updateRequiredMessage: String
     val settingsGeneral: String
     val settingsAppearance: String
     val settingsAutoUpdate: String
@@ -88,6 +89,7 @@ interface Strings {
     val statusVerifying: String
     val statusUninstalling: String
     val statusWaitingForConnection: String
+    val statusWaitingForWifi: String
     val statusInstallationPending: String
     val statusNotSupportedYet: String
     val notSupportedYetMessage: String

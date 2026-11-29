@@ -1,9 +1,12 @@
 package dev.jagoba.lostielauncher.ui.screen
 
+import dev.jagoba.lostielauncher.content.stringsFor
+import dev.jagoba.lostielauncher.model.AppLanguage
 import dev.jagoba.lostielauncher.model.DownloadStatus
 import dev.jagoba.lostielauncher.model.GameInstallationState
 import dev.jagoba.lostielauncher.model.LibraryCardStatus
 import dev.jagoba.lostielauncher.model.LocalGame
+import dev.jagoba.lostielauncher.ui.component.downloadProgressDetail
 import dev.jagoba.lostielauncher.ui.viewmodel.InstalledGameUiState
 import dev.jagoba.lostielauncher.ui.viewmodel.LibraryGameUiState
 import dev.jagoba.lostielauncher.ui.viewmodel.testDownload
@@ -36,10 +39,28 @@ class CardStateMappingTest {
     fun `queued library row waits for a connection without a stale speed`() {
         val card = libraryRow(DownloadStatus.QUEUED, LibraryCardStatus.DOWNLOADING).toCardState()
         card.waitingForConnection shouldBe true
+        card.waitingForWifi shouldBe false
         card.speed shouldBe null
         card.progress shouldBe 50f
+        downloadProgressDetail(card, stringsFor(AppLanguage.ENG)) shouldBe
+            stringsFor(AppLanguage.ENG).statusWaitingForConnection
         libraryRow(DownloadStatus.DOWNLOADING, LibraryCardStatus.DOWNLOADING).toCardState()
             .waitingForConnection shouldBe false
+    }
+
+    @Test
+    fun `queued automatic library row shows waiting for Wi-Fi and keeps cancel`() {
+        val card = libraryRow(DownloadStatus.QUEUED, LibraryCardStatus.DOWNLOADING, automatic = true).toCardState()
+        card.waitingForWifi shouldBe true
+        card.waitingForConnection shouldBe false
+        card.canCancel shouldBe true
+        card.speed shouldBe null
+        downloadProgressDetail(card, stringsFor(AppLanguage.ENG)) shouldBe
+            stringsFor(AppLanguage.ENG).statusWaitingForWifi
+        downloadProgressDetail(card, stringsFor(AppLanguage.ESP)) shouldBe
+            stringsFor(AppLanguage.ESP).statusWaitingForWifi
+        libraryRow(DownloadStatus.DOWNLOADING, LibraryCardStatus.DOWNLOADING, automatic = true).toCardState()
+            .waitingForWifi shouldBe false
     }
 
     @Test
@@ -102,16 +123,17 @@ class CardStateMappingTest {
         card.isUpdating shouldBe true
     }
 
-    private fun libraryRow(status: DownloadStatus?, cardStatus: LibraryCardStatus) = LibraryGameUiState(
-        game = game,
-        download = testDownload(game, status ?: DownloadStatus.PAUSED),
-        installation = null,
-        status = cardStatus,
-        remainingTime = "10s",
-        canStart = cardStatus == LibraryCardStatus.AVAILABLE,
-        canUpdate = false,
-        canSwitchSpecialVersion = true,
-    )
+    private fun libraryRow(status: DownloadStatus?, cardStatus: LibraryCardStatus, automatic: Boolean = false) =
+        LibraryGameUiState(
+            game = game,
+            download = testDownload(game, status ?: DownloadStatus.PAUSED, automatic = automatic),
+            installation = null,
+            status = cardStatus,
+            remainingTime = "10s",
+            canStart = cardStatus == LibraryCardStatus.AVAILABLE,
+            canUpdate = false,
+            canSwitchSpecialVersion = true,
+        )
 
     private fun installedRow(hasUpdate: Boolean) = InstalledGameUiState(
         game = LocalGame(UUID.randomUUID(), "Local Name", "v1.0", "NUZLOCKE"),

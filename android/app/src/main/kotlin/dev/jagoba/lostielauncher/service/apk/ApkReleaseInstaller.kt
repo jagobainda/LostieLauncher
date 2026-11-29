@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class ApkReleaseDto(val versionName: String, val downloadUrl: String)
+internal data class ApkReleaseDto(val versionName: String, val downloadUrl: String, val minimumVersion: String? = null)
 
 internal class ApkReleaseInstallerFactory @Inject constructor(
     private val remoteJson: RemoteJson,

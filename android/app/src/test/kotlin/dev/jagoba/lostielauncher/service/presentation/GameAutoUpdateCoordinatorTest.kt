@@ -74,10 +74,10 @@ class GameAutoUpdateCoordinatorTest {
         launcher.refreshCatalogue()
         runCurrent()
         downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId)
-        downloads.current.value = listOf(testDownload(first, DownloadStatus.INSTALLING))
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.INSTALLING, automatic = true))
         runCurrent()
         downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId)
-        downloads.current.value = listOf(testDownload(first, DownloadStatus.COMPLETED))
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.COMPLETED, automatic = true))
         runCurrent()
         downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId, second.gameId)
         downloads.starts.all { it.requiresUnmeteredNetwork } shouldBe true
@@ -96,13 +96,117 @@ class GameAutoUpdateCoordinatorTest {
         sut.start(backgroundScope)
         runCurrent()
         downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId)
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.QUEUED, automatic = true))
+        runCurrent()
 
         settings.setAutoUpdate(false)
         runCurrent()
-        downloads.current.value = listOf(testDownload(first, DownloadStatus.CANCELLED))
-        runCurrent()
 
         downloads.cancelled shouldBe listOf(first.gameId)
+        downloads.current.value.single().status shouldBe DownloadStatus.CANCELLED
+        downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId)
+    }
+
+    @Test
+    fun `disabling auto update cancels an active automatic download started in a previous process`() = runTest {
+        val remote = testGame()
+        content.games = listOf(remote)
+        installation.current.value = InstalledGamesState.Available(listOf(installedAs(remote, "v1.0")))
+        downloads.current.value = listOf(testDownload(remote, DownloadStatus.DOWNLOADING, automatic = true))
+        downloads.result = DownloadCommandResult.BUSY
+        settings.setAutoUpdate(true)
+        launcher.refreshCatalogue()
+        sut.start(backgroundScope)
+        runCurrent()
+
+        settings.setAutoUpdate(false)
+        runCurrent()
+
+        downloads.cancelled shouldBe listOf(remote.gameId)
+        downloads.current.value.single().status shouldBe DownloadStatus.CANCELLED
+    }
+
+    @Test
+    fun `starting with auto update disabled cancels any surviving automatic download`() = runTest {
+        val automatic = testGame(name = "Auto")
+        val manual = testGame(name = "Manual")
+        downloads.current.value = listOf(
+            testDownload(automatic, DownloadStatus.QUEUED, automatic = true),
+            testDownload(manual, DownloadStatus.DOWNLOADING, automatic = false),
+        )
+
+        sut.start(backgroundScope)
+        runCurrent()
+
+        downloads.starts shouldBe emptyList()
+        downloads.cancelled shouldBe listOf(automatic.gameId)
+        downloads.current.value.first { it.gameId == automatic.gameId }.status shouldBe DownloadStatus.CANCELLED
+        downloads.current.value.first { it.gameId == manual.gameId }.status shouldBe DownloadStatus.DOWNLOADING
+    }
+
+    @Test
+    fun `cancelling an automatic update stops the rest of the batch`() = runTest {
+        val first = testGame(name = "First")
+        val second = testGame(name = "Second")
+        content.games = listOf(first, second)
+        installation.current.value = InstalledGamesState.Available(
+            listOf(installedAs(first, "v1.0"), installedAs(second, "v1.0")),
+        )
+        settings.setAutoUpdate(true)
+        launcher.refreshCatalogue()
+        sut.start(backgroundScope)
+        runCurrent()
+        downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId)
+
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.CANCELLED, automatic = true))
+        runCurrent()
+
+        downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId)
+    }
+
+    @Test
+    fun `an automatic update row that disappears stops the rest of the batch`() = runTest {
+        val first = testGame(name = "First")
+        val second = testGame(name = "Second")
+        content.games = listOf(first, second)
+        installation.current.value = InstalledGamesState.Available(
+            listOf(installedAs(first, "v1.0"), installedAs(second, "v1.0")),
+        )
+        settings.setAutoUpdate(true)
+        launcher.refreshCatalogue()
+        sut.start(backgroundScope)
+        runCurrent()
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.QUEUED, automatic = true))
+        runCurrent()
+
+        downloads.current.value = emptyList()
+        runCurrent()
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.COMPLETED, automatic = true))
+        runCurrent()
+
+        downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId)
+    }
+
+    @Test
+    fun `an automatic update replaced by a manual download of another version stops the rest of the batch`() = runTest {
+        val first = testGame(name = "First")
+        val second = testGame(name = "Second")
+        content.games = listOf(first, second)
+        installation.current.value = InstalledGamesState.Available(
+            listOf(installedAs(first, "v1.0"), installedAs(second, "v1.0")),
+        )
+        settings.setAutoUpdate(true)
+        launcher.refreshCatalogue()
+        sut.start(backgroundScope)
+        runCurrent()
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.QUEUED, automatic = true))
+        runCurrent()
+
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.QUEUED).copy(version = "v3.0"))
+        runCurrent()
+        downloads.current.value = listOf(testDownload(first, DownloadStatus.COMPLETED, automatic = true))
+        runCurrent()
+
         downloads.starts.map { it.args.gameId } shouldBe listOf(first.gameId)
     }
 
@@ -111,6 +215,7 @@ class GameAutoUpdateCoordinatorTest {
         val remote = testGame()
         content.games = listOf(remote)
         installation.current.value = InstalledGamesState.Available(listOf(installedAs(remote, "v1.0")))
+        downloads.current.value = listOf(testDownload(remote, DownloadStatus.DOWNLOADING, automatic = false))
         downloads.result = DownloadCommandResult.BUSY
         settings.setAutoUpdate(true)
         launcher.refreshCatalogue()
@@ -121,6 +226,27 @@ class GameAutoUpdateCoordinatorTest {
         runCurrent()
 
         downloads.cancelled shouldBe emptyList()
+        downloads.current.value.single().status shouldBe DownloadStatus.DOWNLOADING
+    }
+
+    @Test
+    fun `disabling auto update does not cancel a download that was converted to manual`() = runTest {
+        val remote = testGame()
+        content.games = listOf(remote)
+        installation.current.value = InstalledGamesState.Available(listOf(installedAs(remote, "v1.0")))
+        settings.setAutoUpdate(true)
+        launcher.refreshCatalogue()
+        sut.start(backgroundScope)
+        runCurrent()
+        downloads.starts.map { it.args.gameId } shouldBe listOf(remote.gameId)
+        downloads.current.value = listOf(testDownload(remote, DownloadStatus.DOWNLOADING, automatic = false))
+        runCurrent()
+
+        settings.setAutoUpdate(false)
+        runCurrent()
+
+        downloads.cancelled shouldBe emptyList()
+        downloads.current.value.single().status shouldBe DownloadStatus.DOWNLOADING
     }
 
     @Test
@@ -132,7 +258,7 @@ class GameAutoUpdateCoordinatorTest {
         launcher.refreshCatalogue()
         sut.start(backgroundScope)
         runCurrent()
-        downloads.current.value = listOf(testDownload(remote, DownloadStatus.COMPLETED))
+        downloads.current.value = listOf(testDownload(remote, DownloadStatus.COMPLETED, automatic = true))
         runCurrent()
 
         settings.setAutoUpdate(false)
@@ -166,6 +292,8 @@ class GameAutoUpdateCoordinatorTest {
         settings.setAutoUpdate(true)
         launcher.refreshCatalogue()
         sut.start(backgroundScope)
+        runCurrent()
+        downloads.current.value = listOf(testDownload(remote, DownloadStatus.QUEUED, automatic = true))
         runCurrent()
 
         settings.setAutoUpdate(false)

@@ -42,6 +42,7 @@ data class MainUiState(
     val isWelcomeVisible: Boolean = false,
     val kirinUpdate: KirinUpdateUiState? = null,
     val launcherUpdatePrompt: String? = null,
+    val launcherUpdateRequired: Boolean = false,
     val launcherUpdatePermissionRequired: Boolean = false,
     val launcherUpdateCancelled: Boolean = false,
     val launcherUpdatePercent: Int? = null,
@@ -55,6 +56,7 @@ private data class UpdatesState(
     val kirin: KirinUpdateUiState?,
     val launcherOffer: String?,
     val launcherDownload: ApkDownloadState,
+    val launcherRequired: Boolean,
 )
 
 private fun contextLinksFor(section: LauncherSection): List<ExternalLink> = when (section) {
@@ -91,7 +93,13 @@ class MainViewModel @Inject constructor(
             )
         }
     }
-    private val updates = combine(kirinUpdate, launcherUpdate.offeredVersion, launcherUpdate.download, ::UpdatesState)
+    private val updates = combine(
+        kirinUpdate,
+        launcherUpdate.offeredVersion,
+        launcherUpdate.download,
+        launcherUpdate.updateRequired,
+        ::UpdatesState,
+    )
     private val shell = combine(
         navigation.state,
         coordinator.home,
@@ -115,14 +123,15 @@ class MainViewModel @Inject constructor(
     ) { shell, refreshing, rows, welcomeVisible, updates ->
         val downloading = rows.hasActiveDownload
         val launcherDownload = updates.launcherDownload
+        val launcherAsks = launcherDownload == ApkDownloadState.Available ||
+            (updates.launcherRequired && launcherDownload == ApkDownloadState.Cancelled)
         shell.copy(
             isRefreshing = refreshing,
             canRefresh = shell.canRefresh && !refreshing && !downloading,
             isWelcomeVisible = welcomeVisible,
             kirinUpdate = updates.kirin.takeIf { shell.section == LauncherSection.GAMES },
-            launcherUpdatePrompt = updates.launcherOffer.takeIf {
-                launcherDownload == ApkDownloadState.Available && !downloading && !welcomeVisible
-            },
+            launcherUpdatePrompt = updates.launcherOffer.takeIf { launcherAsks && !downloading && !welcomeVisible },
+            launcherUpdateRequired = updates.launcherRequired,
             launcherUpdatePermissionRequired = updates.launcherOffer != null &&
                 launcherDownload == ApkDownloadState.PermissionRequired &&
                 !welcomeVisible,

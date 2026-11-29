@@ -43,7 +43,9 @@ internal class DefaultDownloadManager @Inject constructor(
         .map { entities -> entities.map(DownloadEntity::toSnapshot) }
 
     override suspend fun start(request: DownloadRequest): DownloadCommandResult = commandGate.withLock {
-        if (hasActiveDownload()) return@withLock DownloadCommandResult.BUSY
+        if (isBusy(evictWaitingAutomatic = !request.requiresUnmeteredNetwork)) {
+            return@withLock DownloadCommandResult.BUSY
+        }
         val workId = scheduler.nextId()
         val destination = fileStore.destinationFor(request.args)
         val url = runCatching { DownloadUrlResolver.resolve(downloadOptions.baseUrl, request.args) }
@@ -67,6 +69,7 @@ internal class DefaultDownloadManager @Inject constructor(
                 expectedStatus = DownloadStatus.FAILED.name,
                 workId = workId.toString(),
                 status = DownloadStatus.QUEUED.name,
+                automatic = request.requiresUnmeteredNetwork,
             )
             if (changed == 0) return@withLock DownloadCommandResult.INVALID_STATE
             logger.info("Retrying download from its partial: ${request.args.gameId} ${request.args.version}.")
@@ -96,6 +99,7 @@ internal class DefaultDownloadManager @Inject constructor(
                 totalBytes = null,
                 errorMessage = null,
                 createdAtEpochMillis = clock.millis(),
+                automatic = request.requiresUnmeteredNetwork,
             ),
         )
         logger.info("Downloading: ${request.args.gameId} ${request.args.version}.")
@@ -114,7 +118,7 @@ internal class DefaultDownloadManager @Inject constructor(
     override suspend fun resume(gameId: String): DownloadCommandResult = commandGate.withLock {
         val entity = dao.get(gameId) ?: return@withLock DownloadCommandResult.NOT_FOUND
         if (entity.status != DownloadStatus.PAUSED.name) return@withLock DownloadCommandResult.INVALID_STATE
-        if (hasActiveDownload()) return@withLock DownloadCommandResult.BUSY
+        if (isBusy(evictWaitingAutomatic = true)) return@withLock DownloadCommandResult.BUSY
         val workId = scheduler.nextId()
         if (!fileStore.isManagedPath(entity.destinationPath)) {
             withContext(dispatchers.io) { fileStore.deleteArtifacts(entity.destinationPath) }
@@ -128,6 +132,7 @@ internal class DefaultDownloadManager @Inject constructor(
                     downloadedBytes = 0,
                     totalBytes = null,
                     errorMessage = null,
+                    automatic = false,
                 ),
             )
             logger.info("Restarting download in internal storage: $gameId.")
@@ -138,6 +143,7 @@ internal class DefaultDownloadManager @Inject constructor(
             expectedStatus = DownloadStatus.PAUSED.name,
             workId = workId.toString(),
             status = DownloadStatus.QUEUED.name,
+            automatic = false,
         )
         if (changed == 0) return@withLock DownloadCommandResult.INVALID_STATE
         logger.info("Download resumed: $gameId.")
@@ -151,7 +157,7 @@ internal class DefaultDownloadManager @Inject constructor(
         ) {
             return@withLock DownloadCommandResult.INVALID_STATE
         }
-        if (hasActiveDownload()) return@withLock DownloadCommandResult.BUSY
+        if (isBusy(evictWaitingAutomatic = true)) return@withLock DownloadCommandResult.BUSY
         val workId = scheduler.nextId()
         val managed = fileStore.isManagedPath(entity.destinationPath)
         val archived = managed && withContext(dispatchers.io) { fileStore.hasArchive(entity.destinationPath) }
@@ -171,7 +177,7 @@ internal class DefaultDownloadManager @Inject constructor(
                 totalBytes = null,
             )
         }
-        dao.upsert(retried.copy(workId = workId.toString(), errorMessage = null))
+        dao.upsert(retried.copy(workId = workId.toString(), errorMessage = null, automatic = false))
         logger.info("Retrying ${if (archived) "installation" else "download"}: $gameId.")
         enqueue(gameId, workId)
     }
@@ -180,10 +186,18 @@ internal class DefaultDownloadManager @Inject constructor(
         val entity = dao.get(gameId) ?: return@withLock DownloadCommandResult.NOT_FOUND
         if (entity.status.toDownloadStatus().isFinished) return@withLock DownloadCommandResult.INVALID_STATE
         dao.setStatus(gameId, DownloadStatus.CANCELLED.name, clearSensitiveData = true)
-        scheduler.cancel(UUID.fromString(entity.workId))
-        withContext(dispatchers.io) { fileStore.deleteArtifacts(entity.destinationPath) }
+        cancelWorkAndArtifacts(entity)
         logger.info("Download cancelled: $gameId.")
         DownloadCommandResult.ACCEPTED
+    }
+
+    override suspend fun cancelAutomatic() = commandGate.withLock {
+        val automatic = dao.getWithStatuses(DownloadStatus.ActiveNames).filter(DownloadEntity::automatic)
+        for (entity in automatic) {
+            if (cancelAutomaticEntity(entity, DownloadStatus.ActiveNames)) {
+                logger.info("Automatic download cancelled: ${entity.gameId}.")
+            }
+        }
     }
 
     override suspend fun purgeStale(knownGameIds: Set<String>): Int = commandGate.withLock {
@@ -222,7 +236,39 @@ internal class DefaultDownloadManager @Inject constructor(
         fileStore.destination()
     }
 
-    private suspend fun hasActiveDownload(): Boolean = dao.countWithStatuses(DownloadStatus.ActiveNames) > 0
+    private suspend fun isBusy(evictWaitingAutomatic: Boolean): Boolean {
+        val active = dao.getWithStatuses(DownloadStatus.ActiveNames)
+        if (active.isEmpty()) return false
+        if (!evictWaitingAutomatic || active.any { !it.isWaitingAutomatic }) return true
+        for (waiting in active) {
+            if (cancelAutomaticEntity(waiting, listOf(DownloadStatus.QUEUED.name))) {
+                logger.info("Automatic download cancelled for manual request: ${waiting.gameId}.")
+            } else {
+                val remaining = dao.getWithStatuses(DownloadStatus.ActiveNames)
+                if (remaining.any { !it.isWaitingAutomatic || it.gameId == waiting.gameId }) return true
+            }
+        }
+        return false
+    }
+
+    private suspend fun cancelAutomaticEntity(entity: DownloadEntity, expectedStatuses: List<String>): Boolean {
+        val changed = dao.cancelAutomatic(
+            gameId = entity.gameId,
+            workId = entity.workId,
+            expectedStatuses = expectedStatuses,
+            status = DownloadStatus.CANCELLED.name,
+        )
+        if (changed > 0) cancelWorkAndArtifacts(entity)
+        return changed > 0
+    }
+
+    private suspend fun cancelWorkAndArtifacts(entity: DownloadEntity) {
+        scheduler.cancel(UUID.fromString(entity.workId))
+        withContext(dispatchers.io) { fileStore.deleteArtifacts(entity.destinationPath) }
+    }
+
+    private val DownloadEntity.isWaitingAutomatic: Boolean
+        get() = automatic && status == DownloadStatus.QUEUED.name
 
     private suspend fun enqueue(
         gameId: String,

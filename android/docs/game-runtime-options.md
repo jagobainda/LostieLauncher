@@ -38,8 +38,9 @@ them by path; once installed, their game files live outside the app's private
 sandbox and can be read by any app with shared-storage access. The
 special-version download key itself is never written to shared storage, archive
 names (which use a truncated SHA-256 token) or `local_games.json` (which stores
-only the variant type), and is cleared from Room once the transfer ends or is
-cancelled. Archives use private
+only the variant type). Room clears it once the game is installed, the
+download is cancelled or storage access is denied, and keeps it while a
+download is paused or failed or an installation failed. Archives use private
 `noBackupFilesDir` storage at `StorageLocations.downloadsRoot/downloads`, which
 is removed with the app and isolated from other apps on all supported Android
 versions; any legacy external cache is discarded during maintenance or before
@@ -84,13 +85,15 @@ installation keeps its archive, except after a hash failure. The card offers
 Retry, which installs the kept archive or downloads it again when it is gone,
 and Cancel, which deletes it; the cache purge removes an abandoned archive. The
 worker ends with a notification of the result: installed, failed or missing
-storage access. When a worker starts in the background on Android 12+ (for
-example after a reboot on Android 15+, where a `dataSync` foreground service
-cannot start from `BOOT_COMPLETED`), it posts a regular progress notification
-instead of promoting immediately, upgrades to a foreground service if the
-launcher enters the foreground while it is still running, and clears the
-fallback notification when it stops. Desktop instead returns the card to
-Download and has no final notification.
+storage access, for the installation and also for a failed transfer. A
+cancelled, paused or system-interrupted download posts none, and starting a
+download or installation removes the previous result. When a worker starts in
+the background on Android 12+ (for example after a reboot on Android 15+,
+where a `dataSync` foreground service cannot start from `BOOT_COMPLETED`), it
+posts a regular progress notification instead of promoting immediately,
+upgrades to a foreground service if the launcher enters the foreground while
+it is still running, and clears the fallback notification when it stops.
+Desktop instead returns the card to Download and has no final notification.
 
 Entry names are resolved by `ZipEntryNames` and follow desktop: a name flagged
 as UTF-8 is read as UTF-8, and the Info-ZIP Unicode Path extra field replaces
@@ -110,11 +113,20 @@ all-files access on Android 11+, or legacy write permission on older supported
 versions. User-started install/update and a retried installation wait for that
 access. Notification permission affects progress and result visibility and is a
 separate request. Automatic game updates observe the auto-update setting:
-enabling it checks for outdated regular games and enqueues them with an
-unmetered-network WorkManager constraint (`NetworkType.UNMETERED`), while
-disabling it stops remaining updates and cancels any automatic update in
-progress without affecting manual downloads. Manual downloads, resumes and
-retries use `NetworkType.CONNECTED`.
+enabling it checks for outdated regular games and enqueues them one at a time
+with an unmetered-network WorkManager constraint (`NetworkType.UNMETERED`).
+Room marks each row as automatic. An automatic update that is cancelled or
+replaced by a manual download stops the rest of the batch until the next start
+or re-enable. While it waits in `QUEUED`, the card shows "Waiting for
+Wi-Fi..." with Cancel, and it does not block other cards, refreshing or the
+launcher update check and prompt. A manual start,
+resume or retry cancels a waiting automatic update first, and a resumed or
+retried row becomes manual. Once transferring or installing, an automatic
+update blocks like a manual one, and an automatic start never displaces
+another download. Disabling the setting, also when it is already off at
+startup, cancels every active automatic row recorded in Room without affecting
+manual downloads. Manual downloads, resumes and retries use
+`NetworkType.CONNECTED`.
 
 `KirinSetupService` checks server requirements and the installed Kirin version.
 The last valid minimum version received from the server is persisted in

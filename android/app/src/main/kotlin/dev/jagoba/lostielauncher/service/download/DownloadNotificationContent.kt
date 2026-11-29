@@ -2,6 +2,7 @@ package dev.jagoba.lostielauncher.service.download
 
 import dev.jagoba.lostielauncher.content.Strings
 import dev.jagoba.lostielauncher.model.DownloadProgress
+import dev.jagoba.lostielauncher.model.DownloadStatus
 import dev.jagoba.lostielauncher.model.GameInstallationResult
 import dev.jagoba.lostielauncher.model.GameInstallationState
 import dev.jagoba.lostielauncher.util.format.DownloadSpeedFormatter
@@ -79,6 +80,21 @@ internal fun installationResultNotificationText(result: GameInstallationResult, 
 
         GameInstallationResult.NotSupportedYet -> null
     }
+
+internal fun transferResultNotificationText(status: DownloadStatus, strings: Strings): String? = when (status) {
+    DownloadStatus.FAILED -> strings.downloadErrorTitle
+
+    DownloadStatus.PERMISSION_DENIED -> strings.downloadPermissionDeniedTitle
+
+    DownloadStatus.QUEUED,
+    DownloadStatus.DOWNLOADING,
+    DownloadStatus.INSTALLING,
+    DownloadStatus.PAUSED,
+    DownloadStatus.COMPLETED,
+    DownloadStatus.INSTALLATION_FAILED,
+    DownloadStatus.CANCELLED,
+    -> null
+}
 
 internal fun GameInstallationState.notificationPhase(): DownloadNotificationPhase? = when (this) {
     GameInstallationState.VerifyingIntegrity -> DownloadNotificationPhase.Verifying

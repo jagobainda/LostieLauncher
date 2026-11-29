@@ -1,3 +1,17 @@
+buildscript {
+    dependencies {
+        constraints {
+            classpath(libs.bouncycastle.bcprov) { because("GHSA-9pwp-9qqc-pr26, GHSA-qp49-qgx5-5m26") }
+            classpath(libs.bouncycastle.bcpkix) { because("GHSA-wg6q-6289-32hp") }
+            classpath(libs.bouncycastle.bcutil) { because("GHSA-9pwp-9qqc-pr26, GHSA-qp49-qgx5-5m26") }
+            classpath(libs.guava) { because("GHSA-xxph-c9ww-hj94") }
+            classpath(libs.jose4j) { because("GHSA-3677-xxcr-wjqv") }
+            classpath(libs.jdom2) { because("GHSA-2363-cqg2-863c") }
+            classpath(libs.commons.lang3) { because("GHSA-j288-q9x7-2f5v") }
+            classpath(libs.httpclient) { because("GHSA-7r82-7xv7-xcpj") }
+        }
+    }
+}
 
 plugins {
     alias(libs.plugins.android.application) apply false

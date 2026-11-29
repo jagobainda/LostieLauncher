@@ -39,6 +39,10 @@ Target one JVM suite while iterating with:
 - Library and ordinary plugin versions belong in `gradle/libs.versions.toml`.
   The Foojay settings plugin has an existing literal in `settings.gradle.kts`;
   app `versionCode` / `versionName` are release metadata in the app build file.
+- The root `buildscript` constrains transitive dependencies of the build tools
+  (plugin classpath, lint and annotation processors) to versions without
+  security advisories, each with its GHSA as `because`; the app build reuses
+  them. Remove a constraint once the tool that pulls it in ships the fix.
 - `android/.editorconfig` configures the IDE; the explicit `ktlintSettings`
   map in `build.gradle.kts` configures Spotless overrides. Keep duplicated
   settings synchronized.

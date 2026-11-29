@@ -20,6 +20,7 @@ data class DownloadSnapshot(
     val downloadedBytes: Long,
     val totalBytes: Long?,
     val errorMessage: String?,
+    val automatic: Boolean = false,
 )
 
 enum class DownloadStatus {
@@ -62,7 +63,7 @@ enum class DownloadCommandResult {
 }
 
 val List<DownloadSnapshot>.hasActiveDownload: Boolean
-    get() = any { it.status.isActive }
+    get() = any { it.status.isActive && !(it.automatic && it.status == DownloadStatus.QUEUED) }
 
 data class DownloadedFile(
     val gameId: String,
