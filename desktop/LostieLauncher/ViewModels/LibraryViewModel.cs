@@ -153,28 +153,11 @@ public partial class LibraryViewModel : ObservableObject
                 return;
             }
 
-            Logs.DebugLogManager($"Fetching special version config for key: {args.Key}.");
-            var result = await _downloadService.FetchSpecialVersionConfigAsync(args.Key!);
-
-            if (result.Outcome != SpecialVersionConfigOutcome.Success)
+            var (config, error) = await ResolveSpecialVersionConfigAsync(game, args.Key!, strings);
+            if (config is null)
             {
-                if (GetSpecialVersionConfigErrorMessage(result.Outcome, strings) is { } error)
-                    CustomMessageBox.Show(error.Title, error.Message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
-                return;
-            }
-
-            var config = result.Config!;
-
-            if (!IsValidSpecialVersionConfig(config))
-            {
-                Logs.ErrorLogManager($"Invalid special version config for key {args.Key}: archivo='{config.Archivo}'.");
-                CustomMessageBox.Show(strings.DownloadKeyNotFoundTitle, strings.DownloadKeyNotFoundMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
-                return;
-            }
-
-            if (config.JuegoPrincipal != game.Id)
-            {
-                CustomMessageBox.Show(strings.DownloadKeyMismatchTitle, strings.DownloadKeyMismatchMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+                if (error is not null)
+                    CustomMessageBox.Show(error.Value.Title, error.Value.Message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
                 return;
             }
 
@@ -246,27 +229,11 @@ public partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        var result = await _downloadService.FetchSpecialVersionConfigAsync(key);
-
-        if (result.Outcome != SpecialVersionConfigOutcome.Success)
+        var (config, error) = await ResolveSpecialVersionConfigAsync(game, key, strings);
+        if (config is null)
         {
-            if (GetSpecialVersionConfigErrorMessage(result.Outcome, strings) is { } error)
-                CustomMessageBox.Show(error.Title, error.Message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
-            return;
-        }
-
-        var config = result.Config!;
-
-        if (!IsValidSpecialVersionConfig(config))
-        {
-            Logs.ErrorLogManager($"Invalid special version config for key {key}: archivo='{config.Archivo}'.");
-            CustomMessageBox.Show(strings.DownloadKeyNotFoundTitle, strings.DownloadKeyNotFoundMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
-            return;
-        }
-
-        if (config.JuegoPrincipal != game.Id)
-        {
-            CustomMessageBox.Show(strings.DownloadKeyMismatchTitle, strings.DownloadKeyMismatchMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+            if (error is not null)
+                CustomMessageBox.Show(error.Value.Title, error.Value.Message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
             return;
         }
 
@@ -561,6 +528,28 @@ public partial class LibraryViewModel : ObservableObject
         if (ts.TotalHours >= 1) return $"{(int)ts.TotalHours}h {ts.Minutes}m";
         if (ts.TotalMinutes >= 1) return $"{ts.Minutes}m {ts.Seconds}s";
         return $"{ts.Seconds}s";
+    }
+
+    internal async Task<(SpecialVersionConfig? Config, (string Title, string Message)? Error)> ResolveSpecialVersionConfigAsync(GameInfo game, string key, IStrings strings)
+    {
+        Logs.InfoLogManager($"Fetching special version config for {game.GameId}.");
+        var result = await _downloadService.FetchSpecialVersionConfigAsync(key);
+
+        if (result.Outcome != SpecialVersionConfigOutcome.Success)
+            return (null, GetSpecialVersionConfigErrorMessage(result.Outcome, strings));
+
+        var config = result.Config!;
+
+        if (!IsValidSpecialVersionConfig(config))
+        {
+            Logs.ErrorLogManager($"Invalid special version config for {game.GameId}.");
+            return (null, (strings.DownloadKeyNotFoundTitle, strings.DownloadKeyNotFoundMessage));
+        }
+
+        if (config.JuegoPrincipal != game.Id)
+            return (null, (strings.DownloadKeyMismatchTitle, strings.DownloadKeyMismatchMessage));
+
+        return (config, null);
     }
 
     internal static bool IsValidSpecialVersionConfig(SpecialVersionConfig config) => ArchivoFormatRegex.IsMatch(config.Archivo) &&

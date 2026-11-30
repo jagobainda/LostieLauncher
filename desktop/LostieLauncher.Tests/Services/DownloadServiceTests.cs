@@ -1,5 +1,6 @@
 using LostieLauncher.Models;
 using LostieLauncher.Services;
+using LostieLauncher.Utils;
 using System.Net.Http.Headers;
 using System.Text;
 
@@ -120,6 +121,90 @@ public class DownloadServiceTests : IDisposable
 
         result.Outcome.ShouldBe(SpecialVersionConfigOutcome.Cancelled);
         result.Config.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task FetchSpecialVersionConfigAsync_LogsNeverContainSpecialKey_AcrossAllOutcomes()
+    {
+        const string key = "SECR-1234-ABCD-5678-WXYZ";
+        var entries = new List<(string Level, string Line)>();
+        using var capture = Logs.Capture((level, line) => entries.Add((level, line)));
+        var sut = CreateSut();
+
+        _httpFactory.HandlerFor("Content").Respond(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        await sut.FetchSpecialVersionConfigAsync(key);
+
+        _httpFactory.HandlerFor("Content").Respond(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("invalid", Encoding.UTF8, "text/plain")
+        });
+        await sut.FetchSpecialVersionConfigAsync(key);
+
+        _httpFactory.HandlerFor("Content").Respond(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(ValidConfigContent(), Encoding.UTF8, "text/plain")
+        });
+        await sut.FetchSpecialVersionConfigAsync(key);
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await sut.FetchSpecialVersionConfigAsync(key, cts.Token);
+
+        _httpFactory.HandlerFor("Content").Respond(_ => throw new HttpRequestException("network down"));
+        await sut.FetchSpecialVersionConfigAsync(key);
+
+        _httpFactory.HandlerFor("Content").Respond(_ => throw new TaskCanceledException("timed out"));
+        await sut.FetchSpecialVersionConfigAsync(key);
+
+        entries.ShouldNotBeEmpty();
+        entries.ShouldAllBe(entry => !entry.Line.Contains(key, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task FetchSpecialVersionConfigAsync_WhenExpectedNetworkFailureOccurs_LogsInfoWithoutStackTrace()
+    {
+        var entries = new List<(string Level, string Line)>();
+        using var capture = Logs.Capture((level, line) => entries.Add((level, line)));
+        _httpFactory.HandlerFor("Content").Respond(_ => throw new HttpRequestException("network down"));
+        var sut = CreateSut();
+
+        var result = await sut.FetchSpecialVersionConfigAsync("ABCD-EFGH-IJKL-MNOP-QRST");
+
+        result.Outcome.ShouldBe(SpecialVersionConfigOutcome.NetworkError);
+        var entry = entries.ShouldHaveSingleItem();
+        entry.Level.ShouldBe("INFO");
+        entry.Line.ShouldNotContain("   at ");
+    }
+
+    [Fact]
+    public async Task FetchSpecialVersionConfigAsync_WhenTimeoutOccurs_LogsInfoWithoutStackTrace()
+    {
+        var entries = new List<(string Level, string Line)>();
+        using var capture = Logs.Capture((level, line) => entries.Add((level, line)));
+        _httpFactory.HandlerFor("Content").Respond(_ => throw new TaskCanceledException("timed out"));
+        var sut = CreateSut();
+
+        var result = await sut.FetchSpecialVersionConfigAsync("ABCD-EFGH-IJKL-MNOP-QRST");
+
+        result.Outcome.ShouldBe(SpecialVersionConfigOutcome.NetworkError);
+        var entry = entries.ShouldHaveSingleItem();
+        entry.Level.ShouldBe("INFO");
+        entry.Line.ShouldNotContain("   at ");
+    }
+
+    [Fact]
+    public async Task FetchSpecialVersionConfigAsync_WhenUnexpectedExceptionOccurs_LogsError()
+    {
+        var entries = new List<(string Level, string Line)>();
+        using var capture = Logs.Capture((level, line) => entries.Add((level, line)));
+        _httpFactory.HandlerFor("Content").Respond(_ => throw new InvalidOperationException("unexpected"));
+        var sut = CreateSut();
+
+        var result = await sut.FetchSpecialVersionConfigAsync("ABCD-EFGH-IJKL-MNOP-QRST");
+
+        result.Outcome.ShouldBe(SpecialVersionConfigOutcome.NetworkError);
+        var entry = entries.ShouldHaveSingleItem();
+        entry.Level.ShouldBe("ERROR");
     }
 
     [Fact]

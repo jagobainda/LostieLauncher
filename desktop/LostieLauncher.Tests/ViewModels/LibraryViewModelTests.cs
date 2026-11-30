@@ -1,6 +1,7 @@
 using LostieLauncher.Content;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
+using LostieLauncher.Utils;
 using LostieLauncher.ViewModels;
 using System.Security.Cryptography;
 
@@ -582,6 +583,99 @@ public class LibraryViewModelTests
         var strings = new Eng();
 
         LibraryViewModel.GetSpecialVersionConfigErrorMessage(SpecialVersionConfigOutcome.Success, strings).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ResolveSpecialVersionConfigAsync_NeverLogsKeyOrUntrustedArchivo_AndLogsGameIdOnInvalidConfig()
+    {
+        const string key = "SECR-1234-ABCD-5678-WXYZ";
+        const string hostileArchivo = "../evil.zip\n2026-11-30 12:00:00 [INFO] -> Forged";
+        var gameId = Guid.NewGuid();
+        var game = TestData.Game(name: "Demo", version: "1.0.0", id: gameId);
+        var strings = new Eng();
+        var entries = new List<(string Level, string Line)>();
+        using var capture = Logs.Capture((level, line) => entries.Add((level, line)));
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        _downloadService.FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>())
+            .Returns(SpecialVersionConfigResult.Success(new SpecialVersionConfig
+            {
+                Archivo = hostileArchivo,
+                Sha256 = new string('a', 64),
+                Version = "1.0.0",
+                JuegoPrincipal = gameId,
+                Tipo = "beta",
+            }));
+        var (invalidConfig, invalidError) = await vm.ResolveSpecialVersionConfigAsync(game, key, strings);
+
+        invalidConfig.ShouldBeNull();
+        invalidError.ShouldNotBeNull();
+        invalidError!.Value.Title.ShouldBe(strings.DownloadKeyNotFoundTitle);
+
+        _downloadService.FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>())
+            .Returns(SpecialVersionConfigResult.Success(new SpecialVersionConfig
+            {
+                Archivo = "game.zip",
+                Sha256 = new string('a', 64),
+                Version = "1.0.0",
+                JuegoPrincipal = Guid.NewGuid(),
+                Tipo = "beta",
+            }));
+        var (mismatchConfig, mismatchError) = await vm.ResolveSpecialVersionConfigAsync(game, key, strings);
+
+        mismatchConfig.ShouldBeNull();
+        mismatchError.ShouldNotBeNull();
+        mismatchError!.Value.Title.ShouldBe(strings.DownloadKeyMismatchTitle);
+
+        _downloadService.FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>())
+            .Returns(SpecialVersionConfigResult.NotFound());
+        var (notFoundConfig, notFoundError) = await vm.ResolveSpecialVersionConfigAsync(game, key, strings);
+
+        notFoundConfig.ShouldBeNull();
+        notFoundError.ShouldNotBeNull();
+        notFoundError!.Value.Title.ShouldBe(strings.DownloadKeyNotFoundTitle);
+
+        entries.ShouldNotBeEmpty();
+        entries.ShouldAllBe(entry => !entry.Line.Contains(key, StringComparison.OrdinalIgnoreCase));
+        entries.ShouldAllBe(entry => !entry.Line.Contains("evil.zip", StringComparison.OrdinalIgnoreCase));
+        entries.ShouldContain(entry => entry.Level == "ERROR" && entry.Line.Contains(game.GameId, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(SpecialVersionConfigOutcome.NotFound)]
+    [InlineData(SpecialVersionConfigOutcome.InvalidResponse)]
+    [InlineData(SpecialVersionConfigOutcome.NetworkError)]
+    [InlineData(SpecialVersionConfigOutcome.Cancelled)]
+    public async Task ResolveSpecialVersionConfigAsync_OnNonSuccessOutcome_LogsGameIdAtInfoOrErrorWithoutKey(SpecialVersionConfigOutcome outcome)
+    {
+        const string key = "SECR-1234-ABCD-5678-WXYZ";
+        var game = TestData.Game(name: "Demo", version: "1.0.0", id: Guid.NewGuid());
+        var strings = new Eng();
+        var result = outcome switch
+        {
+            SpecialVersionConfigOutcome.NotFound => SpecialVersionConfigResult.NotFound(),
+            SpecialVersionConfigOutcome.InvalidResponse => SpecialVersionConfigResult.InvalidResponse(),
+            SpecialVersionConfigOutcome.NetworkError => SpecialVersionConfigResult.NetworkError(),
+            SpecialVersionConfigOutcome.Cancelled => SpecialVersionConfigResult.Cancelled(),
+            _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
+        };
+        _downloadService.FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>()).Returns(result);
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        var entries = new List<(string Level, string Line)>();
+        using var capture = Logs.Capture((level, line) => entries.Add((level, line)));
+
+        var (config, _) = await vm.ResolveSpecialVersionConfigAsync(game, key, strings);
+
+        config.ShouldBeNull();
+        entries.ShouldAllBe(entry => !entry.Line.Contains(key, StringComparison.OrdinalIgnoreCase));
+        entries.ShouldContain(entry =>
+            (entry.Level == "INFO" || entry.Level == "ERROR") &&
+            entry.Line.Contains(game.GameId, StringComparison.Ordinal));
     }
 
     [Fact]

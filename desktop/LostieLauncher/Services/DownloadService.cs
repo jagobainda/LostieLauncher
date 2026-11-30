@@ -58,7 +58,7 @@ public class DownloadService : IDownloadService
 
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
-                Logs.InfoLogManager($"Special version config not found for key: {key}");
+                Logs.InfoLogManager("Special version config not found.");
                 return SpecialVersionConfigResult.NotFound();
             }
 
@@ -69,7 +69,7 @@ public class DownloadService : IDownloadService
 
             if (config is null)
             {
-                Logs.InfoLogManager($"Failed to parse special version config for key: {key}");
+                Logs.InfoLogManager("Failed to parse special version config.");
                 return SpecialVersionConfigResult.InvalidResponse();
             }
 
@@ -78,17 +78,12 @@ public class DownloadService : IDownloadService
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            Logs.InfoLogManager($"Special version config fetch cancelled for key: {key}");
+            Logs.InfoLogManager("Special version config fetch cancelled.");
             return SpecialVersionConfigResult.Cancelled();
-        }
-        catch (OperationCanceledException ex)
-        {
-            Logs.ErrorLogManager(ex);
-            return SpecialVersionConfigResult.NetworkError();
         }
         catch (Exception ex)
         {
-            Logs.ErrorLogManager(ex);
+            Logs.NetworkFailureLogManager(ex, "Special version config request", "returning network error");
             return SpecialVersionConfigResult.NetworkError();
         }
     }
