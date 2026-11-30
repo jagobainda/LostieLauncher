@@ -104,6 +104,7 @@ data class InstalledGameCardState(
     val canUninstall: Boolean = true,
     val isUpdating: Boolean = false,
     val isUninstalling: Boolean = false,
+    val isLaunching: Boolean = false,
 )
 
 private enum class CardButtonStyle { ACCENT, SUCCESS, SECONDARY }
@@ -282,7 +283,10 @@ fun InstalledGameCard(
             }
         },
         status = {
-            if (state.isUpdating) IndeterminateProgress()
+            when {
+                state.isUpdating -> IndeterminateProgress()
+                state.isLaunching -> LaunchProgress()
+            }
         },
         actions = {
             CardActions(
@@ -450,6 +454,18 @@ private fun IndeterminateProgress() {
         color = colors.primaryFg,
         trackColor = colors.overlayLight,
     )
+}
+
+@Composable
+private fun LaunchProgress() {
+    Column {
+        IndeterminateProgress()
+        ProgressLabel(
+            text = LocalStrings.current.statusVerifying,
+            maxLines = 1,
+            modifier = Modifier.padding(top = LauncherSpacing.Micro),
+        )
+    }
 }
 
 internal fun downloadProgressDetail(state: LibraryGameCardState, strings: Strings): String? = when {

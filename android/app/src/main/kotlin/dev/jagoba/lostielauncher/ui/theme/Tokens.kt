@@ -167,6 +167,7 @@ object LauncherMotion {
     val EjectLoop: Duration = 900.milliseconds
     val Pulse: Duration = 800.milliseconds
     val PulseTotal: Duration = 3_000.milliseconds
+    val LaunchStatusDelay: Duration = 400.milliseconds
     const val PULSE_MIN_ALPHA = 0.3f
     const val PULSE_MAX_ALPHA = 1.0f
 }
