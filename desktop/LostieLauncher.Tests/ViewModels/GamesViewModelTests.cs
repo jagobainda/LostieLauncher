@@ -532,4 +532,37 @@ public class GamesViewModelTests
         vm.InstalledGames.Count.ShouldBe(1);
         vm.InstalledGames[0].IsUninstalling.ShouldBeFalse();
     }
+
+    [Theory]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(System.Text.Json.JsonException))]
+    public async Task UninstallCoreAsync_WhenRemoveGameRegistryFails_ReturnsRegistryUpdateFailedAndKeepsGameListed(Type exceptionType)
+    {
+        using var temp = new TempDirectoryFixture("uninstall-registry-fail");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "binary");
+
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Demo", version: "1.0.0", id: id)]);
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+        _contentService.RemoveGameRegistryAsync("Demo")
+            .Returns<Task>(_ => throw (Exception)Activator.CreateInstance(exceptionType)!);
+
+        var library = CreateLibrary();
+        await library.LibraryLoadedTask;
+        library.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
+
+        var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero);
+        await vm.RefreshAsync();
+
+        var result = await vm.UninstallCoreAsync("Demo");
+
+        result.Outcome.ShouldBe(UninstallOutcome.RegistryUpdateFailed);
+        vm.InstalledGames.ShouldHaveSingleItem();
+        vm.InstalledGames[0].Nombre.ShouldBe("Demo");
+        vm.InstalledGames[0].IsUninstalling.ShouldBeFalse();
+        library.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
+    }
 }

@@ -367,7 +367,6 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
             await WriteAllTextAtomicAsync(path, JsonSerializer.Serialize(games, JsonOptions)).ConfigureAwait(false);
             Logs.InfoLogManager($"Game registered in local registry: {gameName} {VersionUtils.FormatDisplayVersion(version)}{(tipo is not null ? $" ({tipo})" : "")}.");
         }
-        catch (Exception ex) { Logs.ErrorLogManager(ex); }
         finally { LocalGamesFileLock.Release(); }
     }
 
@@ -387,7 +386,6 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
             await WriteAllTextAtomicAsync(path, JsonSerializer.Serialize(updated, JsonOptions)).ConfigureAwait(false);
             Logs.InfoLogManager($"Game removed from registry: {gameName}.");
         }
-        catch (Exception ex) { Logs.ErrorLogManager(ex); }
         finally { LocalGamesFileLock.Release(); }
     }
 
@@ -428,8 +426,16 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
     private static async Task WriteAllTextAtomicAsync(string path, string content)
     {
         var tempPath = path + ".tmp";
-        await File.WriteAllTextAsync(tempPath, content).ConfigureAwait(false);
-        File.Move(tempPath, path, overwrite: true);
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, content).ConfigureAwait(false);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            throw;
+        }
     }
 
     public async Task<Dictionary<Guid, int>> GetAllPlaytimesAsync()

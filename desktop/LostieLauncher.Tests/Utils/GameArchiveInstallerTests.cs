@@ -18,7 +18,7 @@ public class GameArchiveInstallerTests
         using var lockedFile = new FileStream(strandedPath, FileMode.Open, FileAccess.Read, FileShare.None);
 
         var zipPath = root.Combine("demo.zip");
-        File.WriteAllBytes(zipPath, ValidZipArchiveWithSingleEntry());
+        File.WriteAllBytes(zipPath, TestData.ZipWithSingleEntry());
 
         await Should.ThrowAsync<IOException>(() => GameArchiveInstaller.ExtractAsync(zipPath, extractDir));
 
@@ -38,7 +38,7 @@ public class GameArchiveInstallerTests
         File.WriteAllText(Path.Combine(extractDir + ".tmp", "stranded.bin"), "half-extracted v2.0");
 
         var zipPath = root.Combine("demo.zip");
-        File.WriteAllBytes(zipPath, ValidZipArchiveWithSingleEntry());
+        File.WriteAllBytes(zipPath, TestData.ZipWithSingleEntry());
 
         await GameArchiveInstaller.ExtractAsync(zipPath, extractDir);
 
@@ -78,16 +78,6 @@ public class GameArchiveInstallerTests
                 entry.Write(new byte[fileSize]);
             }
         }
-
-        return buffer.ToArray();
-    }
-
-    private static byte[] ValidZipArchiveWithSingleEntry()
-    {
-        using var buffer = new MemoryStream();
-        using (var archive = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
-        using (var entry = new StreamWriter(archive.CreateEntry("game.exe").Open()))
-            entry.Write("v2.0");
 
         return buffer.ToArray();
     }

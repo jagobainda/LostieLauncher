@@ -18,7 +18,8 @@ public static class TestData
         string name = "Test Game",
         string version = "1.0.0",
         double pesoGB = 0.5,
-        Guid? id = null) => new()
+        Guid? id = null,
+        string sha256 = "") => new()
         {
             Id = id ?? Guid.NewGuid(),
             Nombre = name,
@@ -26,8 +27,18 @@ public static class TestData
             PesoGB = pesoGB,
             Url = "/games/test.zip",
             RutaRelativa = "test/test.exe",
-            Sha256 = string.Empty,
+            Sha256 = sha256,
         };
+
+    public static byte[] ZipWithSingleEntry(string entryName = "game.exe", string content = "v2.0")
+    {
+        using var buffer = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        using (var writer = new StreamWriter(archive.CreateEntry(entryName).Open()))
+            writer.Write(content);
+
+        return buffer.ToArray();
+    }
 
     public static LocalGameInfo LocalGame(
         string name = "Test Game",

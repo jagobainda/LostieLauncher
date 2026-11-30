@@ -31,6 +31,7 @@ public interface IStrings
     public string UninstallNotFoundMessage { get; }
     public string UninstallErrorTitle { get; }
     public string UninstallErrorMessage { get; }
+    public string UninstallRegistryErrorMessage { get; }
     public string UninstallBlockedTitle { get; }
     public string UninstallBlockedMessage { get; }
     public string UninstallGameRunningTitle { get; }
@@ -79,6 +80,8 @@ public interface IStrings
     public string DownloadKeyInvalidMessage { get; }
     public string DownloadErrorTitle { get; }
     public string DownloadErrorMessage { get; }
+    public string InstallationErrorTitle { get; }
+    public string InstallationErrorMessage { get; }
     public string DownloadPermissionDeniedTitle { get; }
     public string DownloadPermissionDeniedMessage { get; }
     public string BtnCancel { get; }
@@ -154,6 +157,7 @@ public class Esp : IStrings
     public string UninstallNotFoundMessage => "No se encontraron los archivos del juego, pero se ha limpiado el registro de la lista.";
     public string UninstallErrorTitle => "Error al desinstalar";
     public string UninstallErrorMessage => "No se pudieron borrar todos los archivos de {0}. El juego se ha quitado de tu lista, pero queda esto en el disco:\n\n{1}\n\n¿Quieres abrir su ubicación para borrarlo a mano?";
+    public string UninstallRegistryErrorMessage => "No se pudo actualizar el registro local para quitar {0} de tu lista. Comprueba los permisos de la carpeta de descargas e inténtalo de nuevo.";
     public string UninstallBlockedTitle => "No se pudo desinstalar";
     public string UninstallBlockedMessage => "No se ha podido borrar ningún archivo de {0}, así que sigue instalado y en tu lista. Algo lo está bloqueando:\n\n{1}\n\nCierra los programas que puedan estar usándolo e inténtalo de nuevo. ¿Quieres abrir su ubicación?";
     public string UninstallGameRunningTitle => "El juego está abierto";
@@ -202,6 +206,8 @@ public class Esp : IStrings
     public string DownloadKeyInvalidMessage => "El formato de la clave no es válido. Debe seguir el formato XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Error en la descarga";
     public string DownloadErrorMessage => "No se pudo completar la descarga. Por favor, intenta más tarde. Si el problema persiste, abre un issue en el repositorio de GitHub del launcher.";
+    public string InstallationErrorTitle => "Error en la instalación";
+    public string InstallationErrorMessage => "No se pudo instalar el juego. Por favor, intenta de nuevo. Si el problema persiste, abre un issue en el repositorio de GitHub del launcher.";
     public string DownloadPermissionDeniedTitle => "Permisos insuficientes";
     public string DownloadPermissionDeniedMessage => "El launcher no tiene permisos para instalar el juego en la ruta de descarga elegida. Prueba a cambiar a otra ruta en Ajustes.";
     public string BtnCancel => "Cancelar";
@@ -277,6 +283,7 @@ public class Eng : IStrings
     public string UninstallNotFoundMessage => "The game files were not found, but the entry has been cleaned up from the list.";
     public string UninstallErrorTitle => "Uninstall error";
     public string UninstallErrorMessage => "Some files of {0} could not be deleted. The game has been removed from your list, but this is still on disk:\n\n{1}\n\nDo you want to open its location to delete it manually?";
+    public string UninstallRegistryErrorMessage => "Could not update the local registry to remove {0} from your list. Check the download folder permissions and try again.";
     public string UninstallBlockedTitle => "Could not uninstall";
     public string UninstallBlockedMessage => "No file of {0} could be deleted, so it is still installed and in your list. Something is blocking it:\n\n{1}\n\nClose any program that may be using it and try again. Do you want to open its location?";
     public string UninstallGameRunningTitle => "Game is running";
@@ -325,6 +332,8 @@ public class Eng : IStrings
     public string DownloadKeyInvalidMessage => "The key format is invalid. It must follow the format XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Download failed";
     public string DownloadErrorMessage => "The download could not be completed. Please try again later. If the problem persists, open an issue in the launcher's GitHub repository.";
+    public string InstallationErrorTitle => "Installation failed";
+    public string InstallationErrorMessage => "The game could not be installed. Please try again. If the problem persists, open an issue in the launcher's GitHub repository.";
     public string DownloadPermissionDeniedTitle => "Insufficient permissions";
     public string DownloadPermissionDeniedMessage => "The launcher doesn't have permission to install the game in the chosen download path. Try changing to a different path in Settings.";
     public string BtnCancel => "Cancel";
@@ -400,6 +409,7 @@ public class Cat : IStrings
     public string UninstallNotFoundMessage => "No s'han trobat els fitxers del joc, però s'ha netejat el registre de la llista.";
     public string UninstallErrorTitle => "Error en desinstal·lar";
     public string UninstallErrorMessage => "No s'han pogut esborrar tots els fitxers de {0}. El joc s'ha tret de la teva llista, però queda això al disc:\n\n{1}\n\nVols obrir la seva ubicació per esborrar-ho a mà?";
+    public string UninstallRegistryErrorMessage => "No s'ha pogut actualitzar el registre local per treure {0} de la teva llista. Comprova els permisos de la carpeta de descàrregues i torna-ho a provar.";
     public string UninstallBlockedTitle => "No s'ha pogut desinstal·lar";
     public string UninstallBlockedMessage => "No s'ha pogut esborrar cap fitxer de {0}, així que continua instal·lat i a la teva llista. Alguna cosa el bloqueja:\n\n{1}\n\nTanca els programes que el puguin estar utilitzant i torna-ho a provar. Vols obrir la seva ubicació?";
     public string UninstallGameRunningTitle => "El joc està obert";
@@ -448,6 +458,8 @@ public class Cat : IStrings
     public string DownloadKeyInvalidMessage => "El format de la clau no és vàlid. Ha de tenir el format XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Ha fallat la descàrrega";
     public string DownloadErrorMessage => "No s'ha pogut completar la descàrrega. Si us plau, intenta-ho més tard. Si el problema persisteix, obre un issue al repositori de GitHub del launcher.";
+    public string InstallationErrorTitle => "Ha fallat la instal·lació";
+    public string InstallationErrorMessage => "No s'ha pogut instal·lar el joc. Si us plau, intenta-ho de nou. Si el problema persisteix, obre un issue al repositori de GitHub del launcher.";
     public string DownloadPermissionDeniedTitle => "Permisos insuficients";
     public string DownloadPermissionDeniedMessage => "El launcher no té permisos per instal·lar el joc a la ruta de descàrrega triada. Prova a canviar a una altra ruta a Configuració.";
     public string BtnCancel => "Cancel·lar";
@@ -523,6 +535,7 @@ public class Eus : IStrings
     public string UninstallNotFoundMessage => "Jokoaren fitxategiak ez dira aurkitu, baina zerrenda garbi utzi da.";
     public string UninstallErrorTitle => "Desinstalazio errorea";
     public string UninstallErrorMessage => "Ezin izan dira {0} jokoaren fitxategi guztiak ezabatu. Jokoa zerrendatik kendu da, baina hau diskoan dago oraindik:\n\n{1}\n\nBere kokapena ireki nahi duzu eskuz ezabatzeko?";
+    public string UninstallRegistryErrorMessage => "Ezin izan da tokiko erregistroa eguneratu {0} zure zerrendatik kentzeko. Egiaztatu deskarga karpetaren baimenak eta saiatu berriro.";
     public string UninstallBlockedTitle => "Ezin izan da desinstalatu";
     public string UninstallBlockedMessage => "Ezin izan da {0} jokoaren fitxategirik ezabatu, beraz instalatuta jarraitzen du eta zure zerrendan dago. Zerbaitek blokeatzen du:\n\n{1}\n\nItxi erabiltzen ari daitezkeen programak eta saiatu berriro. Bere kokapena ireki nahi duzu?";
     public string UninstallGameRunningTitle => "Jokoa irekita dago";
@@ -571,6 +584,8 @@ public class Eus : IStrings
     public string DownloadKeyInvalidMessage => "Gakoaren formatua ez da baliozkoa. Formatua XXXX-XXXX-XXXX-XXXX-XXXX izan behar da.";
     public string DownloadErrorTitle => "Deskargetak huts egin du";
     public string DownloadErrorMessage => "Deskargetak ezin izan du osatu. Mesedez, geroago saiatu. Arazoa jarraitzen badu, ireki issue bat launcher-aren GitHub biltegian.";
+    public string InstallationErrorTitle => "Instalazioak huts egin du";
+    public string InstallationErrorMessage => "Ezin izan da jokoa instalatu. Mesedez, saiatu berriro. Arazoa jarraitzen badu, ireki issue bat launcher-aren GitHub biltegian.";
     public string DownloadPermissionDeniedTitle => "Baimen nahikorik ez";
     public string DownloadPermissionDeniedMessage => "Launcher-ak ez du baimenik jokoa aukeratutako deskarga bidean instalatzeko. Saiatu Ezarpenetan beste bide bat aukeratzen.";
     public string BtnCancel => "Utzi";
@@ -646,6 +661,7 @@ public class Gal : IStrings
     public string UninstallNotFoundMessage => "Non se atoparon os ficheiros do xogo, pero limpouse o rexistro da lista.";
     public string UninstallErrorTitle => "Erro ao desinstalar";
     public string UninstallErrorMessage => "Non se puideron borrar todos os ficheiros de {0}. O xogo quitouse da túa lista, pero queda isto no disco:\n\n{1}\n\nQueres abrir a súa localización para borralo a man?";
+    public string UninstallRegistryErrorMessage => "Non se puido actualizar o rexistro local para quitar {0} da túa lista. Comproba os permisos do cartafol de descargas e téntao de novo.";
     public string UninstallBlockedTitle => "Non se puido desinstalar";
     public string UninstallBlockedMessage => "Non se puido borrar ningún ficheiro de {0}, así que segue instalado e na túa lista. Algo o está bloqueando:\n\n{1}\n\nPecha os programas que poidan estar usándoo e téntao de novo. Queres abrir a súa localización?";
     public string UninstallGameRunningTitle => "O xogo está aberto";
@@ -694,6 +710,8 @@ public class Gal : IStrings
     public string DownloadKeyInvalidMessage => "O formato da clave non é válido. Debe ter o formato XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Erro na descarga";
     public string DownloadErrorMessage => "Non foi posible completar a descarga. Inténtao de novo máis tarde. Se o problema persiste, abre unha issue no repositorio de GitHub do launcher.";
+    public string InstallationErrorTitle => "Erro na instalación";
+    public string InstallationErrorMessage => "Non foi posible instalar o xogo. Por favor, téntao de novo. Se o problema persiste, abre unha issue no repositorio de GitHub do launcher.";
     public string DownloadPermissionDeniedTitle => "Permisos insuficientes";
     public string DownloadPermissionDeniedMessage => "O launcher non ten permisos para instalar o xogo na ruta de descarga elixida. Proba a cambiar a outra ruta en Axustes.";
     public string BtnCancel => "Cancelar";
@@ -769,6 +787,7 @@ public class Por : IStrings
     public string UninstallNotFoundMessage => "Os arquivos do jogo não foram encontrados, mas o registro foi limpo da lista.";
     public string UninstallErrorTitle => "Erro ao desinstalar";
     public string UninstallErrorMessage => "Não foi possível apagar todos os arquivos de {0}. O jogo foi removido da sua lista, mas isto ainda está no disco:\n\n{1}\n\nDeseja abrir a localização para apagá-lo manualmente?";
+    public string UninstallRegistryErrorMessage => "Não foi possível atualizar o registro local para remover {0} da sua lista. Verifique as permissões da pasta de downloads e tente novamente.";
     public string UninstallBlockedTitle => "Não foi possível desinstalar";
     public string UninstallBlockedMessage => "Não foi possível apagar nenhum arquivo de {0}, portanto ele continua instalado e na sua lista. Algo o está bloqueando:\n\n{1}\n\nFeche os programas que possam estar usando-o e tente novamente. Deseja abrir a localização?";
     public string UninstallGameRunningTitle => "O jogo está aberto";
@@ -817,6 +836,8 @@ public class Por : IStrings
     public string DownloadKeyInvalidMessage => "O formato da chave é inválido. Deve seguir o formato XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Falha no download";
     public string DownloadErrorMessage => "O download não pôde ser concluído. Por favor, tente mais tarde. Se o problema persistir, abra uma issue no repositório do launcher no GitHub.";
+    public string InstallationErrorTitle => "Falha na instalação";
+    public string InstallationErrorMessage => "Não foi possível instalar o jogo. Por favor, tente novamente. Se o problema persistir, abra uma issue no repositório do launcher no GitHub.";
     public string DownloadPermissionDeniedTitle => "Permissões insuficientes";
     public string DownloadPermissionDeniedMessage => "O launcher não tem permissão para instalar o jogo no caminho de download escolhido. Tente mudar para outro caminho em Configurações.";
     public string BtnCancel => "Cancelar";
@@ -892,6 +913,7 @@ public class Val : IStrings
     public string UninstallNotFoundMessage => "No s'han trobat els fitxers del joc, però s'ha netejat el registre de la llista.";
     public string UninstallErrorTitle => "Error en desinstal·lar";
     public string UninstallErrorMessage => "No s'han pogut esborrar tots els fitxers de {0}. El joc s'ha tret de la teua llista, però queda això en el disc:\n\n{1}\n\nVols obrir la seua ubicació per a esborrar-ho a mà?";
+    public string UninstallRegistryErrorMessage => "No s'ha pogut actualitzar el registre local per a traure {0} de la teua llista. Comprova els permisos de la carpeta de descàrregues i torna-ho a provar.";
     public string UninstallBlockedTitle => "No s'ha pogut desinstal·lar";
     public string UninstallBlockedMessage => "No s'ha pogut esborrar cap fitxer de {0}, així que continua instal·lat i en la teua llista. Alguna cosa el bloqueja:\n\n{1}\n\nTanca els programes que el puguen estar utilitzant i torna-ho a provar. Vols obrir la seua ubicació?";
     public string UninstallGameRunningTitle => "El joc està obert";
@@ -940,6 +962,8 @@ public class Val : IStrings
     public string DownloadKeyInvalidMessage => "El format de la clau no és vàlid. Ha de tindre el format XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Ha fallat la descàrrega";
     public string DownloadErrorMessage => "No s'ha pogut completar la descàrrega. Si us plau, intenta-ho més tard. Si el problema persisteix, obri un issue en el repositori de GitHub del launcher.";
+    public string InstallationErrorTitle => "Ha fallat la instal·lació";
+    public string InstallationErrorMessage => "No s'ha pogut instal·lar el joc. Si us plau, intenta-ho de nou. Si el problema persisteix, obri un issue en el repositori de GitHub del launcher.";
     public string DownloadPermissionDeniedTitle => "Permisos insuficients";
     public string DownloadPermissionDeniedMessage => "El launcher no té permisos per a instal·lar el joc en la ruta de descàrrega triada. Prova a canviar a una altra ruta en Ajustos.";
     public string BtnCancel => "Cancel·lar";
@@ -1015,6 +1039,7 @@ public class Fra : IStrings
     public string UninstallNotFoundMessage => "Les fichiers du jeu n'ont pas été trouvés, mais l'entrée a été supprimée de la liste.";
     public string UninstallErrorTitle => "Erreur de désinstallation";
     public string UninstallErrorMessage => "Certains fichiers de {0} n'ont pas pu être supprimés. Le jeu a été retiré de votre liste, mais ceci reste sur le disque :\n\n{1}\n\nVoulez-vous ouvrir son emplacement pour le supprimer manuellement ?";
+    public string UninstallRegistryErrorMessage => "Impossible de mettre à jour le registre local pour retirer {0} de votre liste. Vérifiez les permissions du dossier de téléchargement et réessayez.";
     public string UninstallBlockedTitle => "Impossible de désinstaller";
     public string UninstallBlockedMessage => "Aucun fichier de {0} n'a pu être supprimé, il est donc toujours installé et dans votre liste. Quelque chose le bloque :\n\n{1}\n\nFermez les programmes qui pourraient l'utiliser et réessayez. Voulez-vous ouvrir son emplacement ?";
     public string UninstallGameRunningTitle => "Le jeu est en cours d'exécution";
@@ -1063,6 +1088,8 @@ public class Fra : IStrings
     public string DownloadKeyInvalidMessage => "Le format de la clé est invalide. Il doit suivre le format XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Échec du téléchargement";
     public string DownloadErrorMessage => "Le téléchargement n'a pas pu être complété. Veuillez réessayer plus tard. Si le problème persiste, ouvrez une issue sur le dépôt GitHub du launcher.";
+    public string InstallationErrorTitle => "Échec de l'installation";
+    public string InstallationErrorMessage => "Le jeu n'a pas pu être installé. Veuillez réessayer. Si le problème persiste, ouvrez une issue sur le dépôt GitHub du launcher.";
     public string DownloadPermissionDeniedTitle => "Permissions insuffisantes";
     public string DownloadPermissionDeniedMessage => "Le launcher n'a pas la permission d'installer le jeu dans le chemin de téléchargement choisi. Essayez de changer de chemin dans les Paramètres.";
     public string BtnCancel => "Annuler";
