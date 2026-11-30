@@ -75,69 +75,9 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Row="0" Grid.ColumnSpan="3"
-                    CornerRadius="6"
-                    BorderThickness="1"
-                    BorderBrush="#FFFFC107"
-                    Background="{DynamicResource OverlaySubtleBrush}"
-                    Padding="14"
-                    Margin="0,0,0,16"
-                    Visibility="{Binding IsOfflineMode, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <iconPacks:PackIconMaterial Kind="CloudOffOutline"
-                                               Width="22" Height="22"
-                                               Foreground="#FFFFC107"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,12,0" />
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding Strings.OfflineModeLabel, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
-                                   Foreground="{DynamicResource SecondaryFgBrush}"
-                                   FontSize="14"
-                                   FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Strings.ServerMaintenanceNotificationMessage, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
-                                   Foreground="{DynamicResource SecondaryFgDimBrush}"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"
-                                   Margin="0,4,0,0" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <Border Grid.Row="0" Grid.ColumnSpan="3"
-                    CornerRadius="6"
-                    BorderThickness="1"
-                    BorderBrush="#FFFFC107"
-                    Background="{DynamicResource OverlaySubtleBrush}"
-                    Padding="14"
-                    Margin="0,0,0,16"
-                    Visibility="{Binding IsOutOfDateWarningVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <iconPacks:PackIconMaterial Kind="CloudAlertOutline"
-                                               Width="22" Height="22"
-                                               Foreground="#FFFFC107"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,12,0" />
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding Strings.ContentOutOfDateLabel, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
-                                   Foreground="{DynamicResource SecondaryFgBrush}"
-                                   FontSize="14"
-                                   FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Strings.ContentOutOfDateMessage, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
-                                   Foreground="{DynamicResource SecondaryFgDimBrush}"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"
-                                   Margin="0,4,0,0" />
-                    </StackPanel>
-                </Grid>
-            </Border>
+            <components:ContentStatusBanner Grid.Row="0" Grid.ColumnSpan="3"
+                                            IsOfflineMode="{Binding IsOfflineMode}"
+                                            IsOutOfDateWarningVisible="{Binding IsOutOfDateWarningVisible}" />
 
             <DockPanel Grid.Row="1" Grid.Column="0">
                 <TextBlock DockPanel.Dock="Top"

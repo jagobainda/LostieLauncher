@@ -17,7 +17,7 @@ public class GamesViewModelTests
 
     public GamesViewModelTests(WpfApplicationFixture _)
     {
-        _contentService.GetGamesAsync().Returns([]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
         _contentService.GetLocalGamesAsync().Returns([]);
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int>());
         _contentService.GetGameDirectory(Arg.Any<string>()).Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-nonexistent", ci.Arg<string>()!));
@@ -83,9 +83,9 @@ public class GamesViewModelTests
     public async Task LoadInstalledGames_WhenRemoteVersionIsNewer_FlagsHasUpdate()
     {
         var id = Guid.NewGuid();
-        _contentService.GetGamesAsync().Returns([
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Demo", version: "2.0.0", id: id)
-        ]);
+        ]));
         _contentService.GetLocalGamesAsync().Returns([
             TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
         ]);
@@ -101,9 +101,9 @@ public class GamesViewModelTests
     public async Task LoadInstalledGames_WhenRemoteAndLocalVersionsMatch_DoesNotFlagUpdate()
     {
         var id = Guid.NewGuid();
-        _contentService.GetGamesAsync().Returns([
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Demo", version: "1.0.0", id: id)
-        ]);
+        ]));
         _contentService.GetLocalGamesAsync().Returns([
             TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
         ]);
@@ -157,7 +157,7 @@ public class GamesViewModelTests
     public async Task BuildInstalledGameInfo_DerivesUpdateFlagFromRemoteCatalog()
     {
         var id = Guid.NewGuid();
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Demo", version: "2.0.0", id: id)]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "2.0.0", id: id)]));
         var vm = await CreateSutAsync();
         var local = TestData.LocalGame(name: "Demo", version: "1.0.0", id: id);
 
@@ -545,7 +545,7 @@ public class GamesViewModelTests
         File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "binary");
 
         _contentService.GetGameDirectory("Demo").Returns(gameDir);
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Demo", version: "1.0.0", id: id)]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "1.0.0", id: id)]));
         _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
         _contentService.RemoveGameRegistryAsync("Demo")
             .Returns<Task>(_ => throw (Exception)Activator.CreateInstance(exceptionType)!);
@@ -564,5 +564,28 @@ public class GamesViewModelTests
         vm.InstalledGames[0].Nombre.ShouldBe("Demo");
         vm.InstalledGames[0].IsUninstalling.ShouldBeFalse();
         library.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_AfterFailedCatalogueRefresh_PreservesLogoAndUpdateBadge()
+    {
+        var id = Guid.NewGuid();
+        var remote = TestData.Game(name: "Demo", version: "2.0.0", id: id, logo: "/logos/demo.png");
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([remote]));
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+
+        var library = CreateLibrary();
+        await library.LibraryLoadedTask;
+        var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero);
+        await vm.RefreshAsync();
+
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        await library.RefreshAsync();
+        await vm.RefreshAsync();
+
+        var installed = vm.InstalledGames.Single();
+        installed.Logo.ShouldBe("/logos/demo.png");
+        installed.HasUpdate.ShouldBeTrue();
+        installed.UpdateVersion.ShouldBe("2.0.0");
     }
 }

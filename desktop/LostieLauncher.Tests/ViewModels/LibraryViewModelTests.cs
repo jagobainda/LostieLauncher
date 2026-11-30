@@ -20,7 +20,7 @@ public class LibraryViewModelTests
 
     public LibraryViewModelTests(WpfApplicationFixture _)
     {
-        _contentService.GetGamesAsync().Returns([]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
         _contentService.GetLocalGamesAsync().Returns([]);
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int>());
 
@@ -91,9 +91,9 @@ public class LibraryViewModelTests
     public async Task LoadGames_WhenRemoteHasGameAndLocalIsOlder_FlagsItAsUpdateAvailable()
     {
         var id = Guid.NewGuid();
-        _contentService.GetGamesAsync().Returns([
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Demo", version: "2.0.0", id: id)
-        ]);
+        ]));
         _contentService.GetLocalGamesAsync().Returns([
             TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
         ]);
@@ -109,9 +109,9 @@ public class LibraryViewModelTests
     public async Task LoadGames_WhenLocalVersionMatchesRemote_FlagsItAsDownloaded()
     {
         var id = Guid.NewGuid();
-        _contentService.GetGamesAsync().Returns([
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Demo", version: "1.0.0", id: id)
-        ]);
+        ]));
         _contentService.GetLocalGamesAsync().Returns([
             TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
         ]);
@@ -125,9 +125,9 @@ public class LibraryViewModelTests
     [Fact]
     public async Task LoadGames_WhenGameNotInstalledLocally_LeavesStatusAsAvailable()
     {
-        _contentService.GetGamesAsync().Returns([
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Fresh", version: "1.0.0")
-        ]);
+        ]));
         var vm = CreateSut();
 
         await vm.LibraryLoadedTask;
@@ -139,9 +139,9 @@ public class LibraryViewModelTests
     public async Task LoadGames_AppliesPlaytimesFromContentService()
     {
         var id = Guid.NewGuid();
-        _contentService.GetGamesAsync().Returns([
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Demo", id: id)
-        ]);
+        ]));
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int> { [id] = 42 });
         var vm = CreateSut();
 
@@ -164,7 +164,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task IsListVisible_WhenServerReturnsGames_ReturnsTrueAndIsEmptyIsFalse()
     {
-        _contentService.GetGamesAsync().Returns([TestData.Game()]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game()]));
         var vm = CreateSut();
 
         await vm.LibraryLoadedTask;
@@ -182,7 +182,7 @@ public class LibraryViewModelTests
 
         await vm.RefreshAsync();
 
-        await _contentService.Received(1).GetGamesAsync();
+        await _contentService.Received(1).GetGamesAsync(Arg.Any<bool>());
     }
 
     [Fact]
@@ -222,10 +222,10 @@ public class LibraryViewModelTests
         _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
-        _contentService.GetGamesAsync().Returns([
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Alpha", version: "1.0.0"),
             TestData.Game(name: "Bravo", version: "1.0.0"),
-        ]);
+        ]));
 
         var vm = CreateSut();
         await vm.LibraryLoadedTask;
@@ -268,7 +268,7 @@ public class LibraryViewModelTests
         _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
 
         var vm = CreateSut();
         await vm.LibraryLoadedTask;
@@ -303,7 +303,7 @@ public class LibraryViewModelTests
         _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
 
         var vm = CreateSut();
         await vm.LibraryLoadedTask;
@@ -323,7 +323,7 @@ public class LibraryViewModelTests
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadLocation.Probe(Arg.Any<string>())
             .Returns(ci => new DirectoryProbeResult(DirectoryProbeOutcome.CannotRename, ci.Arg<string>(), "UnauthorizedAccessException: Access to the path is denied."));
 
@@ -350,7 +350,7 @@ public class LibraryViewModelTests
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DownloadResult.Cancelled()));
@@ -371,7 +371,7 @@ public class LibraryViewModelTests
         var extractDir = Path.Combine(gamesRoot, "Alpha");
         _settingsService.GetGamesRootDirectory().Returns(gamesRoot);
         _contentService.GetGameDirectory("Alpha").Returns(extractDir);
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadLocation.Probe(gamesRoot)
             .Returns(new DirectoryProbeResult(DirectoryProbeOutcome.CannotWrite, gamesRoot, "denied"));
 
@@ -394,7 +394,7 @@ public class LibraryViewModelTests
         var extractDir = Directory.CreateDirectory(Path.Combine(gamesRoot, "Alpha")).FullName;
         _settingsService.GetGamesRootDirectory().Returns(gamesRoot);
         _contentService.GetGameDirectory("Alpha").Returns(extractDir);
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadLocation.Probe(extractDir)
             .Returns(new DirectoryProbeResult(DirectoryProbeOutcome.CannotWrite, extractDir, "denied"));
 
@@ -417,7 +417,7 @@ public class LibraryViewModelTests
         var extractDir = Path.Combine(gamesRoot, "Alpha");
         _settingsService.GetGamesRootDirectory().Returns(gamesRoot);
         _contentService.GetGameDirectory("Alpha").Returns(extractDir);
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DownloadResult.Cancelled()));
@@ -439,7 +439,7 @@ public class LibraryViewModelTests
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DownloadResult.Cancelled()));
@@ -473,7 +473,7 @@ public class LibraryViewModelTests
         _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
 
         var vm = CreateSut();
         await vm.LibraryLoadedTask;
@@ -758,7 +758,7 @@ public class LibraryViewModelTests
         File.WriteAllText(resumable, "still resumable");
 
         _settingsService.GetGamesRootDirectory().Returns(root.Path);
-        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Demo", version: "1.0.0")]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "1.0.0")]));
 
         var vm = CreateSut();
         await vm.LibraryLoadedTask;
@@ -776,7 +776,7 @@ public class LibraryViewModelTests
         File.WriteAllText(resumable, "still resumable");
 
         _settingsService.GetGamesRootDirectory().Returns(root.Path);
-        _contentService.GetGamesAsync().Returns([]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
 
         var vm = CreateSut();
         await vm.LibraryLoadedTask;
@@ -811,7 +811,7 @@ public class LibraryViewModelTests
 
         _settingsService.GetGamesRootDirectory().Returns(rootPath);
         _contentService.GetGameDirectory("Alpha").Returns(extractDir);
-        _contentService.GetGamesAsync().Returns([game]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
             .Returns(async ci =>
@@ -982,5 +982,332 @@ public class LibraryViewModelTests
         strings.InstallationErrorMessage.ShouldNotBe(strings.DownloadErrorMessage);
         strings.UninstallRegistryErrorMessage.ShouldNotBeNullOrWhiteSpace();
         strings.UninstallRegistryErrorMessage.ShouldContain("{0}");
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhenCatalogueRequestFails_PreservesPreviouslyLoadedGamesAndShowsOutOfDateWarning()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Alpha", version: "1.0.0")
+        ]));
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        var loaded = await vm.RefreshAsync();
+
+        loaded.ShouldBeFalse();
+        vm.Games.ShouldHaveSingleItem();
+        vm.Games[0].Nombre.ShouldBe("Alpha");
+        vm.IsContentStale.ShouldBeTrue();
+        vm.IsOfflineMode.ShouldBeFalse();
+        vm.IsOutOfDateWarningVisible.ShouldBeTrue();
+        vm.IsListVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhenMaintenanceBlocksCatalogue_PreservesPreviouslyLoadedGamesAndShowsOfflineBanner()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Alpha", version: "1.0.0")
+        ]));
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Blocked());
+        var loaded = await vm.RefreshAsync();
+
+        loaded.ShouldBeFalse();
+        vm.Games.ShouldHaveSingleItem();
+        vm.Games[0].Nombre.ShouldBe("Alpha");
+        vm.IsContentStale.ShouldBeTrue();
+        vm.IsOfflineMode.ShouldBeTrue();
+        vm.IsOutOfDateWarningVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhenServerReturnsValidEmptyCatalogue_ClearsPreviouslyLoadedGamesAndClearsWarnings()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Alpha", version: "1.0.0")
+        ]));
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
+        var loaded = await vm.RefreshAsync();
+
+        loaded.ShouldBeTrue();
+        vm.Games.ShouldBeEmpty();
+        vm.IsEmpty.ShouldBeTrue();
+        vm.IsContentStale.ShouldBeFalse();
+        vm.IsOfflineMode.ShouldBeFalse();
+        vm.IsEmptyUnavailable.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhenFailedRefreshIsFollowedByValidLoad_ClearsWarningsAndUpdatesGames()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Alpha", version: "1.0.0")
+        ]));
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        await vm.RefreshAsync();
+        vm.IsOutOfDateWarningVisible.ShouldBeTrue();
+
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Bravo", version: "2.0.0")
+        ]));
+        var loaded = await vm.RefreshAsync();
+
+        loaded.ShouldBeTrue();
+        vm.Games.ShouldHaveSingleItem();
+        vm.Games[0].Nombre.ShouldBe("Bravo");
+        vm.IsContentStale.ShouldBeFalse();
+        vm.IsOfflineMode.ShouldBeFalse();
+        vm.IsOutOfDateWarningVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhenCatalogueFails_DoesNotPurgeDownloadsCache()
+    {
+        using var root = new TempDirectoryFixture("downloads-purge-failed");
+        var downloads = Directory.CreateDirectory(root.Combine(".downloads")).FullName;
+        var resumable = Path.Combine(downloads, "alpha.abc123.zip.part");
+        File.WriteAllText(resumable, "still resumable");
+
+        _settingsService.GetGamesRootDirectory().Returns(root.Path);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Alpha", version: "1.0.0")
+        ]));
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        var orphan = Path.Combine(downloads, "removed-game.abc123.zip.part");
+        File.WriteAllText(orphan, "keep when refresh fails");
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        await vm.RefreshAsync();
+
+        File.Exists(resumable).ShouldBeTrue();
+        File.Exists(orphan).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhenCatalogueFailsAfterLocalChange_UpdatesLocalStatusAndPreservesPausedState()
+    {
+        var idA = Guid.NewGuid();
+        var idB = Guid.NewGuid();
+        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _contentService.GetGameDirectory(Arg.Any<string>())
+            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(DownloadResult.Cancelled()));
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Alpha", version: "1.0.0", id: idA),
+            TestData.Game(name: "Bravo", version: "1.0.0", id: idB)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Alpha", version: "1.0.0", id: idA)]);
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+        await vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs("bravo", "1.0.0", "/b/bravo.zip"));
+        vm.Games.Single(g => g.GameId == "alpha").DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
+        vm.Games.Single(g => g.GameId == "bravo").DownloadStatus.ShouldBe(GameDownloadStatus.Paused);
+
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        _contentService.GetLocalGamesAsync().Returns([]);
+        await vm.RefreshAsync();
+
+        vm.Games.Single(g => g.GameId == "alpha").DownloadStatus.ShouldBe(GameDownloadStatus.Available);
+        vm.Games.Single(g => g.GameId == "bravo").DownloadStatus.ShouldBe(GameDownloadStatus.Paused);
+    }
+
+    [Fact]
+    public async Task InitialLoad_WhenCatalogueFails_MarksEmptyUnavailable()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        vm.IsEmpty.ShouldBeTrue();
+        vm.IsContentStale.ShouldBeTrue();
+        vm.IsOfflineMode.ShouldBeFalse();
+        vm.IsEmptyUnavailable.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task InitialLoad_WhenMaintenanceBlocks_MarksEmptyUnavailableAndOffline()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Blocked());
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        vm.IsEmpty.ShouldBeTrue();
+        vm.IsContentStale.ShouldBeTrue();
+        vm.IsOfflineMode.ShouldBeTrue();
+        vm.IsEmptyUnavailable.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RetryCommand_WhenExecuted_ForcesFlagRefreshRecoversCatalogueAndRaisesRetryCompleted()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+        _contentService.ClearReceivedCalls();
+
+        var retryCompletedCount = 0;
+        vm.RetryCompleted += () => retryCompletedCount++;
+        _contentService.GetGamesAsync(true).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha")]));
+
+        await vm.RetryCommand.ExecuteAsync(null);
+
+        await _contentService.Received(1).GetGamesAsync(true);
+        vm.Games.ShouldHaveSingleItem();
+        vm.IsContentStale.ShouldBeFalse();
+        vm.IsOfflineMode.ShouldBeFalse();
+        retryCompletedCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task RetryCommand_CanExecute_ReturnsFalseWhileDownloadingOrRefreshing()
+    {
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        vm.RetryCommand.CanExecute(null).ShouldBeTrue();
+
+        _globalViewModel.IsDownloading = true;
+        vm.RetryCommand.CanExecute(null).ShouldBeFalse();
+        _globalViewModel.IsDownloading = false;
+        vm.RetryCommand.CanExecute(null).ShouldBeTrue();
+
+        _globalViewModel.IsRefreshing = true;
+        vm.RetryCommand.CanExecute(null).ShouldBeFalse();
+        _globalViewModel.IsRefreshing = false;
+        vm.RetryCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("Download")]
+    [InlineData("Update")]
+    [InlineData("Special")]
+    public async Task ServerBackedCommand_WhenMaintenanceIsActive_ShowsDialogOnEveryAttemptAndSetsOfflineMode(string action)
+    {
+        var strings = InitEnglishStrings();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Alpha", version: "1.0.0")
+        ]));
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
+        var dialogs = new List<(string Title, string Message)>();
+        var vm = CreateSut((title, message) => dialogs.Add((title, message)));
+        await vm.LibraryLoadedTask;
+
+        var args = new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip");
+        var command = action switch
+        {
+            "Download" => vm.StartDownloadCommand,
+            "Update" => vm.StartUpdateCommand,
+            _ => vm.SwitchToSpecialVersionCommand,
+        };
+
+        await command.ExecuteAsync(args);
+        await command.ExecuteAsync(args);
+
+        dialogs.Count.ShouldBe(2);
+        dialogs.ShouldAllBe(d => d.Title == strings.ServerActionsUnavailableTitle && d.Message == strings.ServerActionsUnavailableMessage);
+        vm.IsOfflineMode.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(typeof(Esp))]
+    [InlineData(typeof(Eng))]
+    [InlineData(typeof(Cat))]
+    [InlineData(typeof(Eus))]
+    [InlineData(typeof(Gal))]
+    [InlineData(typeof(Por))]
+    [InlineData(typeof(Val))]
+    [InlineData(typeof(Fra))]
+    public void RetryString_InEveryLanguage_IsNonEmpty(Type stringsType)
+    {
+        var strings = (IStrings)Activator.CreateInstance(stringsType)!;
+
+        strings.BtnRetry.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task StartSessionAsync_AfterCatalogueReload_UpdatesTheCurrentCardInGames()
+    {
+        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _contentService.GetGameDirectory(Arg.Any<string>())
+            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(DownloadResult.Cancelled()));
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(
+            CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]),
+            CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+        var staleCard = vm.Games.Single();
+
+        await vm.RefreshAsync();
+        var currentCard = vm.Games.Single();
+        ReferenceEquals(staleCard, currentCard).ShouldBeFalse();
+
+        var args = new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip");
+        await vm.StartSessionAsync(staleCard, args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: false);
+
+        currentCard.DownloadStatus.ShouldBe(GameDownloadStatus.Paused);
+        staleCard.DownloadStatus.ShouldBe(GameDownloadStatus.Available);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_SilentReloadInFlightWhenDownloadStarts_DoesNotReplaceGames()
+    {
+        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _contentService.GetGameDirectory(Arg.Any<string>())
+            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+        var releaseDownload = new TaskCompletionSource<DownloadResult>();
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => releaseDownload.Task);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Alpha", version: "1.0.0")
+        ]));
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+        var activeCard = vm.Games.Single();
+
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        await vm.RefreshAsync();
+        vm.IsContentStale.ShouldBeTrue();
+
+        var releaseCatalogue = new TaskCompletionSource<CatalogueResult>();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(_ => releaseCatalogue.Task);
+        var silentRefresh = vm.RefreshAsync(showLoading: false);
+
+        var downloadTask = vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip"));
+        activeCard.DownloadStatus.ShouldBe(GameDownloadStatus.Downloading);
+        _globalViewModel.IsDownloading.ShouldBeTrue();
+
+        releaseCatalogue.SetResult(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
+        var refreshed = await silentRefresh;
+
+        refreshed.ShouldBeFalse();
+        ReferenceEquals(vm.Games.Single(), activeCard).ShouldBeTrue();
+        vm.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Downloading);
+        vm.IsContentStale.ShouldBeTrue();
+
+        releaseDownload.SetResult(DownloadResult.Cancelled());
+        await downloadTask;
     }
 }

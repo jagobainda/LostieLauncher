@@ -12,6 +12,7 @@ public partial class MainViewModel : ObservableObject
     private readonly LibraryViewModel _libraryViewModel;
     private readonly FaqsViewModel _faqsViewModel;
     private readonly SettingsViewModel _settingsViewModel;
+    private bool _syncingOfflineFromLibrary;
 
     [ObservableProperty]
     public partial string CurrentTitle { get; set; } = string.Empty;
@@ -65,7 +66,10 @@ public partial class MainViewModel : ObservableObject
         _libraryViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(LibraryViewModel.IsLoading)) RefreshDataCommand.NotifyCanExecuteChanged();
+            if (e.PropertyName == nameof(LibraryViewModel.IsOfflineMode)) OnLibraryOfflineModeChanged();
         };
+
+        _libraryViewModel.RetryCompleted += () => _ = _gamesViewModel.RefreshAsync();
 
         _gamesViewModel.PropertyChanged += (_, e) =>
         {
@@ -78,15 +82,49 @@ public partial class MainViewModel : ObservableObject
             if (e.PropertyName == nameof(HomeViewModel.IsOfflineMode)) OnOfflineModeChanged();
             if (e.PropertyName == nameof(HomeViewModel.IsTwitchLive)) OnPropertyChanged(nameof(IsTwitchLive));
         };
+
+        _homeViewModel.BackgroundRefreshCompleted += OnHomeBackgroundRefreshCompleted;
+        if (_homeViewModel.IsOfflineMode) _libraryViewModel.IsOfflineMode = true;
     }
 
     private void OnOfflineModeChanged()
     {
+        _libraryViewModel.IsOfflineMode = _homeViewModel.IsOfflineMode;
         OnPropertyChanged(nameof(IsOfflineMode));
-        if (IsOfflineMode || _globalViewModel.IsDownloading) return;
+        if (IsOfflineMode || _globalViewModel.IsDownloading || _globalViewModel.IsRefreshing || _syncingOfflineFromLibrary) return;
 
         Logs.InfoLogManager("Maintenance flag cleared. Reloading the catalogue.");
         _ = ReloadCatalogueAsync();
+    }
+
+    private void OnLibraryOfflineModeChanged()
+    {
+        if (_homeViewModel.IsOfflineMode == _libraryViewModel.IsOfflineMode) return;
+
+        _syncingOfflineFromLibrary = true;
+        try
+        {
+            _homeViewModel.IsOfflineMode = _libraryViewModel.IsOfflineMode;
+        }
+        finally
+        {
+            _syncingOfflineFromLibrary = false;
+        }
+    }
+
+    private void OnHomeBackgroundRefreshCompleted()
+    {
+        if (!_libraryViewModel.IsContentStale || _homeViewModel.IsOfflineMode || _globalViewModel.IsDownloading || _globalViewModel.IsRefreshing || _libraryViewModel.IsLoading)
+            return;
+
+        Logs.InfoLogManager("Retrying stale catalogue on periodic refresh.");
+        _ = RetryStaleCatalogueAsync();
+    }
+
+    private async Task RetryStaleCatalogueAsync()
+    {
+        if (await _libraryViewModel.RefreshAsync(showLoading: false))
+            await _gamesViewModel.RefreshAsync();
     }
 
     private async Task ReloadCatalogueAsync()

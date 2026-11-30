@@ -24,42 +24,62 @@
 
         <Grid Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}"
               VerticalAlignment="Center" HorizontalAlignment="Center">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
                 <iconPacks:PackIconMaterial Kind="CloudOffOutline"
                                            Width="48" Height="48"
                                            HorizontalAlignment="Center"
                                            Foreground="{DynamicResource SecondaryFgDimBrush}" />
                 <TextBlock Text="{Binding Strings.LibraryNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                            Foreground="{DynamicResource SecondaryFgDimBrush}"
-                           FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0" />
+                           FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0"
+                           Visibility="{Binding IsEmptyUnavailable, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                <TextBlock Text="{Binding Strings.HomeContentUnavailable, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgDimBrush}"
+                           FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0"
+                           Visibility="{Binding IsEmptyUnavailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <TextBlock Text="{Binding Strings.ServerMaintenanceNotificationMessage, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgDimBrush}"
+                           FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" Margin="0,8,0,0"
+                           Visibility="{Binding IsOfflineMode, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <Button Content="{Binding Strings.BtnRetry, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                        Command="{Binding RetryCommand}"
+                        Style="{StaticResource AccentButtonStyle}"
+                        HorizontalAlignment="Center"
+                        Margin="0,16,0,0"
+                        Padding="20,8" />
             </StackPanel>
         </Grid>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto"
                       Visibility="{Binding IsListVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <ItemsControl x:Name="GamesItemsControl" ItemsSource="{Binding Games}" Margin="20">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type models:GameInfo}">
-                        <components:GameCardComponent
-                            CardMode="Library"
-                            GameId="{Binding GameId}"
-                            GameTitle="{Binding Nombre}"
-                            GameLogo="{Binding LogoUrl, Converter={StaticResource UriStringToImageSourceConverter}}"
-                            GameSize="{Binding PesoFormateado}"
-                            LatestVersion="{Binding Version}"
-                            RutaRelativa="{Binding RutaRelativa}"
-                            PlaytimeText="{Binding PlaytimeText}"
-                            DownloadStatus="{Binding DownloadStatus}"
-                            DownloadProgress="{Binding DownloadProgressValue}"
-                            DownloadSpeedText="{Binding DownloadSpeedText}"
-                            DownloadRemainingText="{Binding DownloadRemainingText}"
-                            DownloadCommand="{Binding DataContext.StartDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            LibraryUpdateCommand="{Binding DataContext.StartUpdateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            PauseDownloadCommand="{Binding DataContext.PauseDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            CancelDownloadCommand="{Binding DataContext.CancelDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <StackPanel Margin="20">
+                <components:ContentStatusBanner IsOfflineMode="{Binding IsOfflineMode}"
+                                                IsOutOfDateWarningVisible="{Binding IsOutOfDateWarningVisible}" />
+                <ItemsControl x:Name="GamesItemsControl" ItemsSource="{Binding Games}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type models:GameInfo}">
+                            <components:GameCardComponent
+                                CardMode="Library"
+                                GameId="{Binding GameId}"
+                                GameTitle="{Binding Nombre}"
+                                GameLogo="{Binding LogoUrl, Converter={StaticResource UriStringToImageSourceConverter}}"
+                                GameSize="{Binding PesoFormateado}"
+                                LatestVersion="{Binding Version}"
+                                RutaRelativa="{Binding RutaRelativa}"
+                                PlaytimeText="{Binding PlaytimeText}"
+                                DownloadStatus="{Binding DownloadStatus}"
+                                DownloadProgress="{Binding DownloadProgressValue}"
+                                DownloadSpeedText="{Binding DownloadSpeedText}"
+                                DownloadRemainingText="{Binding DownloadRemainingText}"
+                                DownloadCommand="{Binding DataContext.StartDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                LibraryUpdateCommand="{Binding DataContext.StartUpdateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                PauseDownloadCommand="{Binding DataContext.PauseDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CancelDownloadCommand="{Binding DataContext.CancelDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </UserControl>
