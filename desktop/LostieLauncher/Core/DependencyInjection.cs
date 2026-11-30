@@ -20,8 +20,14 @@ public static class DependencyInjection
 
     public static IServiceProvider Configure()
     {
-        var services = new ServiceCollection();
+        var services = RegisterServices(new ServiceCollection());
+        var provider = services.BuildServiceProvider();
+        Logs.InfoLogManager("Dependency injection container built successfully.");
+        return provider;
+    }
 
+    internal static IServiceCollection RegisterServices(IServiceCollection services)
+    {
         services.AddSingleton(new ContentOptions(ContentEndpoint: ContentEndpoint, NotificationsEndpoint: NotificationsEndpoint, FlagEndpoint: FlagEndpoint));
         services.AddSingleton(new DownloadOptions(BaseUrl: DownloadBaseUrl));
         services.AddSingleton(new UpdateOptions(FeedUrl: UpdateFeedUrl));
@@ -41,24 +47,28 @@ public static class DependencyInjection
         {
             client.Timeout = TimeSpan.FromSeconds(10);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
-        });
+        })
+            .RemoveAllLoggers();
         services.AddHttpClient("SecurityFlag", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(3);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
-        });
+        })
+            .RemoveAllLoggers();
         services.AddHttpClient("Download", client =>
         {
             client.Timeout = Timeout.InfiniteTimeSpan;
             client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20) });
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20) })
+            .RemoveAllLoggers();
         services.AddHttpClient("TwitchPreview", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(5);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
 
         services.AddSingleton<GlobalViewModel>();
         services.AddSingleton<HomeViewModel>();
@@ -70,8 +80,6 @@ public static class DependencyInjection
 
         services.AddSingleton<MainWindow>();
 
-        var provider = services.BuildServiceProvider();
-        Logs.InfoLogManager("Dependency injection container built successfully.");
-        return provider;
+        return services;
     }
 }
