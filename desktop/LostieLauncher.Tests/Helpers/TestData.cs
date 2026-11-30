@@ -19,7 +19,8 @@ public static class TestData
         string version = "1.0.0",
         double pesoGB = 0.5,
         Guid? id = null,
-        string sha256 = "") => new()
+        string sha256 = "",
+        string logo = "") => new()
         {
             Id = id ?? Guid.NewGuid(),
             Nombre = name,
@@ -28,6 +29,7 @@ public static class TestData
             Url = "/games/test.zip",
             RutaRelativa = "test/test.exe",
             Sha256 = sha256,
+            Logo = logo,
         };
 
     public static byte[] ZipWithSingleEntry(string entryName = "game.exe", string content = "v2.0")

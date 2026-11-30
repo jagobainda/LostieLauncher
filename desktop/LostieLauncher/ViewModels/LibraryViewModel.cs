@@ -21,12 +21,12 @@ public partial class LibraryViewModel : ObservableObject
     private readonly DownloadOptions _downloadOptions;
     private readonly IDownloadLocationService _downloadLocationService;
     private readonly IDownloadLocationNotifier _downloadLocationNotifier;
-    private readonly Action<string, string>? _showErrorDialog;
+    private readonly Action<string, string>? _showMessageDialog;
     private readonly TaskCompletionSource _libraryLoadedTcs = new();
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
 
     private readonly Dictionary<string, DownloadSession> _sessions = [];
     private DownloadSession? _activeSession;
-    private bool _serverActionsBlockedMessageShown;
 
     private const string DownloadsFolderName = ".downloads";
 
@@ -36,6 +36,7 @@ public partial class LibraryViewModel : ObservableObject
 
     public event Action<string, string, string?>? GameInstalled;
     public event Action<string>? ScrollToGameRequested;
+    public event Action? RetryCompleted;
     public string? PendingScrollGameId { get; private set; }
 
     [ObservableProperty]
@@ -48,8 +49,20 @@ public partial class LibraryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsListVisible))]
     public partial bool IsLoading { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOutOfDateWarningVisible))]
+    [NotifyPropertyChangedFor(nameof(IsEmptyUnavailable))]
+    public partial bool IsContentStale { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOutOfDateWarningVisible))]
+    [NotifyPropertyChangedFor(nameof(IsEmptyUnavailable))]
+    public partial bool IsOfflineMode { get; set; }
+
     public bool IsEmpty => !IsLoading && Games.Count == 0;
     public bool IsListVisible => !IsLoading && Games.Count > 0;
+    public bool IsOutOfDateWarningVisible => IsContentStale && !IsOfflineMode;
+    public bool IsEmptyUnavailable => IsContentStale || IsOfflineMode;
 
     public Task LibraryLoadedTask => _libraryLoadedTcs.Task;
 
@@ -57,14 +70,14 @@ public partial class LibraryViewModel : ObservableObject
         IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
         IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier)
         : this(contentService, settingsService, downloadService, globalViewModel, downloadOptions,
-            downloadLocationService, downloadLocationNotifier, showErrorDialog: null)
+            downloadLocationService, downloadLocationNotifier, showMessageDialog: null)
     {
     }
 
     internal LibraryViewModel(IContentService contentService, ISettingsService settingsService,
         IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
         IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
-        Action<string, string>? showErrorDialog)
+        Action<string, string>? showMessageDialog)
     {
         _contentService = contentService;
         _settingsService = settingsService;
@@ -73,55 +86,100 @@ public partial class LibraryViewModel : ObservableObject
         _downloadOptions = downloadOptions;
         _downloadLocationService = downloadLocationService;
         _downloadLocationNotifier = downloadLocationNotifier;
-        _showErrorDialog = showErrorDialog;
+        _showMessageDialog = showMessageDialog;
+        _globalViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(GlobalViewModel.IsDownloading) or nameof(GlobalViewModel.IsRefreshing))
+                RetryCommand.NotifyCanExecuteChanged();
+        };
         _ = LoadGamesAsync();
     }
 
-    public async Task RefreshAsync() => await LoadGamesAsync();
+    partial void OnIsLoadingChanged(bool value) => RetryCommand.NotifyCanExecuteChanged();
 
-    private async Task LoadGamesAsync()
+    public Task<bool> RefreshAsync(bool forceFlagRefresh = false, bool showLoading = true) =>
+        LoadGamesAsync(forceFlagRefresh, showLoading);
+
+    [RelayCommand(CanExecute = nameof(CanRetry))]
+    private async Task RetryAsync()
     {
-        IsLoading = true;
+        if (await LoadGamesAsync(forceFlagRefresh: true, showLoading: true))
+            RetryCompleted?.Invoke();
+    }
+
+    private bool CanRetry() => !IsLoading && !_globalViewModel.IsDownloading && !_globalViewModel.IsRefreshing;
+
+    private async Task<bool> LoadGamesAsync(bool forceFlagRefresh = false, bool showLoading = true)
+    {
+        await _loadGate.WaitAsync();
+        if (showLoading) IsLoading = true;
 
         try
         {
-            var result = await _contentService.GetGamesAsync();
+            var catalogue = await _contentService.GetGamesAsync(forceFlagRefresh);
             var localGames = await _contentService.GetLocalGamesAsync();
             var playtimes = await _contentService.GetAllPlaytimesAsync();
 
-            var installedById = localGames
-                .Where(g => g.Id != Guid.Empty)
-                .ToDictionary(g => g.Id);
-            var installedByName = localGames
-                .Where(g => g.Id == Guid.Empty)
-                .ToDictionary(g => g.Nombre, StringComparer.OrdinalIgnoreCase);
+            if (!showLoading && _globalViewModel.IsDownloading)
+                return false;
 
-            foreach (var game in result)
+            if (catalogue.Outcome == CatalogueOutcome.Loaded)
             {
-                var local =
-                    (game.Id != Guid.Empty && installedById.TryGetValue(game.Id, out var byId)) ? byId :
-                    installedByName.TryGetValue(game.Nombre, out var byName) ? byName : null;
+                ApplyLocalState(catalogue.Games, localGames, playtimes);
+                Games = new ObservableCollection<GameInfo>(catalogue.Games);
+                IsContentStale = false;
+                IsOfflineMode = false;
+                Logs.DebugLogManager($"Games library loaded: {catalogue.Games.Count} games.");
 
-                if (local is not null)
-                    game.DownloadStatus = Utils.VersionUtils.IsNewerVersion(game.Version, local.Version) ? GameDownloadStatus.UpdateAvailable : GameDownloadStatus.Downloaded;
-
-                if (game.Id != Guid.Empty && playtimes.TryGetValue(game.Id, out var pt))
-                    game.PlaytimeMinutes = pt;
+                PurgeStaleDownloads(catalogue.Games);
+                return true;
             }
 
-            Games = new ObservableCollection<GameInfo>(result);
-            Logs.DebugLogManager($"Games library loaded: {result.Count} games.");
-
-            PurgeStaleDownloads(result);
+            ApplyLocalState(Games, localGames, playtimes);
+            IsContentStale = true;
+            IsOfflineMode = catalogue.Outcome == CatalogueOutcome.Blocked;
+            Logs.DebugLogManager($"Games library refresh did not succeed ({catalogue.Outcome}); preserving {Games.Count} cached game(s).");
+            return false;
         }
         catch (Exception ex)
         {
             Logs.ErrorLogManager(ex);
+            IsContentStale = true;
+            return false;
         }
         finally
         {
-            IsLoading = false;
+            if (showLoading) IsLoading = false;
             _libraryLoadedTcs.TrySetResult();
+            _loadGate.Release();
+        }
+    }
+
+    private static void ApplyLocalState(IEnumerable<GameInfo> games, List<LocalGameInfo> localGames, Dictionary<Guid, int> playtimes)
+    {
+        var installedById = localGames
+            .Where(g => g.Id != Guid.Empty)
+            .ToDictionary(g => g.Id);
+        var installedByName = localGames
+            .Where(g => g.Id == Guid.Empty)
+            .ToDictionary(g => g.Nombre, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var game in games)
+        {
+            var local =
+                (game.Id != Guid.Empty && installedById.TryGetValue(game.Id, out var byId)) ? byId :
+                installedByName.TryGetValue(game.Nombre, out var byName) ? byName : null;
+
+            if (game.DownloadStatus is GameDownloadStatus.Available or GameDownloadStatus.Downloaded or GameDownloadStatus.UpdateAvailable)
+            {
+                game.DownloadStatus = local is null
+                    ? GameDownloadStatus.Available
+                    : Utils.VersionUtils.IsNewerVersion(game.Version, local.Version)
+                        ? GameDownloadStatus.UpdateAvailable
+                        : GameDownloadStatus.Downloaded;
+            }
+
+            game.PlaytimeMinutes = game.Id != Guid.Empty && playtimes.TryGetValue(game.Id, out var pt) ? pt : 0;
         }
     }
 
@@ -256,8 +314,11 @@ public partial class LibraryViewModel : ObservableObject
         PendingScrollGameId = null;
     }
 
-    internal Task StartSessionAsync(GameInfo game, GameDownloadArgs args, string url, SpecialVersionConfig? specialConfig, bool isUpdate) =>
-        ExecuteDownloadAndInstallAsync(game, CreateSession(game, args, url, specialConfig, isUpdate));
+    internal Task StartSessionAsync(GameInfo game, GameDownloadArgs args, string url, SpecialVersionConfig? specialConfig, bool isUpdate)
+    {
+        var current = Games.FirstOrDefault(g => g.GameId == game.GameId) ?? game;
+        return ExecuteDownloadAndInstallAsync(current, CreateSession(current, args, url, specialConfig, isUpdate));
+    }
 
     private DownloadSession CreateSession(GameInfo game, GameDownloadArgs args, string url, SpecialVersionConfig? specialConfig, bool isUpdate)
     {
@@ -409,21 +470,13 @@ public partial class LibraryViewModel : ObservableObject
     private async Task<bool> EnsureServerActionsAvailableAsync()
     {
         var blocked = await _contentService.IsServerActionBlockedAsync();
-        if (!blocked)
-        {
-            _serverActionsBlockedMessageShown = false;
-            return true;
-        }
+        IsOfflineMode = blocked;
+        if (!blocked) return true;
 
         Logs.InfoLogManager("Server-backed action blocked by maintenance flag.");
-
-        if (!_serverActionsBlockedMessageShown)
-        {
-            var strings = SettingsViewModel.Instance.Strings;
-            CustomMessageBox.Show(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Information);
-            _serverActionsBlockedMessageShown = true;
-        }
-
+        var strings = SettingsViewModel.Instance.Strings;
+        if (_showMessageDialog is not null) _showMessageDialog(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage);
+        else CustomMessageBox.Show(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Information);
         return false;
     }
 
@@ -509,7 +562,7 @@ public partial class LibraryViewModel : ObservableObject
             var (title, message) = permissionDenied
                 ? (strings.DownloadPermissionDeniedTitle, strings.DownloadPermissionDeniedMessage)
                 : (strings.InstallationErrorTitle, strings.InstallationErrorMessage);
-            if (_showErrorDialog is not null) _showErrorDialog(title, message);
+            if (_showMessageDialog is not null) _showMessageDialog(title, message);
             else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
         }
         catch (Exception ex)

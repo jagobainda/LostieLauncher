@@ -13,6 +13,7 @@ public class MainViewModelTests
     private HomeViewModel _home = null!;
     private SettingsViewModel _settings = null!;
     private GamesViewModel _games = null!;
+    private LibraryViewModel _library = null!;
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
@@ -21,7 +22,7 @@ public class MainViewModelTests
     public MainViewModelTests(WpfApplicationFixture _)
     {
         _settingsService.Load().Returns(new AppSettings());
-        _contentService.GetGamesAsync().Returns([]);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
         _contentService.GetLocalGamesAsync().Returns([]);
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int>());
         _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
@@ -30,19 +31,21 @@ public class MainViewModelTests
             Path.Combine(Path.GetTempPath(), "LostieLauncherTests-nonexistent", ci.Arg<string>()!));
     }
 
-    private async Task<MainViewModel> CreateSutAsync()
+    private async Task<MainViewModel> CreateSutAsync(TimeSpan? backgroundRefreshInterval = null, Action<string, string>? showLibraryDialog = null)
     {
         _settings = new SettingsViewModel(_settingsService, _startupService, _global, Substitute.For<IUpdateService>(),
             Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
-        var library = new LibraryViewModel(_contentService, _settingsService, _downloadService, _global, _downloadOptions,
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
-        await library.LibraryLoadedTask;
-        _home = new HomeViewModel(_contentService, _twitchLiveService, _settings);
+        _library = new LibraryViewModel(_contentService, _settingsService, _downloadService, _global, _downloadOptions,
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), showLibraryDialog);
+        await _library.LibraryLoadedTask;
+        _home = backgroundRefreshInterval is { } interval
+            ? new HomeViewModel(_contentService, _twitchLiveService, _settings, interval)
+            : new HomeViewModel(_contentService, _twitchLiveService, _settings);
         await _home.RefreshAsync();
-        _games = new GamesViewModel(_contentService, library, _global);
+        _games = new GamesViewModel(_contentService, _library, _global);
         await _games.RefreshAsync();
         var faqs = new FaqsViewModel(_settings);
-        return new MainViewModel(_global, _home, _games, library, faqs, _settings);
+        return new MainViewModel(_global, _home, _games, _library, faqs, _settings);
     }
 
     private async Task EndMaintenanceAsync()
@@ -170,7 +173,7 @@ public class MainViewModelTests
         await EndMaintenanceAsync();
 
         vm.IsOfflineMode.ShouldBeFalse();
-        await _contentService.Received(1).GetGamesAsync();
+        await _contentService.Received(1).GetGamesAsync(Arg.Any<bool>());
     }
 
     [Fact]
@@ -182,7 +185,7 @@ public class MainViewModelTests
 
         await EndMaintenanceAsync();
 
-        await _contentService.DidNotReceive().GetGamesAsync();
+        await _contentService.DidNotReceive().GetGamesAsync(Arg.Any<bool>());
     }
 
     [Fact]
@@ -192,7 +195,7 @@ public class MainViewModelTests
 
         await EndMaintenanceAsync();
 
-        await _contentService.DidNotReceive().GetGamesAsync();
+        await _contentService.DidNotReceive().GetGamesAsync(Arg.Any<bool>());
     }
 
     [Fact]
@@ -204,7 +207,7 @@ public class MainViewModelTests
 
         _settings.DownloadDirectory = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-other-folder");
 
-        await _contentService.Received(1).GetGamesAsync();
+        await _contentService.Received(1).GetGamesAsync(Arg.Any<bool>());
         _games.InstalledGames.Single().Nombre.ShouldBe("Other folder game");
     }
 
@@ -214,5 +217,183 @@ public class MainViewModelTests
         var vm = await CreateSutAsync();
 
         vm.RefreshDataCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task BackgroundRefresh_WhenCatalogueIsStale_RetriesCatalogueAndRefreshesMyGames()
+    {
+        var id = Guid.NewGuid();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+        var vm = await CreateSutAsync(TimeSpan.FromMilliseconds(20));
+
+        try
+        {
+            _library.IsContentStale.ShouldBeTrue();
+            _games.InstalledGames.Single().HasUpdate.ShouldBeFalse();
+
+            var recovered = new TaskCompletionSource();
+            _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(_ =>
+            {
+                recovered.TrySetResult();
+                return Task.FromResult(CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "2.0.0", id: id, logo: "/logos/demo.png")]));
+            });
+
+            await recovered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await WaitUntilAsync(() => !_library.IsContentStale && _games.InstalledGames.Single().HasUpdate);
+
+            _library.Games.ShouldHaveSingleItem();
+            _games.InstalledGames.Single().Logo.ShouldBe("/logos/demo.png");
+            _games.InstalledGames.Single().HasUpdate.ShouldBeTrue();
+        }
+        finally
+        {
+            await DisposeHomeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task BackgroundRefresh_WhenCatalogueIsFresh_DoesNotReloadCatalogue()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Demo")]));
+        await CreateSutAsync(TimeSpan.FromMilliseconds(20));
+
+        try
+        {
+            _contentService.ClearReceivedCalls();
+            var ticked = new TaskCompletionSource();
+            _home.BackgroundRefreshCompleted += () => ticked.TrySetResult();
+
+            await ticked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            await _contentService.DidNotReceive().GetGamesAsync(Arg.Any<bool>());
+        }
+        finally
+        {
+            await DisposeHomeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task BackgroundRefresh_WhenCatalogueIsStaleAndDownloading_DoesNotReloadCatalogue()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        await CreateSutAsync(TimeSpan.FromMilliseconds(20));
+
+        try
+        {
+            _global.IsDownloading = true;
+            _contentService.ClearReceivedCalls();
+            var ticked = new TaskCompletionSource();
+            _home.BackgroundRefreshCompleted += () => ticked.TrySetResult();
+
+            await ticked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            await _contentService.DidNotReceive().GetGamesAsync(Arg.Any<bool>());
+        }
+        finally
+        {
+            await DisposeHomeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task BackgroundRefresh_WhenCatalogueRetryStillFails_DoesNotRefreshMyGames()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        await CreateSutAsync(TimeSpan.FromMilliseconds(20));
+
+        try
+        {
+            _contentService.ClearReceivedCalls();
+            var retried = new TaskCompletionSource();
+            _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(_ =>
+            {
+                retried.TrySetResult();
+                return Task.FromResult(CatalogueResult.Failed());
+            });
+
+            await retried.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await DisposeHomeAsync();
+
+            await _contentService.Received(1).GetLocalGamesAsync();
+        }
+        finally
+        {
+            await DisposeHomeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task LibraryRetry_WhenMaintenanceEnds_ClearsOfflineModeImmediatelyAndRefreshesMyGames()
+    {
+        var id = Guid.NewGuid();
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Blocked());
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+        var vm = await CreateSutAsync();
+        vm.IsOfflineMode.ShouldBeTrue();
+        _library.IsOfflineMode.ShouldBeTrue();
+
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
+        _contentService.GetGamesAsync(true).Returns(CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "2.0.0", id: id, logo: "/logos/demo.png")]));
+
+        await _library.RetryCommand.ExecuteAsync(null);
+        await WaitUntilAsync(() => _games.InstalledGames.Single().HasUpdate);
+
+        vm.IsOfflineMode.ShouldBeFalse();
+        _home.IsOfflineMode.ShouldBeFalse();
+        _library.IsOfflineMode.ShouldBeFalse();
+        _games.InstalledGames.Single().Logo.ShouldBe("/logos/demo.png");
+    }
+
+    [Fact]
+    public async Task LibraryBlockedAction_WhenMaintenanceStarts_SetsMainAndHomeOfflineModeImmediately()
+    {
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha")]));
+        var dialogs = new List<(string Title, string Message)>();
+        var vm = await CreateSutAsync(showLibraryDialog: (t, m) => dialogs.Add((t, m)));
+        vm.IsOfflineMode.ShouldBeFalse();
+
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
+        await _library.StartDownloadCommand.ExecuteAsync(new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip"));
+
+        vm.IsOfflineMode.ShouldBeTrue();
+        _home.IsOfflineMode.ShouldBeTrue();
+        _library.IsOfflineMode.ShouldBeTrue();
+        dialogs.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task RefreshDataCommand_WhenMaintenanceEnds_ReloadsCatalogueOnceWithoutDuplicateTrigger()
+    {
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Blocked());
+        var vm = await CreateSutAsync();
+        _contentService.ClearReceivedCalls();
+
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha")]));
+
+        await vm.RefreshDataCommand.ExecuteAsync(null);
+
+        vm.IsOfflineMode.ShouldBeFalse();
+        await _contentService.Received(1).GetGamesAsync(Arg.Any<bool>());
+    }
+
+    private async Task DisposeHomeAsync()
+    {
+        _home.Dispose();
+        await _home.BackgroundRefreshTask.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> predicate, int timeoutMs = 5000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!predicate())
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException("Condition was not met before timeout.");
+            await Task.Delay(15);
+        }
     }
 }

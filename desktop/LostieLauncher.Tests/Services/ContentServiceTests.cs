@@ -24,55 +24,103 @@ public class ContentServiceTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
-    public async Task GetGamesAsync_WhenServerReturnsList_ReturnsDeserialisedGames()
+    public async Task GetGamesAsync_WhenServerReturnsList_ReturnsLoadedGames()
     {
         _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
         var json = "[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"nombre\":\"Demo\",\"version\":\"1.0.0\",\"pesoGB\":0.5}]";
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", json);
         var sut = CreateSut();
 
-        var games = await sut.GetGamesAsync();
+        var result = await sut.GetGamesAsync();
 
-        games.ShouldHaveSingleItem();
-        games[0].Nombre.ShouldBe("Demo");
+        result.Outcome.ShouldBe(CatalogueOutcome.Loaded);
+        result.Games.ShouldHaveSingleItem();
+        result.Games[0].Nombre.ShouldBe("Demo");
     }
 
     [Fact]
-    public async Task GetGamesAsync_WhenMaintenanceFlagIsActive_ReturnsEmptyWithoutCallingContentEndpoint()
+    public async Task GetGamesAsync_WhenServerReturnsEmptyArray_ReturnsLoadedEmptyList()
+    {
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("Content").RespondWithJson("list.json", "[]");
+        var sut = CreateSut();
+
+        var result = await sut.GetGamesAsync();
+
+        result.Outcome.ShouldBe(CatalogueOutcome.Loaded);
+        result.Games.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task GetGamesAsync_WhenServerReturnsNullJson_ReturnsFailed()
+    {
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("Content").RespondWithJson("list.json", "null");
+        var sut = CreateSut();
+
+        var result = await sut.GetGamesAsync();
+
+        result.Outcome.ShouldBe(CatalogueOutcome.Failed);
+        result.Games.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task GetGamesAsync_WhenMaintenanceFlagIsActive_ReturnsBlockedWithoutCallingContentEndpoint()
     {
         _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.OK);
         var contentHandler = _httpFactory.HandlerFor("Content");
         var sut = CreateSut();
 
-        var games = await sut.GetGamesAsync();
+        var result = await sut.GetGamesAsync();
 
-        games.ShouldBeEmpty();
+        result.Outcome.ShouldBe(CatalogueOutcome.Blocked);
+        result.Games.ShouldBeEmpty();
         contentHandler.Requests.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task GetGamesAsync_WhenContentRequestFails_ReturnsEmptyList()
+    public async Task GetGamesAsync_WhenForceRefreshIsTrue_BypassesMaintenanceFlagCache()
+    {
+        var maintenanceActive = true;
+        _httpFactory.HandlerFor("SecurityFlag").Respond(_ =>
+            new HttpResponseMessage(maintenanceActive ? HttpStatusCode.OK : HttpStatusCode.NotFound));
+        _httpFactory.HandlerFor("Content").RespondWithJson("list.json", "[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"nombre\":\"Demo\",\"version\":\"1.0.0\"}]");
+        var sut = CreateSut();
+
+        (await sut.GetGamesAsync()).Outcome.ShouldBe(CatalogueOutcome.Blocked);
+
+        maintenanceActive = false;
+        var retried = await sut.GetGamesAsync(forceRefresh: true);
+
+        retried.Outcome.ShouldBe(CatalogueOutcome.Loaded);
+        retried.Games.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task GetGamesAsync_WhenContentRequestFails_ReturnsFailed()
     {
         _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
         _httpFactory.HandlerFor("Content").RespondWithStatus("list.json", System.Net.HttpStatusCode.InternalServerError);
         var sut = CreateSut();
 
-        var games = await sut.GetGamesAsync();
+        var result = await sut.GetGamesAsync();
 
-        games.ShouldBeEmpty();
+        result.Outcome.ShouldBe(CatalogueOutcome.Failed);
+        result.Games.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task GetGamesAsync_WhenAnEntryHasNullNombre_RejectsPayloadInsteadOfReturningACrashingEntry()
+    public async Task GetGamesAsync_WhenAnEntryHasNullNombre_ReturnsFailedInsteadOfACrashingEntry()
     {
         _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
         var json = "[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"nombre\":null,\"version\":\"1.0.0\"}]";
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", json);
         var sut = CreateSut();
 
-        var games = await sut.GetGamesAsync();
+        var result = await sut.GetGamesAsync();
 
-        games.ShouldBeEmpty();
+        result.Outcome.ShouldBe(CatalogueOutcome.Failed);
+        result.Games.ShouldBeEmpty();
     }
 
     [Fact]
@@ -83,11 +131,12 @@ public class ContentServiceTests : IDisposable
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", json);
         var sut = CreateSut();
 
-        var games = await sut.GetGamesAsync();
+        var result = await sut.GetGamesAsync();
 
-        games.ShouldHaveSingleItem();
-        games[0].Nombre.ShouldBe(string.Empty);
-        games[0].GameId.ShouldBe(string.Empty);
+        result.Outcome.ShouldBe(CatalogueOutcome.Loaded);
+        result.Games.ShouldHaveSingleItem();
+        result.Games[0].Nombre.ShouldBe(string.Empty);
+        result.Games[0].GameId.ShouldBe(string.Empty);
     }
 
     [Fact]
@@ -98,10 +147,11 @@ public class ContentServiceTests : IDisposable
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", json);
         var sut = CreateSut();
 
-        var games = await sut.GetGamesAsync();
+        var result = await sut.GetGamesAsync();
 
-        games.ShouldHaveSingleItem();
-        games[0].Nombre.ShouldBe("Demo");
+        result.Outcome.ShouldBe(CatalogueOutcome.Loaded);
+        result.Games.ShouldHaveSingleItem();
+        result.Games[0].Nombre.ShouldBe("Demo");
     }
 
     [Fact]
@@ -173,6 +223,33 @@ public class ContentServiceTests : IDisposable
 
         results.ShouldAllBe(blocked => !blocked);
         handler.Requests.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task IsServerActionBlockedAsync_WhenForceRefreshIsInFlight_UnforcedCallerAwaitsFreshResult()
+    {
+        var requests = 0;
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var handler = _httpFactory.HandlerFor("SecurityFlag").Respond(_ =>
+        {
+            var current = Interlocked.Increment(ref requests);
+            if (current == 1) return new HttpResponseMessage(HttpStatusCode.OK);
+            started.Set();
+            release.Wait();
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        var sut = CreateSut();
+        (await sut.IsServerActionBlockedAsync(forceRefresh: true)).ShouldBeTrue();
+
+        var forced = sut.IsServerActionBlockedAsync(forceRefresh: true);
+        started.Wait(TimeSpan.FromSeconds(5)).ShouldBeTrue();
+        var unforced = sut.IsServerActionBlockedAsync(forceRefresh: false);
+        release.Set();
+        var results = await Task.WhenAll(forced, unforced);
+
+        results.ShouldAllBe(blocked => !blocked);
+        handler.Requests.Count.ShouldBe(2);
     }
 
     [Theory]

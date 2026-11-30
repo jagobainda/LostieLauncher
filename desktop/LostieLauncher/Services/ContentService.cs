@@ -9,7 +9,7 @@ namespace LostieLauncher.Services;
 
 public interface IContentService
 {
-    public Task<List<GameInfo>> GetGamesAsync();
+    public Task<CatalogueResult> GetGamesAsync(bool forceRefresh = false);
     public Task<List<LocalGameInfo>> GetLocalGamesAsync();
     public Task<HomeContent> GetHomeContentAsync(bool forceRefresh = false);
     public Task<bool> IsServerActionBlockedAsync(bool forceRefresh = false, CancellationToken ct = default);
@@ -30,7 +30,7 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
     private readonly SemaphoreSlim _homeContentGate = new(1, 1);
     private HomeContentDto? _homeContentCache;
     private bool _homeContentIsStale;
-    private volatile ServerActionFlagCache? _serverActionBlockedCache;
+    private ServerActionFlagCache? _serverActionBlockedCache;
     private readonly Lock _serverActionCheckSync = new();
     private Task<bool>? _serverActionCheckInFlight;
     private static readonly TimeSpan ServerActionBlockedCacheDuration = TimeSpan.FromSeconds(30);
@@ -71,14 +71,14 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
 
     private sealed record ServerActionFlagCache(bool Blocked, DateTime ExpiresAtUtc);
 
-    public async Task<List<GameInfo>> GetGamesAsync()
+    public async Task<CatalogueResult> GetGamesAsync(bool forceRefresh = false)
     {
         try
         {
-            if (await IsServerActionBlockedAsync().ConfigureAwait(false))
+            if (await IsServerActionBlockedAsync(forceRefresh).ConfigureAwait(false))
             {
                 Logs.InfoLogManager("Games list request skipped because server actions are blocked by the maintenance flag.");
-                return [];
+                return CatalogueResult.Blocked();
             }
 
             Logs.DebugLogManager("Fetching games list from remote.");
@@ -87,15 +87,21 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
             response.EnsureSuccessStatusCode();
 
             var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            var games = JsonSerializer.Deserialize<List<GameInfo>>(json, RemoteJsonOptions) ?? [];
+            var games = JsonSerializer.Deserialize<List<GameInfo>>(json, RemoteJsonOptions);
+            if (games is null)
+            {
+                Logs.InfoLogManager("Games catalogue response was null; treating as failed.");
+                return CatalogueResult.Failed();
+            }
+
             games = [.. games.Where(g => g is not null)];
             Logs.InfoLogManager($"Fetched {games.Count} games from remote.");
-            return games;
+            return CatalogueResult.Loaded(games);
         }
         catch (Exception ex)
         {
-            Logs.NetworkFailureLogManager(ex, "Games catalogue request", "showing no remote games");
-            return [];
+            Logs.NetworkFailureLogManager(ex, "Games catalogue request", "preserving any previously loaded games");
+            return CatalogueResult.Failed();
         }
     }
 
@@ -185,14 +191,16 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
 
     public Task<bool> IsServerActionBlockedAsync(bool forceRefresh = false, CancellationToken ct = default)
     {
-        var cache = _serverActionBlockedCache;
-        if (!forceRefresh && cache is not null && DateTime.UtcNow < cache.ExpiresAtUtc)
-            return Task.FromResult(cache.Blocked);
-
         lock (_serverActionCheckSync)
         {
-            if (_serverActionCheckInFlight is null || _serverActionCheckInFlight.IsCompleted)
-                _serverActionCheckInFlight = Task.Run(() => RefreshServerActionBlockedAsync(ct));
+            if (_serverActionCheckInFlight is { IsCompleted: false } inFlight)
+                return inFlight;
+
+            var cache = _serverActionBlockedCache;
+            if (!forceRefresh && cache is not null && DateTime.UtcNow < cache.ExpiresAtUtc)
+                return Task.FromResult(cache.Blocked);
+
+            _serverActionCheckInFlight = Task.Run(() => RefreshServerActionBlockedAsync(ct));
             return _serverActionCheckInFlight;
         }
     }
@@ -209,7 +217,9 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
             Logs.NetworkFailureLogManager(ex, "Maintenance flag check", "assuming not blocked");
         }
 
-        _serverActionBlockedCache = new ServerActionFlagCache(blocked, DateTime.UtcNow.Add(ServerActionBlockedCacheDuration));
+        lock (_serverActionCheckSync)
+            _serverActionBlockedCache = new ServerActionFlagCache(blocked, DateTime.UtcNow.Add(ServerActionBlockedCacheDuration));
+
         return blocked;
     }
 
