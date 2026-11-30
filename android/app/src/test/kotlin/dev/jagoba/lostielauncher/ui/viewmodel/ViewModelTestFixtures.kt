@@ -201,10 +201,11 @@ internal class TestLaunch : GameLaunchService {
     var launchResult: GameLaunchResult = GameLaunchResult.NotSupportedYet
     var signal = GameRunningSignal.NOT_SUPPORTED_YET
     var launches = 0
+    var pending: CompletableDeferred<GameLaunchResult>? = null
 
     override suspend fun launch(game: GameTarget): GameLaunchResult {
         launches++
-        return launchResult
+        return pending?.await() ?: launchResult
     }
 
     override suspend fun runningSignal(game: GameTarget): GameRunningSignal = signal

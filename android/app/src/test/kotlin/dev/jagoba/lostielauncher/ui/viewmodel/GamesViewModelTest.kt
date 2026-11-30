@@ -3,6 +3,8 @@ package dev.jagoba.lostielauncher.ui.viewmodel
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import dev.jagoba.lostielauncher.model.DownloadStatus
+import dev.jagoba.lostielauncher.model.GameInfo
+import dev.jagoba.lostielauncher.model.GameLaunchFeedbackOptions
 import dev.jagoba.lostielauncher.model.GameLaunchResult
 import dev.jagoba.lostielauncher.model.GameLocationReference
 import dev.jagoba.lostielauncher.model.GameRunningSignal
@@ -17,15 +19,18 @@ import dev.jagoba.lostielauncher.service.presentation.LibraryNavigationAction
 import dev.jagoba.lostielauncher.service.presentation.NavigationStore
 import dev.jagoba.lostielauncher.service.presentation.PendingLibraryAction
 import dev.jagoba.lostielauncher.util.log.Logger
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
 import io.mockk.verify
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -34,6 +39,8 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @DisplayName("GamesViewModel")
@@ -415,6 +422,133 @@ class GamesViewModelTest {
         }
 
     @Test
+    fun `a slow launch shows its status after the delay while other games stay playable`() = runTest(dispatcher) {
+        val (slow, other) = installTwoGames()
+        launch.pending = CompletableDeferred()
+        val sut = createSut()
+        runCurrent()
+
+        sut.play(slow.name)
+        advanceTimeBy(STATUS_DELAY.inWholeMilliseconds - 1)
+        runCurrent()
+        sut.row(slow.name).isLaunching shouldBe false
+        advanceTimeBy(1)
+        runCurrent()
+
+        sut.row(slow.name).isLaunching shouldBe true
+        sut.row(slow.name).canPlay shouldBe false
+        sut.row(slow.name).canUninstall shouldBe true
+        sut.row(other.name).isLaunching shouldBe false
+        sut.row(other.name).canPlay shouldBe true
+        sut.play(slow.name)
+        runCurrent()
+        launch.launches shouldBe 1
+    }
+
+    @Test
+    fun `a second tap before the status delay does not start another launch`() = runTest(dispatcher) {
+        val (slow, _) = installTwoGames()
+        launch.pending = CompletableDeferred()
+        val sut = createSut()
+        runCurrent()
+        sut.play(slow.name)
+        runCurrent()
+
+        sut.row(slow.name).canPlay shouldBe true
+        sut.play(slow.name)
+        runCurrent()
+
+        launch.launches shouldBe 1
+    }
+
+    @Test
+    fun `an instant launch never shows its status`() = runTest(dispatcher) {
+        val (slow, _) = installTwoGames()
+        launch.launchResult = GameLaunchResult.Launched
+        val sut = createSut()
+        runCurrent()
+
+        sut.state.test {
+            awaitItem()
+            sut.play(slow.name)
+            advanceTimeBy(STATUS_DELAY.inWholeMilliseconds * 2)
+            runCurrent()
+
+            expectNoEvents()
+        }
+        launch.launches shouldBe 1
+        sut.row(slow.name).isLaunching shouldBe false
+    }
+
+    @ParameterizedTest
+    @MethodSource("launchResults")
+    fun `a slow launch clears its status when it finishes with any result`(result: GameLaunchResult) =
+        runTest(dispatcher) {
+            val (slow, _) = installTwoGames()
+            val pending = CompletableDeferred<GameLaunchResult>()
+            launch.pending = pending
+            val sut = createSut()
+            runCurrent()
+            sut.play(slow.name)
+            advanceTimeBy(STATUS_DELAY.inWholeMilliseconds)
+            runCurrent()
+            sut.row(slow.name).isLaunching shouldBe true
+
+            pending.complete(result)
+            runCurrent()
+
+            sut.row(slow.name).isLaunching shouldBe false
+            sut.row(slow.name).canPlay shouldBe true
+        }
+
+    @Test
+    fun `a cancelled launch clears its status and allows playing again`() = runTest(dispatcher) {
+        val (slow, _) = installTwoGames()
+        val pending = CompletableDeferred<GameLaunchResult>()
+        launch.pending = pending
+        val sut = createSut()
+        runCurrent()
+        sut.play(slow.name)
+        advanceTimeBy(STATUS_DELAY.inWholeMilliseconds)
+        runCurrent()
+
+        pending.cancel()
+        runCurrent()
+
+        sut.row(slow.name).isLaunching shouldBe false
+        launch.pending = null
+        sut.play(slow.name)
+        runCurrent()
+        launch.launches shouldBe 2
+    }
+
+    @Test
+    fun `a launch that throws clears its status`() {
+        val failure = IllegalStateException("launch crashed")
+        lateinit var sut: GamesViewModel
+        lateinit var slowName: String
+
+        shouldThrow<IllegalStateException> {
+            runTest(dispatcher) {
+                slowName = installTwoGames().first.name
+                val pending = CompletableDeferred<GameLaunchResult>()
+                launch.pending = pending
+                sut = createSut()
+                runCurrent()
+                sut.play(slowName)
+                advanceTimeBy(STATUS_DELAY.inWholeMilliseconds)
+                runCurrent()
+                sut.row(slowName).isLaunching shouldBe true
+
+                pending.completeExceptionally(failure)
+                runCurrent()
+            }
+        } shouldBe failure
+
+        sut.row(slowName).isLaunching shouldBe false
+    }
+
+    @Test
     fun `integrity mismatch without a catalogue entry does not set a reinstall target`() = runTest(dispatcher) {
         coordinator.refreshCatalogue()
         installation.current.value =
@@ -438,7 +572,32 @@ class GamesViewModelTest {
         coordinator,
         navigation,
         downloads,
+        GameLaunchFeedbackOptions(STATUS_DELAY),
         logger,
         savedState,
     )
+
+    private suspend fun installTwoGames(): Pair<GameInfo, GameInfo> {
+        val slow = testGame(name = "Slow Game")
+        val other = testGame(name = "Other Game")
+        content.games = listOf(slow, other)
+        coordinator.refreshCatalogue()
+        installation.current.value = InstalledGamesState.Available(listOf(installedAs(slow), installedAs(other)))
+        return slow to other
+    }
+
+    private fun GamesViewModel.row(name: String) = state.value.games.single { it.game.name == name }
+
+    private companion object {
+        val STATUS_DELAY = 400.milliseconds
+
+        @JvmStatic
+        fun launchResults() = listOf(
+            GameLaunchResult.Launched,
+            GameLaunchResult.GameNotFound,
+            GameLaunchResult.IntegrityMismatch,
+            GameLaunchResult.LaunchFailed,
+            GameLaunchResult.NotSupportedYet,
+        )
+    }
 }

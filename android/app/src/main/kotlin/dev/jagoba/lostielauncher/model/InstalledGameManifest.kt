@@ -3,7 +3,7 @@ package dev.jagoba.lostielauncher.model
 import java.io.File
 import java.util.UUID
 
-data class InstalledGameFileDigest(val size: Long, val sha256: String)
+data class InstalledGameFileDigest(val size: Long, val sha256: String, val lastModifiedMillis: Long? = null)
 
 data class InstalledGameManifest(
     val gameId: String,

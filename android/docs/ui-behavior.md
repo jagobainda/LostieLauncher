@@ -33,6 +33,14 @@ During an active update, Android's My Games card shows an indeterminate progress
 indicator; desktop only disables the affected actions. In the stacked layout,
 the indicator occupies its own full-width row above the actions, so the card
 grows while the update is active.
+While a game is launching, its My Games card keeps Play enabled for a short
+delay (`LauncherMotion.LaunchStatusDelay`) so an instant launch does not
+flicker; if the launch is still running after it (typically the integrity check
+of a game being verified for the first time), Play is disabled and the card
+shows an indeterminate bar with "Verifying integrity...". The state belongs to
+`GamesViewModel`, is cleared when the launch ends with any result, failure or
+cancellation, and does not survive process death. Repeated taps on the same
+game are ignored while its launch runs; other cards stay usable.
 Install/uninstall takeover animations respond to transitions, including a
 departing-game row so removal does not skip the visible exit feedback.
 

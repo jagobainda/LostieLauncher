@@ -35,7 +35,7 @@ class FileInstalledGameManifestStoreTest {
     private val sampleDigest = "a".repeat(64)
 
     @Test
-    fun `writes and reads a game integrity manifest with normalized lowercase hashes`() = runTest {
+    fun `writes and reads a manifest with normalized lowercase hashes and modification times`() = runTest {
         val sut = createSut()
         val manifest = InstalledGameManifest(
             gameId = "demo",
@@ -44,7 +44,7 @@ class FileInstalledGameManifestStoreTest {
             version = "v1.0.0",
             variant = "special",
             files = mapOf(
-                "Data/Scripts.rxdata" to InstalledGameFileDigest(12L, sampleDigest.uppercase()),
+                "Data/Scripts.rxdata" to InstalledGameFileDigest(12L, sampleDigest.uppercase(), MODIFIED_TIME),
                 "Game.exe" to InstalledGameFileDigest(4L, sampleDigest),
             ),
         )
@@ -54,11 +54,45 @@ class FileInstalledGameManifestStoreTest {
         sut.read("demo") shouldBe InstalledGameManifestLookup.Found(
             manifest.copy(
                 files = mapOf(
-                    "Data/Scripts.rxdata" to InstalledGameFileDigest(12L, sampleDigest),
+                    "Data/Scripts.rxdata" to InstalledGameFileDigest(12L, sampleDigest, MODIFIED_TIME),
                     "Game.exe" to InstalledGameFileDigest(4L, sampleDigest),
                 ),
             ),
         )
+    }
+
+    @Test
+    fun `reads a manifest written before modification times were recorded`() = runTest {
+        manifestsDir.mkdirs()
+        File(manifestsDir, "demo.json").writeText(
+            """{"gameId":"demo","id":"$gameId","name":"Demo","version":"v1.0.0","files":""" +
+                """{"Game.exe":{"size":3,"sha256":"$sampleDigest"}}}""",
+        )
+        val sut = createSut()
+
+        sut.read("demo") shouldBe InstalledGameManifestLookup.Found(manifest("demo"))
+    }
+
+    @Test
+    fun `replaces a manifest only while it still matches the verified one`() = runTest {
+        val sut = createSut()
+        val verified = manifest("demo")
+        val refreshed = verified.copy(
+            files = mapOf("Game.exe" to InstalledGameFileDigest(3L, sampleDigest, MODIFIED_TIME)),
+        )
+        val reinstalled = verified.copy(version = "v2.0.0")
+        sut.write(verified)
+
+        sut.replace(verified, refreshed) shouldBe true
+        sut.read("demo") shouldBe InstalledGameManifestLookup.Found(refreshed)
+
+        sut.write(reinstalled)
+        sut.replace(verified, refreshed) shouldBe false
+        sut.read("demo") shouldBe InstalledGameManifestLookup.Found(reinstalled)
+
+        sut.remove("demo")
+        sut.replace(verified, refreshed) shouldBe false
+        sut.read("demo") shouldBe InstalledGameManifestLookup.NotFound
     }
 
     @Test
@@ -134,4 +168,8 @@ class FileInstalledGameManifestStoreTest {
         variant = null,
         files = mapOf("Game.exe" to InstalledGameFileDigest(3L, sampleDigest)),
     )
+
+    private companion object {
+        const val MODIFIED_TIME = 1_700_000_000_000L
+    }
 }

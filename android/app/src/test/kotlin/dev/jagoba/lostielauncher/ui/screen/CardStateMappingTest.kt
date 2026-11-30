@@ -123,6 +123,15 @@ class CardStateMappingTest {
         card.isUpdating shouldBe true
     }
 
+    @Test
+    fun `installed row that is launching disables play and carries the launch status`() {
+        val card = installedRow(hasUpdate = false).copy(isLaunching = true).toCardState()
+        card.isLaunching shouldBe true
+        card.canPlay shouldBe false
+        card.canUninstall shouldBe true
+        installedRow(hasUpdate = false).toCardState().isLaunching shouldBe false
+    }
+
     private fun libraryRow(status: DownloadStatus?, cardStatus: LibraryCardStatus, automatic: Boolean = false) =
         LibraryGameUiState(
             game = game,

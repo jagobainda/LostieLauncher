@@ -24,10 +24,13 @@ import dev.jagoba.lostielauncher.util.file.LEGACY_ZIP_CHARSET
 import dev.jagoba.lostielauncher.util.file.unicodePathField
 import dev.jagoba.lostielauncher.util.log.Logger
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import java.io.File
 import java.io.IOException
 import java.nio.charset.Charset
@@ -130,6 +133,13 @@ class ArchiveGameInstallationServiceTest {
         }
         return MessageDigest.getInstance("SHA-256").digest(archive.readBytes()).joinToString("") { "%02x".format(it) }
     }
+
+    private fun createStore() = FileInstalledGameManifestStore(
+        InstalledGameManifestOptions(manifestsDirectory),
+        Json { ignoreUnknownKeys = true },
+        logger,
+        TestDispatcherProvider(dispatcher),
+    )
 
     private fun request(hash: String?) = GameInstallationRequest(
         DownloadedFile("demo", "Demo", "v1", null, archive.path),
@@ -568,22 +578,15 @@ class ArchiveGameInstallationServiceTest {
     }
 
     @Test
-    fun `writes an internal integrity manifest with file digests during installation and removes it on uninstall`() =
+    fun `writes an integrity manifest with digests and final modification times and removes it on uninstall`() =
         runTest(dispatcher) {
-            val store = FileInstalledGameManifestStore(
-                InstalledGameManifestOptions(manifestsDirectory),
-                Json { ignoreUnknownKeys = true },
-                logger,
-                TestDispatcherProvider(dispatcher),
-            )
+            val store = createStore()
             val hash = writeArchive("Game.exe" to "exe", "Data/Scripts.rxdata" to "data")
             coEvery { library.getGames() } returns listOf(installedGame)
             val sut = createSut(manifestStore = store)
 
             sut.install(request(hash)) shouldBe GameInstallationResult.Installed(installedGame)
 
-            val expectedExe = FileDigests.sha256(File(gameDirectory, "Game.exe"), 4 * 1024)
-            val expectedData = FileDigests.sha256(File(gameDirectory, "Data/Scripts.rxdata"), 4 * 1024)
             store.read("demo") shouldBe InstalledGameManifestLookup.Found(
                 InstalledGameManifest(
                     gameId = "demo",
@@ -591,16 +594,59 @@ class ArchiveGameInstallationServiceTest {
                     name = "Demo",
                     version = "v1",
                     variant = null,
-                    files = mapOf(
-                        "Data/Scripts.rxdata" to InstalledGameFileDigest(expectedData.size, expectedData.sha256),
-                        "Game.exe" to InstalledGameFileDigest(expectedExe.size, expectedExe.sha256),
-                    ),
+                    files = listOf("Data/Scripts.rxdata", "Game.exe").associateWith { path ->
+                        val file = File(gameDirectory, path)
+                        val digest = FileDigests.sha256(file, 4 * 1024)
+                        InstalledGameFileDigest(digest.size, digest.sha256, file.lastModified())
+                    },
                 ),
             )
 
             coEvery { library.getGames() } returns emptyList()
             sut.uninstall(GameTarget(gameId, "Demo")) shouldBe GameUninstallResult(GameUninstallOutcome.COMPLETED)
             store.read("demo") shouldBe InstalledGameManifestLookup.NotFound
+        }
+
+    @Test
+    fun `records the final modification time of a file whose time changed after extraction`() = runTest(dispatcher) {
+        val store = createStore()
+        val hash = writeArchive("Game.exe" to "exe", "Data/Scripts.rxdata" to "data")
+        coEvery { kirin.register(any(), any()) } answers {
+            File(gameDirectory, "Game.exe").setLastModified(LATER_TIME)
+        }
+        val sut = createSut(manifestStore = store)
+
+        sut.install(request(hash)) shouldBe GameInstallationResult.Installed(installedGame)
+
+        val manifest = store.read("demo").shouldBeInstanceOf<InstalledGameManifestLookup.Found>().manifest
+        manifest.files.getValue("Game.exe").lastModifiedMillis shouldBe LATER_TIME
+        manifest.files.mapValues { (path, _) -> File(gameDirectory, path).lastModified() } shouldBe
+            manifest.files.mapValues { (_, digest) -> digest.lastModifiedMillis }
+    }
+
+    @Test
+    fun `keeps the extraction entry of a file altered after extraction so the next launch reports it`() =
+        runTest(dispatcher) {
+            val store = createStore()
+            val hash = writeArchive("Game.exe" to "exe")
+            val expected = MessageDigest.getInstance("SHA-256").digest("exe".toByteArray())
+                .joinToString("") { "%02x".format(it) }
+            coEvery { kirin.register(any(), any()) } answers {
+                File(gameDirectory, "Game.exe").apply {
+                    writeText("EXE")
+                    setLastModified(LATER_TIME)
+                }
+            }
+            val sut = createSut(manifestStore = store)
+
+            sut.install(request(hash)) shouldBe GameInstallationResult.Installed(installedGame)
+
+            val manifest = store.read("demo").shouldBeInstanceOf<InstalledGameManifestLookup.Found>().manifest
+            manifest.files.getValue("Game.exe").sha256 shouldBe expected
+            manifest.files.getValue("Game.exe").lastModifiedMillis shouldNotBe LATER_TIME
+            InstalledGameIntegrity.verify(gameDirectory, manifest, 4 * 1024, 1) shouldBe
+                InstalledGameIntegrityResult.Mismatch("digest mismatch for 'Game.exe'")
+            verify { logger.error(match { "changed after extraction" in it }, null) }
         }
 
     @Test
@@ -713,5 +759,9 @@ class ArchiveGameInstallationServiceTest {
             }
         }
         error("Central directory header not found")
+    }
+
+    private companion object {
+        const val LATER_TIME = 1_700_000_100_000L
     }
 }

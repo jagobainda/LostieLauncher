@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jagoba.lostielauncher.model.GameInfo
+import dev.jagoba.lostielauncher.model.GameLaunchFeedbackOptions
 import dev.jagoba.lostielauncher.model.GameLaunchResult
 import dev.jagoba.lostielauncher.model.GameLocationReference
 import dev.jagoba.lostielauncher.model.GameRunningSignal
@@ -27,12 +28,14 @@ import dev.jagoba.lostielauncher.util.policy.GameIdentityMatcher
 import dev.jagoba.lostielauncher.util.version.VersionUtils
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class InstalledGameUiState(
@@ -41,8 +44,10 @@ data class InstalledGameUiState(
     val hasUpdate: Boolean,
     val isUpdating: Boolean,
     val isUninstalling: Boolean,
+    val isLaunching: Boolean = false,
 ) {
-    val canPlay: Boolean get() = !isUpdating && !isUninstalling && (!hasUpdate || !game.type.isNullOrEmpty())
+    val canPlay: Boolean
+        get() = !isUpdating && !isUninstalling && !isLaunching && (!hasUpdate || !game.type.isNullOrEmpty())
     val canUpdate: Boolean get() = !isUpdating && !isUninstalling && hasUpdate
     val canSwitchSpecialVersion: Boolean get() = !isUpdating && !isUninstalling && remote != null
     val canUninstall: Boolean get() = !isUninstalling
@@ -90,12 +95,14 @@ class GamesViewModel @Inject constructor(
     private val coordinator: LauncherDataCoordinator,
     private val navigation: NavigationStore,
     private val downloads: DownloadManager,
+    private val launchFeedback: GameLaunchFeedbackOptions,
     private val logger: Logger,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(restoreUiState(savedState))
     private val uninstalling = MutableStateFlow<Set<String>>(emptySet())
     private val launching = mutableSetOf<String>()
+    private val slowLaunches = MutableStateFlow<Set<String>>(emptySet())
     val state: StateFlow<GamesUiState> = mutableState.asStateFlow()
 
     init {
@@ -107,10 +114,11 @@ class GamesViewModel @Inject constructor(
                     .map { rows -> rows.filter { it.status.isActive }.mapTo(mutableSetOf()) { it.gameId } }
                     .distinctUntilChanged(),
                 uninstalling,
-            ) { installed, catalogue, activeGameIds, uninstallingNames ->
+                slowLaunches,
+            ) { installed, catalogue, activeGameIds, uninstallingNames, launchingNames ->
                 val known = installed as? InstalledGamesState.Available
                 val games = known?.games.orEmpty().map { local ->
-                    toUiState(local, catalogue.games, activeGameIds, uninstallingNames)
+                    toUiState(local, catalogue.games, activeGameIds, uninstallingNames, launchingNames)
                 }
                 GamesProjection(catalogue.isLoading, known != null, games)
             }.collect { projection ->
@@ -148,8 +156,13 @@ class GamesViewModel @Inject constructor(
 
     fun play(gameName: String) {
         val row = find(gameName) ?: return
-        if (!row.canPlay || !launching.add(row.game.name)) return
+        val name = row.game.name
+        if (!row.canPlay || !launching.add(name)) return
         logger.debug("Launching game: $gameName.")
+        val status = viewModelScope.launch {
+            delay(launchFeedback.statusDelay)
+            slowLaunches.update { it + name }
+        }
         viewModelScope.launch {
             try {
                 when (launch.launch(target(row.game))) {
@@ -178,7 +191,9 @@ class GamesViewModel @Inject constructor(
                     }
                 }
             } finally {
-                launching.remove(row.game.name)
+                status.cancel()
+                slowLaunches.update { it - name }
+                launching.remove(name)
             }
         }
     }
@@ -286,6 +301,7 @@ class GamesViewModel @Inject constructor(
         catalogue: List<GameInfo>,
         activeGameIds: Set<String>,
         uninstallingNames: Set<String>,
+        launchingNames: Set<String>,
     ): InstalledGameUiState {
         val remote = GameIdentityMatcher.findRemote(local, catalogue)
         return InstalledGameUiState(
@@ -294,6 +310,7 @@ class GamesViewModel @Inject constructor(
             hasUpdate = remote != null && VersionUtils.isNewerVersion(remote.version, local.version),
             isUpdating = remote != null && remote.gameId in activeGameIds,
             isUninstalling = local.name in uninstallingNames,
+            isLaunching = local.name in launchingNames,
         )
     }
 

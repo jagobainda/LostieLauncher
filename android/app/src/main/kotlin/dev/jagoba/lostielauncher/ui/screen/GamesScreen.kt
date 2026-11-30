@@ -180,4 +180,5 @@ internal fun InstalledGameUiState.toCardState() = InstalledGameCardState(
     canUninstall = canUninstall,
     isUpdating = isUpdating,
     isUninstalling = isUninstalling,
+    isLaunching = isLaunching,
 )
