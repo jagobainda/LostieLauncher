@@ -28,6 +28,8 @@ internal interface InstalledGameManifestStore {
 
     suspend fun write(manifest: InstalledGameManifest)
 
+    suspend fun replace(current: InstalledGameManifest, replacement: InstalledGameManifest): Boolean
+
     suspend fun remove(gameId: String)
 }
 
@@ -88,19 +90,19 @@ internal class FileInstalledGameManifestStore @Inject constructor(
         gate.withLock {
             val file = manifestFile(manifest.gameId)
                 ?: throw IOException("Invalid manifest id: '${manifest.gameId}'.")
-            val payload = ManifestPayload(
-                gameId = manifest.gameId,
-                id = manifest.id.toString(),
-                name = manifest.name,
-                version = manifest.version,
-                variant = manifest.variant,
-                files = manifest.files.toSortedMap().mapValues { (_, entry) ->
-                    ManifestFileEntry(entry.size, entry.sha256)
-                },
-            )
-            AtomicFileWriter.writeText(file, json.encodeToString(payload))
+            encode(file, manifest)
         }
     }
+
+    override suspend fun replace(current: InstalledGameManifest, replacement: InstalledGameManifest): Boolean =
+        withContext(dispatchers.io) {
+            gate.withLock {
+                val file = manifestFile(current.gameId)
+                if (file == null || !file.exists() || decode(file, current.gameId) != current) return@withLock false
+                encode(file, replacement)
+                true
+            }
+        }
 
     override suspend fun remove(gameId: String) = withContext(dispatchers.io) {
         gate.withLock {
@@ -117,6 +119,20 @@ internal class FileInstalledGameManifestStore @Inject constructor(
         return file.takeIf { it.canonicalFile.parentFile == options.directory.canonicalFile }
     }
 
+    private fun encode(file: File, manifest: InstalledGameManifest) {
+        val payload = ManifestPayload(
+            gameId = manifest.gameId,
+            id = manifest.id.toString(),
+            name = manifest.name,
+            version = manifest.version,
+            variant = manifest.variant,
+            files = manifest.files.toSortedMap().mapValues { (_, entry) ->
+                ManifestFileEntry(entry.size, entry.sha256, entry.lastModifiedMillis)
+            },
+        )
+        AtomicFileWriter.writeText(file, json.encodeToString(payload))
+    }
+
     private fun decode(file: File, expectedGameId: String): InstalledGameManifest? {
         val payload = json.decodeFromString<ManifestPayload>(file.readText())
         if (payload.gameId != expectedGameId || payload.name.isBlank()) return null
@@ -125,7 +141,10 @@ internal class FileInstalledGameManifestStore @Inject constructor(
             for ((path, entry) in payload.files) {
                 if (!isValidRelativePath(path)) return null
                 if (entry.size < 0L || !FileDigests.SHA256_FORMAT.matches(entry.sha256)) return null
-                put(path, InstalledGameFileDigest(entry.size, entry.sha256.lowercase(Locale.ROOT)))
+                put(
+                    path,
+                    InstalledGameFileDigest(entry.size, entry.sha256.lowercase(Locale.ROOT), entry.lastModifiedMillis),
+                )
             }
         }
         return InstalledGameManifest(
@@ -160,4 +179,4 @@ private data class ManifestPayload(
 )
 
 @Serializable
-private data class ManifestFileEntry(val size: Long, val sha256: String)
+private data class ManifestFileEntry(val size: Long, val sha256: String, val lastModifiedMillis: Long? = null)

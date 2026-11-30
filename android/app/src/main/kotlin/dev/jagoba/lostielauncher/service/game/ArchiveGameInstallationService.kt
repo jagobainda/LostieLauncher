@@ -135,8 +135,12 @@ internal class ArchiveGameInstallationService @Inject constructor(
             logger.error("Kirin registration failed for ${file.gameId}.", error)
             return GameInstallationResult.RegistryFailed
         }
+        val manifest = withFinalModificationTimes(
+            directory,
+            InstalledGameManifest(file.gameId, game.id, game.name, game.version, game.type, digests),
+        )
         try {
-            manifests.write(InstalledGameManifest(file.gameId, game.id, game.name, game.version, game.type, digests))
+            manifests.write(manifest)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -147,6 +151,25 @@ internal class ArchiveGameInstallationService @Inject constructor(
         refreshInstalled()
         logger.info("Game installed: ${file.gameId} ${file.version}${request.variant?.let { " ($it)" }.orEmpty()}.")
         return GameInstallationResult.Installed(game)
+    }
+
+    private suspend fun withFinalModificationTimes(
+        directory: File,
+        manifest: InstalledGameManifest,
+    ): InstalledGameManifest = when (
+        val verification = InstalledGameIntegrity.verify(
+            directory,
+            manifest,
+            options.archiveBufferSizeBytes,
+            options.archiveExtractionWorkers,
+        )
+    ) {
+        is InstalledGameIntegrityResult.Valid -> verification.manifest
+
+        is InstalledGameIntegrityResult.Mismatch -> {
+            logger.error("Installed files of ${manifest.gameId} changed after extraction: ${verification.reason}.")
+            manifest
+        }
     }
 
     override suspend fun uninstall(game: GameTarget): GameUninstallResult = withContext(dispatchers.io) {
@@ -333,7 +356,11 @@ internal class ArchiveGameInstallationService @Inject constructor(
                 }
             }
         }
-        return InstalledGameFileDigest(size, FileDigests.toHex(digest))
+        return InstalledGameFileDigest(
+            size,
+            FileDigests.toHex(digest),
+            InstalledGameIntegrity.lastModifiedMillis(target.toPath()),
+        )
     }
 
     private fun checkExtractionLimits(totalExtracted: Long, archiveSize: Long) {

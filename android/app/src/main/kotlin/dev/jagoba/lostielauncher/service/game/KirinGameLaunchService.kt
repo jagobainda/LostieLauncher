@@ -3,6 +3,7 @@ package dev.jagoba.lostielauncher.service.game
 import dev.jagoba.lostielauncher.core.coroutines.DispatcherProvider
 import dev.jagoba.lostielauncher.model.GameLaunchResult
 import dev.jagoba.lostielauncher.model.GameTarget
+import dev.jagoba.lostielauncher.model.InstalledGameManifest
 import dev.jagoba.lostielauncher.model.InstalledGameManifestLookup
 import dev.jagoba.lostielauncher.model.KirinOptions
 import dev.jagoba.lostielauncher.model.gameSlug
@@ -10,6 +11,7 @@ import dev.jagoba.lostielauncher.util.log.Logger
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -41,11 +43,23 @@ internal class KirinGameLaunchService @Inject constructor(
         when (val lookup = manifests.read(gameId)) {
             is InstalledGameManifestLookup.Found -> {
                 val verification = withContext(dispatchers.io) {
-                    InstalledGameIntegrity.verify(directory, lookup.manifest, options.archiveBufferSizeBytes)
+                    InstalledGameIntegrity.verify(
+                        directory,
+                        lookup.manifest,
+                        options.archiveBufferSizeBytes,
+                        options.archiveExtractionWorkers,
+                    )
                 }
-                if (verification is InstalledGameIntegrityResult.Mismatch) {
-                    logger.error("Game integrity check failed for ${game.name} ($gameId): ${verification.reason}.")
-                    return GameLaunchResult.IntegrityMismatch
+                when (verification) {
+                    is InstalledGameIntegrityResult.Mismatch -> {
+                        logger.error("Game integrity check failed for ${game.name} ($gameId): ${verification.reason}.")
+                        return GameLaunchResult.IntegrityMismatch
+                    }
+
+                    is InstalledGameIntegrityResult.Valid ->
+                        if (verification.manifest != lookup.manifest) {
+                            recordModificationTimes(lookup.manifest, verification.manifest)
+                        }
                 }
             }
 
@@ -64,6 +78,18 @@ internal class KirinGameLaunchService @Inject constructor(
         } catch (error: Exception) {
             logger.error("Kirin could not launch ${game.name}.", error)
             GameLaunchResult.LaunchFailed
+        }
+    }
+
+    private suspend fun recordModificationTimes(verified: InstalledGameManifest, refreshed: InstalledGameManifest) {
+        try {
+            if (!manifests.replace(verified, refreshed)) {
+                logger.info("Integrity manifest for ${verified.gameId} changed during verification; not refreshed.")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            logger.error("Could not refresh the integrity manifest for ${verified.gameId}.", error)
         }
     }
 }
