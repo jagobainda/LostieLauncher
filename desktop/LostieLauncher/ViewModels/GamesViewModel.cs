@@ -466,6 +466,10 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 var openBlocker = CustomMessageBox.Show(strings.UninstallBlockedTitle, string.Format(strings.UninstallBlockedMessage, gameName, result.BlockingPath), CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Error);
                 if (openBlocker == true) OpenLeftoverLocation(result.BlockingPath);
                 break;
+
+            case UninstallOutcome.RegistryUpdateFailed:
+                CustomMessageBox.Show(strings.UninstallErrorTitle, string.Format(strings.UninstallRegistryErrorMessage, gameName), CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+                break;
         }
     }
 
@@ -504,7 +508,16 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             Logs.ErrorLogManager($"Uninstall could not delete every file of '{gameName}' after {deletion.Attempts} attempt(s). Blocked at: {blockingPath}. Unregistering the game anyway so the user is not left with an entry that cannot be launched or removed.");
         }
 
-        await _contentService.RemoveGameRegistryAsync(gameName);
+        try
+        {
+            await _contentService.RemoveGameRegistryAsync(gameName);
+        }
+        catch (Exception ex)
+        {
+            Logs.ErrorLogManager(ex);
+            target?.IsUninstalling = false;
+            return new UninstallResult(UninstallOutcome.RegistryUpdateFailed);
+        }
 
         if (target != null)
         {

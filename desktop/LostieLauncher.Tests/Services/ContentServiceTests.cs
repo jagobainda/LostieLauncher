@@ -344,6 +344,81 @@ public class ContentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RegisterGameAsync_WhenRegistryFileIsCorrupt_ThrowsAndLeavesFileUntouched()
+    {
+        var registryPath = Path.Combine(_temp.Path, "local_games.json");
+        await File.WriteAllTextAsync(registryPath, "{not valid json");
+        var sut = CreateSut();
+
+        await Should.ThrowAsync<System.Text.Json.JsonException>(
+            () => sut.RegisterGameAsync(Guid.NewGuid(), "TestGame", "1.0.0"));
+
+        (await File.ReadAllTextAsync(registryPath)).ShouldBe("{not valid json");
+        File.Exists(registryPath + ".tmp").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RegisterGameAsync_WhenAtomicWriteFails_ThrowsAndCleansUpTempFile()
+    {
+        var registryPath = Path.Combine(_temp.Path, "local_games.json");
+        await File.WriteAllTextAsync(registryPath, "[]");
+        File.SetAttributes(registryPath, FileAttributes.ReadOnly);
+        var sut = CreateSut();
+
+        try
+        {
+            await Should.ThrowAsync<UnauthorizedAccessException>(
+                () => sut.RegisterGameAsync(Guid.NewGuid(), "TestGame", "1.0.0"));
+
+            (await File.ReadAllTextAsync(registryPath)).ShouldBe("[]");
+            File.Exists(registryPath + ".tmp").ShouldBeFalse();
+        }
+        finally
+        {
+            File.SetAttributes(registryPath, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveGameRegistryAsync_WhenRegistryFileIsCorrupt_ThrowsAndLeavesFileUntouched()
+    {
+        var registryPath = Path.Combine(_temp.Path, "local_games.json");
+        await File.WriteAllTextAsync(registryPath, "{not valid json");
+        var sut = CreateSut();
+
+        await Should.ThrowAsync<System.Text.Json.JsonException>(
+            () => sut.RemoveGameRegistryAsync("TestGame"));
+
+        (await File.ReadAllTextAsync(registryPath)).ShouldBe("{not valid json");
+        File.Exists(registryPath + ".tmp").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RemoveGameRegistryAsync_WhenAtomicWriteFails_ThrowsAndCleansUpTempFile()
+    {
+        var sut = CreateSut();
+        await sut.RegisterGameAsync(Guid.NewGuid(), "TestGame", "1.0.0");
+        var registryPath = Path.Combine(_temp.Path, "local_games.json");
+        File.SetAttributes(registryPath, FileAttributes.ReadOnly);
+
+        try
+        {
+            await Should.ThrowAsync<UnauthorizedAccessException>(
+                () => sut.RemoveGameRegistryAsync("TestGame"));
+
+            File.Exists(registryPath + ".tmp").ShouldBeFalse();
+        }
+        finally
+        {
+            File.SetAttributes(registryPath, FileAttributes.Normal);
+        }
+
+        var remaining = await sut.GetLocalGamesAsync();
+        remaining.ShouldHaveSingleItem();
+        remaining[0].Nombre.ShouldBe("TestGame");
+    }
+
+    [Fact]
     public async Task AddPlaytimeAsync_WhenIdIsEmpty_DoesNothing()
     {
         var sut = CreateSut();

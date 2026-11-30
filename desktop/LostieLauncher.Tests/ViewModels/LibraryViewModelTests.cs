@@ -28,10 +28,10 @@ public class LibraryViewModelTests
             .Returns(ci => DirectoryProbeResult.Usable(ci.Arg<string>()));
     }
 
-    private LibraryViewModel CreateSut() => new(
+    private LibraryViewModel CreateSut(Action<string, string>? showErrorDialog = null) => new(
         _contentService, _settingsService,
         _downloadService, _globalViewModel, _downloadOptions,
-        _downloadLocation, _downloadLocationNotifier);
+        _downloadLocation, _downloadLocationNotifier, showErrorDialog);
 
     [Theory]
     [InlineData(GameDownloadStatus.Downloading, false)]
@@ -361,6 +361,75 @@ public class LibraryViewModelTests
         await vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip"));
 
         _downloadLocation.Received(1).Probe(Path.Combine(root, ".downloads"));
+    }
+
+    [Fact]
+    public async Task StartUpdate_WhenExtractionParentDirectoryIsNotUsable_BlocksBeforeTransfer()
+    {
+        using var root = new TempDirectoryFixture("preflight-extract-parent");
+        var gamesRoot = root.Path;
+        var extractDir = Path.Combine(gamesRoot, "Alpha");
+        _settingsService.GetGamesRootDirectory().Returns(gamesRoot);
+        _contentService.GetGameDirectory("Alpha").Returns(extractDir);
+        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _downloadLocation.Probe(gamesRoot)
+            .Returns(new DirectoryProbeResult(DirectoryProbeOutcome.CannotWrite, gamesRoot, "denied"));
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        await vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip"));
+
+        await _downloadService.DidNotReceive().DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+        _downloadLocationNotifier.Received(1).NotifyDirectoryNotUsable(
+            Arg.Is<DirectoryProbeResult>(r => r.Directory == gamesRoot && r.Outcome == DirectoryProbeOutcome.CannotWrite));
+    }
+
+    [Fact]
+    public async Task StartUpdate_WhenExistingGameDirectoryIsNotUsable_BlocksBeforeTransfer()
+    {
+        using var root = new TempDirectoryFixture("preflight-existing-game");
+        var gamesRoot = root.Path;
+        var extractDir = Directory.CreateDirectory(Path.Combine(gamesRoot, "Alpha")).FullName;
+        _settingsService.GetGamesRootDirectory().Returns(gamesRoot);
+        _contentService.GetGameDirectory("Alpha").Returns(extractDir);
+        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _downloadLocation.Probe(extractDir)
+            .Returns(new DirectoryProbeResult(DirectoryProbeOutcome.CannotWrite, extractDir, "denied"));
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        await vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip"));
+
+        await _downloadService.DidNotReceive().DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+        _downloadLocationNotifier.Received(1).NotifyDirectoryNotUsable(
+            Arg.Is<DirectoryProbeResult>(r => r.Directory == extractDir && r.Outcome == DirectoryProbeOutcome.CannotWrite));
+    }
+
+    [Fact]
+    public async Task StartUpdate_WhenGameDirectoryDoesNotExistYet_ProbesDownloadsAndParentWithoutProbingGameFolder()
+    {
+        using var root = new TempDirectoryFixture("preflight-fresh-game");
+        var gamesRoot = root.Path;
+        var extractDir = Path.Combine(gamesRoot, "Alpha");
+        _settingsService.GetGamesRootDirectory().Returns(gamesRoot);
+        _contentService.GetGameDirectory("Alpha").Returns(extractDir);
+        _contentService.GetGamesAsync().Returns([TestData.Game(name: "Alpha", version: "1.0.0")]);
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(DownloadResult.Cancelled()));
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        await vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip"));
+
+        _downloadLocation.Received(1).Probe(Path.Combine(gamesRoot, ".downloads"));
+        _downloadLocation.Received(1).Probe(gamesRoot);
+        _downloadLocation.DidNotReceive().Probe(extractDir);
     }
 
     [Fact]
@@ -713,5 +782,205 @@ public class LibraryViewModelTests
         await vm.LibraryLoadedTask;
 
         File.Exists(resumable).ShouldBeTrue();
+    }
+
+    private static IStrings InitEnglishStrings()
+    {
+        var settingsService = Substitute.For<ISettingsService>();
+        settingsService.Load().Returns(new AppSettings { Language = AppLanguage.Eng });
+        var settings = new SettingsViewModel(
+            settingsService,
+            Substitute.For<IWindowsStartupService>(),
+            new GlobalViewModel(),
+            Substitute.For<IUpdateService>(),
+            Substitute.For<IDownloadLocationService>(),
+            Substitute.For<IDownloadLocationNotifier>());
+        return settings.Strings;
+    }
+
+    private async Task<(LibraryViewModel Vm, List<(string Title, string Message)> Dialogs, IStrings Strings)> SetupInstallTestAsync(
+        string rootPath,
+        string extractDir,
+        string version,
+        byte[] payload,
+        Action? onDownload = null)
+    {
+        var strings = InitEnglishStrings();
+        var sha256 = Convert.ToHexString(SHA256.HashData(payload));
+        var game = TestData.Game(name: "Alpha", version: version, sha256: sha256);
+
+        _settingsService.GetGamesRootDirectory().Returns(rootPath);
+        _contentService.GetGameDirectory("Alpha").Returns(extractDir);
+        _contentService.GetGamesAsync().Returns([game]);
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(async ci =>
+            {
+                onDownload?.Invoke();
+                var dest = ci.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                await File.WriteAllBytesAsync(dest, payload);
+                return DownloadResult.Succeeded();
+            });
+
+        var dialogs = new List<(string Title, string Message)>();
+        var vm = CreateSut((title, msg) => dialogs.Add((title, msg)));
+        await vm.LibraryLoadedTask;
+        return (vm, dialogs, strings);
+    }
+
+    [Theory]
+    [InlineData(typeof(System.Text.Json.JsonException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(IOException))]
+    public async Task FreshInstall_WhenRegisterGameFails_RollsBackFolderDoesNotEmitGameInstalledAndShowsInstallationError(Type exceptionType)
+    {
+        using var root = new TempDirectoryFixture("install-register-fail-fresh");
+        var extractDir = root.Combine("Alpha");
+        _contentService.RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>())
+            .Returns<Task>(_ => throw (Exception)Activator.CreateInstance(exceptionType)!);
+
+        var (vm, dialogs, strings) = await SetupInstallTestAsync(root.Path, extractDir, "1.0.0", TestData.ZipWithSingleEntry("Game.exe", "game-binary"));
+
+        var gameInstalledRaised = false;
+        vm.GameInstalled += (_, _, _) => gameInstalledRaised = true;
+        var args = new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip");
+
+        await vm.StartSessionAsync(vm.Games.Single(), args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: false);
+
+        vm.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Available);
+        vm.Games.Single().DownloadProgressValue.ShouldBe(0);
+        gameInstalledRaised.ShouldBeFalse();
+        Directory.Exists(extractDir).ShouldBeFalse();
+        dialogs.ShouldHaveSingleItem();
+        dialogs[0].Title.ShouldBe(strings.InstallationErrorTitle);
+        dialogs[0].Message.ShouldBe(strings.InstallationErrorMessage);
+        dialogs[0].Title.ShouldNotBe(strings.DownloadErrorTitle);
+        dialogs[0].Title.ShouldNotBe(strings.DownloadPermissionDeniedTitle);
+    }
+
+    [Theory]
+    [InlineData(typeof(System.Text.Json.JsonException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    public async Task UpdateInstall_WhenRegisterGameFails_KeepsExtractedFolderDoesNotEmitGameInstalledAndShowsInstallationError(Type exceptionType)
+    {
+        using var root = new TempDirectoryFixture("install-register-fail-update");
+        var extractDir = Directory.CreateDirectory(root.Combine("Alpha")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(extractDir, "Game.exe"), "v1-binary");
+        _contentService.RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>())
+            .Returns<Task>(_ => throw (Exception)Activator.CreateInstance(exceptionType)!);
+
+        var (vm, dialogs, strings) = await SetupInstallTestAsync(root.Path, extractDir, "2.0.0", TestData.ZipWithSingleEntry("Game.exe", "v2-binary"));
+
+        var gameInstalledRaised = false;
+        vm.GameInstalled += (_, _, _) => gameInstalledRaised = true;
+        var args = new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip");
+
+        await vm.StartSessionAsync(vm.Games.Single(), args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: true);
+
+        vm.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.UpdateAvailable);
+        gameInstalledRaised.ShouldBeFalse();
+        Directory.Exists(extractDir).ShouldBeTrue();
+        (await File.ReadAllTextAsync(Path.Combine(extractDir, "Game.exe"))).ShouldBe("v2-binary");
+        dialogs.ShouldHaveSingleItem();
+        dialogs[0].Title.ShouldBe(strings.InstallationErrorTitle);
+        dialogs[0].Message.ShouldBe(strings.InstallationErrorMessage);
+    }
+
+    [Fact]
+    public async Task ExtractionFailure_WhenArchiveIsCorrupt_ShowsInstallationErrorInsteadOfDownloadError()
+    {
+        using var root = new TempDirectoryFixture("install-corrupt-zip");
+        var extractDir = root.Combine("Alpha");
+
+        var (vm, dialogs, strings) = await SetupInstallTestAsync(root.Path, extractDir, "1.0.0", "not-a-zip"u8.ToArray());
+
+        var args = new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip");
+        await vm.StartSessionAsync(vm.Games.Single(), args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: false);
+
+        vm.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Available);
+        await _contentService.DidNotReceive().RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>());
+        dialogs.ShouldHaveSingleItem();
+        dialogs[0].Title.ShouldBe(strings.InstallationErrorTitle);
+        dialogs[0].Message.ShouldBe(strings.InstallationErrorMessage);
+        dialogs[0].Title.ShouldNotBe(strings.DownloadErrorTitle);
+    }
+
+    [Fact]
+    public async Task ExtractionFailure_WhenPermissionsRevokedDuringDownload_ShowsPermissionDeniedDialog()
+    {
+        using var root = new TempDirectoryFixture("install-perm-revoked");
+        var extractDir = Directory.CreateDirectory(root.Combine("Alpha")).FullName;
+        var lockedFile = Path.Combine(extractDir, "Game.exe");
+        await File.WriteAllTextAsync(lockedFile, "v1-binary");
+
+        var downloadStarted = false;
+        _downloadLocation.Probe(extractDir)
+            .Returns(_ => downloadStarted
+                ? new DirectoryProbeResult(DirectoryProbeOutcome.CannotWrite, extractDir, "denied")
+                : DirectoryProbeResult.Usable(extractDir));
+
+        var (vm, dialogs, strings) = await SetupInstallTestAsync(
+            root.Path,
+            extractDir,
+            "2.0.0",
+            TestData.ZipWithSingleEntry("Game.exe", "game-binary"),
+            onDownload: () => downloadStarted = true);
+
+        using var handle = new FileStream(lockedFile, FileMode.Open, FileAccess.Read, FileShare.None);
+        var args = new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip");
+        await vm.StartSessionAsync(vm.Games.Single(), args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: true);
+
+        dialogs.ShouldHaveSingleItem();
+        dialogs[0].Title.ShouldBe(strings.DownloadPermissionDeniedTitle);
+        dialogs[0].Message.ShouldBe(strings.DownloadPermissionDeniedMessage);
+    }
+
+    [Fact]
+    public async Task ExtractionFailure_WhenExistingFileIsLockedButFolderIsWritable_ShowsInstallationErrorNotPermissionDenied()
+    {
+        using var root = new TempDirectoryFixture("install-locked-file");
+        var extractDir = Directory.CreateDirectory(root.Combine("Alpha")).FullName;
+        var lockedFile = Path.Combine(extractDir, "Game.exe");
+        await File.WriteAllTextAsync(lockedFile, "v1-binary");
+
+        var (vm, dialogs, strings) = await SetupInstallTestAsync(root.Path, extractDir, "2.0.0", TestData.ZipWithSingleEntry("Game.exe", "game-binary"));
+
+        using var handle = new FileStream(lockedFile, FileMode.Open, FileAccess.Read, FileShare.None);
+        var args = new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip");
+        await vm.StartSessionAsync(vm.Games.Single(), args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: true);
+
+        dialogs.ShouldHaveSingleItem();
+        dialogs[0].Title.ShouldBe(strings.InstallationErrorTitle);
+        dialogs[0].Message.ShouldBe(strings.InstallationErrorMessage);
+    }
+
+    [Fact]
+    public void IsExtractionPermissionError_WhenUnauthorizedAccessException_ReturnsTrue()
+    {
+        var vm = CreateSut();
+
+        vm.IsExtractionPermissionError(new UnauthorizedAccessException("denied"), Path.GetTempPath()).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(typeof(Esp))]
+    [InlineData(typeof(Eng))]
+    [InlineData(typeof(Cat))]
+    [InlineData(typeof(Eus))]
+    [InlineData(typeof(Gal))]
+    [InlineData(typeof(Por))]
+    [InlineData(typeof(Val))]
+    [InlineData(typeof(Fra))]
+    public void InstallationAndUninstallRegistryStrings_InEveryLanguage_AreDistinctAndFormatted(Type stringsType)
+    {
+        var strings = (IStrings)Activator.CreateInstance(stringsType)!;
+
+        strings.InstallationErrorTitle.ShouldNotBeNullOrWhiteSpace();
+        strings.InstallationErrorMessage.ShouldNotBeNullOrWhiteSpace();
+        strings.InstallationErrorTitle.ShouldNotBe(strings.DownloadErrorTitle);
+        strings.InstallationErrorMessage.ShouldNotBe(strings.DownloadErrorMessage);
+        strings.UninstallRegistryErrorMessage.ShouldNotBeNullOrWhiteSpace();
+        strings.UninstallRegistryErrorMessage.ShouldContain("{0}");
     }
 }

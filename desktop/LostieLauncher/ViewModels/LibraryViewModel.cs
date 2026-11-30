@@ -21,6 +21,7 @@ public partial class LibraryViewModel : ObservableObject
     private readonly DownloadOptions _downloadOptions;
     private readonly IDownloadLocationService _downloadLocationService;
     private readonly IDownloadLocationNotifier _downloadLocationNotifier;
+    private readonly Action<string, string>? _showErrorDialog;
     private readonly TaskCompletionSource _libraryLoadedTcs = new();
 
     private readonly Dictionary<string, DownloadSession> _sessions = [];
@@ -55,6 +56,15 @@ public partial class LibraryViewModel : ObservableObject
     public LibraryViewModel(IContentService contentService, ISettingsService settingsService,
         IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
         IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier)
+        : this(contentService, settingsService, downloadService, globalViewModel, downloadOptions,
+            downloadLocationService, downloadLocationNotifier, showErrorDialog: null)
+    {
+    }
+
+    internal LibraryViewModel(IContentService contentService, ISettingsService settingsService,
+        IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
+        IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
+        Action<string, string>? showErrorDialog)
     {
         _contentService = contentService;
         _settingsService = settingsService;
@@ -63,6 +73,7 @@ public partial class LibraryViewModel : ObservableObject
         _downloadOptions = downloadOptions;
         _downloadLocationService = downloadLocationService;
         _downloadLocationNotifier = downloadLocationNotifier;
+        _showErrorDialog = showErrorDialog;
         _ = LoadGamesAsync();
     }
 
@@ -170,10 +181,9 @@ public partial class LibraryViewModel : ObservableObject
             url = $"{_downloadOptions.BaseUrl}{args.RutaRelativa}";
         }
 
-        var session = CreateSession(game, args, url, specialConfig, isUpdate: false);
         var downloadType = specialConfig is not null ? $" ({specialConfig.Tipo})" : " (regular)";
         Logs.DebugLogManager($"Starting download session for {args.GameId}{downloadType}.");
-        await ExecuteDownloadAndInstallAsync(game, session);
+        await StartSessionAsync(game, args, url, specialConfig, isUpdate: false);
     }
 
     [RelayCommand]
@@ -191,12 +201,11 @@ public partial class LibraryViewModel : ObservableObject
         if (game is null) return;
 
         var url = $"{_downloadOptions.BaseUrl}{args.RutaRelativa}";
-        var session = CreateSession(game, args, url, specialConfig: null, isUpdate: true);
 
         Logs.DebugLogManager($"Starting update session for {args.GameId}.");
         PendingScrollGameId = args.GameId;
         ScrollToGameRequested?.Invoke(args.GameId);
-        await ExecuteDownloadAndInstallAsync(game, session);
+        await StartSessionAsync(game, args, url, specialConfig: null, isUpdate: true);
         PendingScrollGameId = null;
     }
 
@@ -239,14 +248,16 @@ public partial class LibraryViewModel : ObservableObject
 
         var switchArgs = new GameDownloadArgs(args.GameId, config.Version, args.RutaRelativa, key);
         var url = $"{_downloadOptions.BaseUrl}/{key}/{config.Archivo}";
-        var session = CreateSession(game, switchArgs, url, config, isUpdate: true);
 
         Logs.DebugLogManager($"Starting special version switch session for {args.GameId} ({config.Tipo} {VersionUtils.FormatDisplayVersion(config.Version)}).");
         PendingScrollGameId = args.GameId;
         ScrollToGameRequested?.Invoke(args.GameId);
-        await ExecuteDownloadAndInstallAsync(game, session);
+        await StartSessionAsync(game, switchArgs, url, config, isUpdate: true);
         PendingScrollGameId = null;
     }
+
+    internal Task StartSessionAsync(GameInfo game, GameDownloadArgs args, string url, SpecialVersionConfig? specialConfig, bool isUpdate) =>
+        ExecuteDownloadAndInstallAsync(game, CreateSession(game, args, url, specialConfig, isUpdate));
 
     private DownloadSession CreateSession(GameInfo game, GameDownloadArgs args, string url, SpecialVersionConfig? specialConfig, bool isUpdate)
     {
@@ -371,15 +382,28 @@ public partial class LibraryViewModel : ObservableObject
 
     private bool EnsureDownloadDirectoryUsable(DownloadSession session)
     {
-        var directory = Path.GetDirectoryName(session.ZipPath);
-        if (string.IsNullOrEmpty(directory)) return true;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var probe = _downloadLocationService.Probe(directory);
-        if (probe.IsUsable) return true;
+        foreach (var directory in GetDirectoriesToProbe(session))
+        {
+            if (string.IsNullOrEmpty(directory) || !seen.Add(directory)) continue;
 
-        Logs.ErrorLogManager($"Download blocked for {session.Args.GameId}: '{probe.Directory}' failed the pre-flight at {probe.Outcome} ({probe.Error}).");
-        _downloadLocationNotifier.NotifyDirectoryNotUsable(probe);
-        return false;
+            var probe = _downloadLocationService.Probe(directory);
+            if (probe.IsUsable) continue;
+
+            Logs.ErrorLogManager($"Download blocked for {session.Args.GameId}: '{probe.Directory}' failed the pre-flight at {probe.Outcome} ({probe.Error}).");
+            _downloadLocationNotifier.NotifyDirectoryNotUsable(probe);
+            return false;
+        }
+
+        return true;
+    }
+
+    private static IEnumerable<string?> GetDirectoriesToProbe(DownloadSession session)
+    {
+        yield return Path.GetDirectoryName(session.ZipPath);
+        yield return Path.GetDirectoryName(session.ExtractDir);
+        if (Directory.Exists(session.ExtractDir)) yield return session.ExtractDir;
     }
 
     private async Task<bool> EnsureServerActionsAvailableAsync()
@@ -405,6 +429,7 @@ public partial class LibraryViewModel : ObservableObject
 
     private async Task HandleDownloadSuccessAsync(GameInfo game, DownloadSession session)
     {
+        var extracted = false;
         try
         {
             Logs.InfoLogManager($"Download complete, extracting: {session.Args.GameId}.");
@@ -427,6 +452,7 @@ public partial class LibraryViewModel : ObservableObject
             game.DownloadRemainingText = string.Empty;
 
             await GameArchiveInstaller.ExtractAsync(session.ZipPath, session.ExtractDir, new Progress<int>(p => game.DownloadProgressValue = p));
+            extracted = true;
 
             var tipo = session.SpecialConfig?.Tipo;
             await _contentService.RegisterGameAsync(game.Id, game.Nombre, session.Args.Version, tipo);
@@ -440,17 +466,51 @@ public partial class LibraryViewModel : ObservableObject
         catch (Exception ex)
         {
             Logs.ErrorLogManager(ex);
+            var permissionDenied = !extracted && IsExtractionPermissionError(ex, session.ExtractDir);
+            if (extracted && !session.IsUpdate) await TryRollbackExtractedDirectoryAsync(session.ExtractDir);
             ResetDownloadState(game, session);
-            ShowInstallationFailedDialog();
+            ShowInstallationFailedDialog(permissionDenied);
         }
     }
 
-    private static void ShowInstallationFailedDialog()
+    internal bool IsExtractionPermissionError(Exception ex, string extractDir)
+    {
+        if (ex is UnauthorizedAccessException) return true;
+        if (ex is not IOException || ex.HResult != unchecked((int)0x80070005)) return false;
+
+        var parentDir = Path.GetDirectoryName(extractDir);
+        if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir) && !_downloadLocationService.Probe(parentDir).IsUsable)
+            return true;
+
+        return Directory.Exists(extractDir) && !_downloadLocationService.Probe(extractDir).IsUsable;
+    }
+
+    private static async Task TryRollbackExtractedDirectoryAsync(string extractDir)
+    {
+        try
+        {
+            if (!Directory.Exists(extractDir)) return;
+
+            var result = await Task.Run(() => DirectoryRemover.Delete(extractDir));
+            if (!result.Deleted)
+                Logs.ErrorLogManager($"Could not roll back extracted directory '{extractDir}' after {result.Attempts} attempt(s). Blocked at: {result.BlockingPath}.");
+        }
+        catch (Exception ex)
+        {
+            Logs.ErrorLogManager(ex);
+        }
+    }
+
+    private void ShowInstallationFailedDialog(bool permissionDenied)
     {
         try
         {
             var strings = SettingsViewModel.Instance.Strings;
-            CustomMessageBox.Show(strings.DownloadErrorTitle, strings.DownloadErrorMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+            var (title, message) = permissionDenied
+                ? (strings.DownloadPermissionDeniedTitle, strings.DownloadPermissionDeniedMessage)
+                : (strings.InstallationErrorTitle, strings.InstallationErrorMessage);
+            if (_showErrorDialog is not null) _showErrorDialog(title, message);
+            else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
         }
         catch (Exception ex)
         {

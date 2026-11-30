@@ -10,7 +10,9 @@ public enum UninstallOutcome
 
     NothingDeleted,
 
-    GameRunning
+    GameRunning,
+
+    RegistryUpdateFailed
 }
 
 public sealed record UninstallResult(UninstallOutcome Outcome, string? BlockingPath = null);
