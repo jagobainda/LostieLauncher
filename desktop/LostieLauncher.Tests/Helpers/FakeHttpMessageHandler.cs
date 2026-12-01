@@ -5,6 +5,7 @@ namespace LostieLauncher.Tests.Helpers;
 public sealed class FakeHttpMessageHandler : HttpMessageHandler
 {
     private readonly List<Func<HttpRequestMessage, HttpResponseMessage?>> _matchers = [];
+    private readonly List<Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage?>>> _asyncMatchers = [];
 
     public List<HttpRequestMessage> Requests { get; } = [];
 
@@ -51,16 +52,28 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
         return this;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    public FakeHttpMessageHandler RespondAsync(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage?>> matcher)
+    {
+        _asyncMatchers.Add(matcher);
+        return this;
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
 
         foreach (var matcher in _matchers)
         {
             var response = matcher(request);
-            if (response is not null) return Task.FromResult(response);
+            if (response is not null) return response;
         }
 
-        return Task.FromResult(DefaultResponder(request));
+        foreach (var matcher in _asyncMatchers)
+        {
+            var response = await matcher(request, cancellationToken);
+            if (response is not null) return response;
+        }
+
+        return DefaultResponder(request);
     }
 }

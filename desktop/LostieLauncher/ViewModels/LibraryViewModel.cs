@@ -126,7 +126,7 @@ public partial class LibraryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task StartDownloadAsync(GameDownloadArgs args)
+    private async Task StartDownloadAsync(GameDownloadArgs args, CancellationToken ct)
     {
         if (_globalViewModel.IsDownloading)
         {
@@ -164,7 +164,7 @@ public partial class LibraryViewModel : ObservableObject
                 return;
             }
 
-            var (config, error) = await ResolveSpecialVersionConfigAsync(game, args.Key!, strings);
+            var (config, error) = await ResolveSpecialVersionConfigAsync(game, args.Key!, strings, ct);
             if (config is null)
             {
                 if (error is not null)
@@ -210,7 +210,7 @@ public partial class LibraryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task SwitchToSpecialVersionAsync(GameDownloadArgs args)
+    private async Task SwitchToSpecialVersionAsync(GameDownloadArgs args, CancellationToken ct)
     {
         if (_globalViewModel.IsDownloading)
         {
@@ -238,7 +238,7 @@ public partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        var (config, error) = await ResolveSpecialVersionConfigAsync(game, key, strings);
+        var (config, error) = await ResolveSpecialVersionConfigAsync(game, key, strings, ct);
         if (config is null)
         {
             if (error is not null)
@@ -590,10 +590,10 @@ public partial class LibraryViewModel : ObservableObject
         return $"{ts.Seconds}s";
     }
 
-    internal async Task<(SpecialVersionConfig? Config, (string Title, string Message)? Error)> ResolveSpecialVersionConfigAsync(GameInfo game, string key, IStrings strings)
+    internal async Task<(SpecialVersionConfig? Config, (string Title, string Message)? Error)> ResolveSpecialVersionConfigAsync(GameInfo game, string key, IStrings strings, CancellationToken ct = default)
     {
         Logs.InfoLogManager($"Fetching special version config for {game.GameId}.");
-        var result = await _downloadService.FetchSpecialVersionConfigAsync(key);
+        var result = await _downloadService.FetchSpecialVersionConfigAsync(key, ct);
 
         if (result.Outcome != SpecialVersionConfigOutcome.Success)
             return (null, GetSpecialVersionConfigErrorMessage(result.Outcome, strings));

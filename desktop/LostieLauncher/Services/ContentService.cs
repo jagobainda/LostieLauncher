@@ -11,7 +11,7 @@ public interface IContentService
 {
     public Task<List<GameInfo>> GetGamesAsync();
     public Task<List<LocalGameInfo>> GetLocalGamesAsync();
-    public Task<HomeContent> GetHomeContentAsync(bool forceRefresh = false);
+    public Task<HomeContent> GetHomeContentAsync(bool forceRefresh = false, CancellationToken ct = default);
     public Task<bool> IsServerActionBlockedAsync(bool forceRefresh = false, CancellationToken ct = default);
     public string GetGameDirectory(string gameName);
     public Task RegisterGameAsync(Guid gameId, string gameName, string version, string? tipo = null);
@@ -99,9 +99,9 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
         }
     }
 
-    public async Task<HomeContent> GetHomeContentAsync(bool forceRefresh = false)
+    public async Task<HomeContent> GetHomeContentAsync(bool forceRefresh = false, CancellationToken ct = default)
     {
-        var (cache, isStale) = await ResolveHomeContentCacheAsync(forceRefresh).ConfigureAwait(false);
+        var (cache, isStale) = await ResolveHomeContentCacheAsync(forceRefresh, ct).ConfigureAwait(false);
         if (cache is null) return new HomeContent { IsStale = isStale };
 
         try
@@ -149,9 +149,9 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
         }
     }
 
-    private async Task<(HomeContentDto? Cache, bool IsStale)> ResolveHomeContentCacheAsync(bool forceRefresh)
+    private async Task<(HomeContentDto? Cache, bool IsStale)> ResolveHomeContentCacheAsync(bool forceRefresh, CancellationToken ct)
     {
-        await _homeContentGate.WaitAsync().ConfigureAwait(false);
+        await _homeContentGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (!forceRefresh && _homeContentCache is not null)
@@ -162,14 +162,18 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
 
             Logs.DebugLogManager("Fetching home content from remote.");
             var client = _httpClientFactory.CreateClient("Content");
-            using var response = await client.GetAsync(_contentOptions.NotificationsEndpoint).ConfigureAwait(false);
+            using var response = await client.GetAsync(_contentOptions.NotificationsEndpoint, ct).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
 
-            var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             _homeContentCache = JsonSerializer.Deserialize<HomeContentDto>(json, RemoteJsonOptions) ?? new HomeContentDto([], []);
             Logs.DebugLogManager($"Home content fetched: {_homeContentCache.News.Count} raw news, {_homeContentCache.Notifications.Count} raw notifications.");
             _homeContentIsStale = false;
             return (_homeContentCache, false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -203,6 +207,10 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
         try
         {
             blocked = await CheckServerActionFlagAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
