@@ -506,8 +506,9 @@
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsUpdating, ElementName=Root}" Value="True">
+                                        <DataTrigger Binding="{Binding CanSwitchSpecialVersion, ElementName=Root}" Value="False">
                                             <Setter Property="IsEnabled" Value="False" />
+                                            <Setter Property="Opacity" Value="0.5" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

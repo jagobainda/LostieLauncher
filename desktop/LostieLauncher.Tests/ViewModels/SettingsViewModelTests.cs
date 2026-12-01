@@ -302,6 +302,54 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void BrowseDownloadDirectory_WhenDownloadInProgress_NotifiesUserAndDoesNotChangeDirectory()
+    {
+        var vm = CreateSut(new AppSettings { DownloadDirectory = @"C:\games" });
+        _settingsService.ClearReceivedCalls();
+        _globalViewModel.IsDownloading = true;
+
+        vm.BrowseDownloadDirectoryCommand.Execute(null);
+
+        _downloadLocationNotifier.Received(1).NotifyDownloadInProgress();
+        vm.DownloadDirectory.ShouldBe(@"C:\games");
+        _settingsService.DidNotReceive().Save(Arg.Any<AppSettings>());
+    }
+
+    [Fact]
+    public void BrowseDownloadDirectory_WhenDownloadIsPaused_NotifiesUserAndDoesNotChangeDirectory()
+    {
+        var vm = CreateSut(new AppSettings { DownloadDirectory = @"C:\games" });
+        _settingsService.ClearReceivedCalls();
+        _globalViewModel.HasPausedDownloads = true;
+
+        vm.BrowseDownloadDirectoryCommand.Execute(null);
+
+        _downloadLocationNotifier.Received(1).NotifyDownloadInProgress();
+        vm.DownloadDirectory.ShouldBe(@"C:\games");
+        _settingsService.DidNotReceive().Save(Arg.Any<AppSettings>());
+    }
+
+    [Theory]
+    [InlineData(typeof(Esp))]
+    [InlineData(typeof(Eng))]
+    [InlineData(typeof(Cat))]
+    [InlineData(typeof(Eus))]
+    [InlineData(typeof(Gal))]
+    [InlineData(typeof(Por))]
+    [InlineData(typeof(Val))]
+    [InlineData(typeof(Fra))]
+    public void BusyActionStrings_InEveryLanguage_AreNonEmptyAndDistinct(Type stringsType)
+    {
+        var strings = (IStrings)Activator.CreateInstance(stringsType)!;
+
+        strings.ChangeDownloadDirBusyMessage.ShouldNotBeNullOrWhiteSpace();
+        strings.SpecialVersionBusyMessage.ShouldNotBeNullOrWhiteSpace();
+        strings.ChangeDownloadDirBusyMessage.ShouldNotBe(strings.UpdateCheckBusyMessage);
+        strings.SpecialVersionBusyMessage.ShouldNotBe(strings.UpdateCheckBusyMessage);
+        strings.ChangeDownloadDirBusyMessage.ShouldNotBe(strings.SpecialVersionBusyMessage);
+    }
+
+    [Fact]
     public async Task CheckForUpdates_WhenDownloadInProgress_NotifiesUserAndDoesNotCheck()
     {
         var vm = CreateSut();

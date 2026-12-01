@@ -58,6 +58,7 @@
                             HasHelpFolder="{Binding HasHelpFolder}"
                             Tipo="{Binding Tipo}"
                             IsSpecialVersion="{Binding IsSpecialVersion}"
+                            CanSwitchSpecialVersion="{Binding CanSwitchSpecialVersion}"
                             PlayCommand="{Binding DataContext.PlayCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                             UpdateCommand="{Binding DataContext.UpdateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                             OpenFolderCommand="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"

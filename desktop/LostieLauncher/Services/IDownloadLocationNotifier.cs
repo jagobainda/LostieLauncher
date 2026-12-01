@@ -10,6 +10,8 @@ public interface IDownloadLocationNotifier
     public void NotifyDirectoryNotUsable(DirectoryProbeResult result);
 
     public bool ConfirmOneDriveDirectory(string directory);
+
+    public void NotifyDownloadInProgress();
 }
 
 public sealed class WpfDownloadLocationNotifier : IDownloadLocationNotifier
@@ -26,6 +28,12 @@ public sealed class WpfDownloadLocationNotifier : IDownloadLocationNotifier
         var strings = SettingsViewModel.Instance.Strings;
         var message = string.Format(strings.OneDriveWarningMessage, directory);
         return CustomMessageBox.Show(strings.OneDriveWarningTitle, message, CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Information) == true;
+    });
+
+    public void NotifyDownloadInProgress() => ShowOnUi(() =>
+    {
+        var strings = SettingsViewModel.Instance.Strings;
+        CustomMessageBox.Show(strings.UpdateCheckBusyTitle, strings.ChangeDownloadDirBusyMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Information);
     });
 
     private static string DescribeStep(DirectoryProbeOutcome outcome, IStrings strings) => outcome switch

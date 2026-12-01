@@ -263,6 +263,13 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void BrowseDownloadDirectory()
     {
+        if (_globalViewModel.HasActiveOrPausedDownloads)
+        {
+            Logs.InfoLogManager("Download directory change blocked: a download is active or paused.");
+            _downloadLocationNotifier.NotifyDownloadInProgress();
+            return;
+        }
+
         var result = CustomMessageBox.Show(Strings.ChangeDownloadDirTitle, Strings.ChangeDownloadDirMessage, CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Information);
         if (result != true) return;
 

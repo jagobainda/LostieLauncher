@@ -58,6 +58,7 @@ public interface IStrings
     public string UpdateCheckFailedMessage { get; }
     public string ChangeDownloadDirTitle { get; }
     public string ChangeDownloadDirMessage { get; }
+    public string ChangeDownloadDirBusyMessage { get; }
     public string TrayOpen { get; }
     public string TrayExit { get; }
     public string ExitWarningTitle { get; }
@@ -108,6 +109,7 @@ public interface IStrings
     public string DownloadKeyMismatchTitle { get; }
     public string DownloadKeyMismatchMessage { get; }
     public string TooltipSwitchSpecialVersion { get; }
+    public string SpecialVersionBusyMessage { get; }
     public string ServerActionsUnavailableTitle { get; }
     public string ServerActionsUnavailableMessage { get; }
     public string OfflineModeLabel { get; }
@@ -185,6 +187,7 @@ public class Esp : IStrings
     public string UpdateCheckFailedMessage => "No se ha podido comprobar si hay actualizaciones. Revisa tu conexión e inténtalo de nuevo más tarde.";
     public string ChangeDownloadDirTitle => "Cambiar directorio de descargas";
     public string ChangeDownloadDirMessage => "Si tienes juegos instalados, tendrás que moverlos manualmente a la nueva ruta o el launcher no los reconocerá. ¿Deseas continuar?";
+    public string ChangeDownloadDirBusyMessage => "No se puede cambiar el directorio de descargas mientras hay una descarga en curso o en pausa. Espera a que termine o cancélala e inténtalo de nuevo.";
     public string TrayOpen => "Abrir";
     public string TrayExit => "Salir";
     public string ExitWarningTitle => "Salir del launcher";
@@ -235,6 +238,7 @@ public class Esp : IStrings
     public string DownloadKeyMismatchTitle => "Clave incorrecta";
     public string DownloadKeyMismatchMessage => "La clave no corresponde a este juego.";
     public string TooltipSwitchSpecialVersion => "Cambiar a versión especial";
+    public string SpecialVersionBusyMessage => "No se puede cambiar a una versión especial mientras hay una descarga en curso. Espera a que termine e inténtalo de nuevo.";
     public string ServerActionsUnavailableTitle => "Servidor en mantenimiento";
     public string ServerActionsUnavailableMessage => "El servidor está en mantenimiento. Las descargas, actualizaciones y versiones especiales volverán en cuanto termine.";
     public string OfflineModeLabel => "Modo offline";
@@ -312,6 +316,7 @@ public class Eng : IStrings
     public string UpdateCheckFailedMessage => "Couldn't check for updates. Check your connection and try again later.";
     public string ChangeDownloadDirTitle => "Change download directory";
     public string ChangeDownloadDirMessage => "If you have installed games, you will need to move them manually to the new path or the launcher won't recognize them. Do you want to continue?";
+    public string ChangeDownloadDirBusyMessage => "You can't change the download directory while a download is in progress or paused. Wait for it to finish or cancel it and try again.";
     public string TrayOpen => "Open";
     public string TrayExit => "Exit";
     public string ExitWarningTitle => "Exit the launcher";
@@ -362,6 +367,7 @@ public class Eng : IStrings
     public string DownloadKeyMismatchTitle => "Incorrect key";
     public string DownloadKeyMismatchMessage => "The key does not match this game.";
     public string TooltipSwitchSpecialVersion => "Switch to special version";
+    public string SpecialVersionBusyMessage => "You can't switch to a special version while a download is in progress. Wait for it to finish and try again.";
     public string ServerActionsUnavailableTitle => "Server maintenance";
     public string ServerActionsUnavailableMessage => "The server is under maintenance. Downloads, updates, and special versions will return as soon as it is finished.";
     public string OfflineModeLabel => "Offline mode";
@@ -439,6 +445,7 @@ public class Cat : IStrings
     public string UpdateCheckFailedMessage => "No s'ha pogut comprovar si hi ha actualitzacions. Revisa la connexió i torna-ho a provar més tard.";
     public string ChangeDownloadDirTitle => "Canviar directori de descàrregues";
     public string ChangeDownloadDirMessage => "Si tens jocs instal·lats, hauràs de moure'ls manualment a la nova ruta o el launcher no els reconeixerà. Vols continuar?";
+    public string ChangeDownloadDirBusyMessage => "No es pot canviar el directori de descàrregues mentre hi ha una descàrrega en curs o en pausa. Espera que acabi o cancel·la-la i torna-ho a provar.";
     public string TrayOpen => "Obrir";
     public string TrayExit => "Sortir";
     public string ExitWarningTitle => "Sortir del launcher";
@@ -489,6 +496,7 @@ public class Cat : IStrings
     public string DownloadKeyMismatchTitle => "Clau incorrecta";
     public string DownloadKeyMismatchMessage => "La clau no correspon a aquest joc.";
     public string TooltipSwitchSpecialVersion => "Canviar a versió especial";
+    public string SpecialVersionBusyMessage => "No es pot canviar a una versió especial mentre hi ha una descàrrega en curs. Espera que acabi i torna-ho a provar.";
     public string ServerActionsUnavailableTitle => "Servidor en manteniment";
     public string ServerActionsUnavailableMessage => "El servidor està en manteniment. Les descàrregues, actualitzacions i versions especials tornaran quan acabe.";
     public string OfflineModeLabel => "Mode offline";
@@ -566,6 +574,7 @@ public class Eus : IStrings
     public string UpdateCheckFailedMessage => "Ezin izan da eguneraketarik dagoen egiaztatu. Egiaztatu konexioa eta saiatu berriro geroago.";
     public string ChangeDownloadDirTitle => "Deskarga direktorioa aldatu";
     public string ChangeDownloadDirMessage => "Jokoak instalatuta badituzu, eskuz mugitu beharko dituzu bide berrira, edo launcher-ak ez ditu ezagutuko. Jarraitu nahi duzu?";
+    public string ChangeDownloadDirBusyMessage => "Ezin da deskarga direktorioa aldatu deskarga bat abian edo pausatuta dagoen bitartean. Itxaron amaitu arte edo bertan behera utzi eta saiatu berriro.";
     public string TrayOpen => "Ireki";
     public string TrayExit => "Irten";
     public string ExitWarningTitle => "Launcherretik irten";
@@ -616,6 +625,7 @@ public class Eus : IStrings
     public string DownloadKeyMismatchTitle => "Gako okerra";
     public string DownloadKeyMismatchMessage => "Gakoa ez dator bat joko honekin.";
     public string TooltipSwitchSpecialVersion => "Bertsio berezira aldatu";
+    public string SpecialVersionBusyMessage => "Ezin da bertsio berezira aldatu deskarga bat abian dagoen bitartean. Itxaron amaitu arte eta saiatu berriro.";
     public string ServerActionsUnavailableTitle => "Zerbitzaria mantentze-lanetan";
     public string ServerActionsUnavailableMessage => "Zerbitzaria mantentze-lanetan dago. Deskargak, eguneraketak eta bertsio bereziak amaitzean itzuliko dira.";
     public string OfflineModeLabel => "Offline modua";
@@ -693,6 +703,7 @@ public class Gal : IStrings
     public string UpdateCheckFailedMessage => "Non se puido comprobar se hai actualizacións. Revisa a túa conexión e téntao de novo máis tarde.";
     public string ChangeDownloadDirTitle => "Cambiar directorio de descargas";
     public string ChangeDownloadDirMessage => "Se tes xogos instalados, terás que movelos manualmente á nova ruta ou o launcher non os recoñecerá. Desexas continuar?";
+    public string ChangeDownloadDirBusyMessage => "Non se pode cambiar o directorio de descargas mentres hai unha descarga en curso ou en pausa. Agarda a que remate ou cancélaa e téntao de novo.";
     public string TrayOpen => "Abrir";
     public string TrayExit => "Saír";
     public string ExitWarningTitle => "Saír do launcher";
@@ -743,6 +754,7 @@ public class Gal : IStrings
     public string DownloadKeyMismatchTitle => "Clave incorrecta";
     public string DownloadKeyMismatchMessage => "A clave non corresponde a este xogo.";
     public string TooltipSwitchSpecialVersion => "Cambiar a versión especial";
+    public string SpecialVersionBusyMessage => "Non se pode cambiar a unha versión especial mentres hai unha descarga en curso. Agarda a que remate e téntao de novo.";
     public string ServerActionsUnavailableTitle => "Servidor en mantemento";
     public string ServerActionsUnavailableMessage => "O servidor está en mantemento. As descargas, actualizacións e versións especiais volverán cando remate.";
     public string OfflineModeLabel => "Modo offline";
@@ -820,6 +832,7 @@ public class Por : IStrings
     public string UpdateCheckFailedMessage => "Não foi possível verificar atualizações. Verifique sua conexão e tente novamente mais tarde.";
     public string ChangeDownloadDirTitle => "Alterar diretório de downloads";
     public string ChangeDownloadDirMessage => "Se você tiver jogos instalados, precisará movê-los manualmente para o novo caminho ou o launcher não os reconhecerá. Deseja continuar?";
+    public string ChangeDownloadDirBusyMessage => "Não é possível alterar o diretório de downloads enquanto há um download em andamento ou pausado. Aguarde a conclusão ou cancele-o e tente novamente.";
     public string TrayOpen => "Abrir";
     public string TrayExit => "Sair";
     public string ExitWarningTitle => "Sair do launcher";
@@ -870,6 +883,7 @@ public class Por : IStrings
     public string DownloadKeyMismatchTitle => "Chave incorreta";
     public string DownloadKeyMismatchMessage => "A chave não corresponde a este jogo.";
     public string TooltipSwitchSpecialVersion => "Mudar para versão especial";
+    public string SpecialVersionBusyMessage => "Não é possível mudar para uma versão especial enquanto há um download em andamento. Aguarde a conclusão e tente novamente.";
     public string ServerActionsUnavailableTitle => "Servidor em manutenção";
     public string ServerActionsUnavailableMessage => "O servidor está em manutenção. Downloads, atualizações e versões especiais voltarão assim que terminar.";
     public string OfflineModeLabel => "Modo offline";
@@ -947,6 +961,7 @@ public class Val : IStrings
     public string UpdateCheckFailedMessage => "No s'ha pogut comprovar si hi ha actualitzacions. Revisa la connexió i torna-ho a provar més tard.";
     public string ChangeDownloadDirTitle => "Canviar directori de descàrregues";
     public string ChangeDownloadDirMessage => "Si tens jocs instal·lats, hauràs de moure'ls manualment a la nova ruta o el launcher no els reconeixerà. Vols continuar?";
+    public string ChangeDownloadDirBusyMessage => "No es pot canviar el directori de descàrregues mentre hi ha una descàrrega en curs o en pausa. Espera que acabe o cancel·la-la i torna-ho a provar.";
     public string TrayOpen => "Obrir";
     public string TrayExit => "Eixir";
     public string ExitWarningTitle => "Eixir del launcher";
@@ -997,6 +1012,7 @@ public class Val : IStrings
     public string DownloadKeyMismatchTitle => "Clau incorrecta";
     public string DownloadKeyMismatchMessage => "La clau no correspon a este joc.";
     public string TooltipSwitchSpecialVersion => "Canviar a versió especial";
+    public string SpecialVersionBusyMessage => "No es pot canviar a una versió especial mentre hi ha una descàrrega en curs. Espera que acabe i torna-ho a provar.";
     public string ServerActionsUnavailableTitle => "Servidor en manteniment";
     public string ServerActionsUnavailableMessage => "El servidor està en manteniment. Les descàrregues, actualitzacions i versions especials tornaran quan acabe.";
     public string OfflineModeLabel => "Mode offline";
@@ -1074,6 +1090,7 @@ public class Fra : IStrings
     public string UpdateCheckFailedMessage => "Impossible de vérifier les mises à jour. Vérifiez votre connexion et réessayez plus tard.";
     public string ChangeDownloadDirTitle => "Modifier le répertoire de téléchargement";
     public string ChangeDownloadDirMessage => "Si vous avez des jeux installés, vous devrez les déplacer manuellement vers le nouveau chemin ou le lanceur ne les reconnaîtra pas. Voulez-vous continuer ?";
+    public string ChangeDownloadDirBusyMessage => "Impossible de modifier le répertoire de téléchargement pendant qu'un téléchargement est en cours ou en pause. Attendez la fin ou annulez-le et réessayez.";
     public string TrayOpen => "Ouvrir";
     public string TrayExit => "Quitter";
     public string ExitWarningTitle => "Quitter le launcher";
@@ -1124,6 +1141,7 @@ public class Fra : IStrings
     public string DownloadKeyMismatchTitle => "Clé incorrecte";
     public string DownloadKeyMismatchMessage => "La clé ne correspond pas à ce jeu.";
     public string TooltipSwitchSpecialVersion => "Passer à la version spéciale";
+    public string SpecialVersionBusyMessage => "Impossible de passer à une version spéciale pendant un téléchargement. Attendez la fin et réessayez.";
     public string ServerActionsUnavailableTitle => "Serveur en maintenance";
     public string ServerActionsUnavailableMessage => "Le serveur est en maintenance. Les téléchargements, mises à jour et versions spéciales reviendront dès que ce sera terminé.";
     public string OfflineModeLabel => "Mode hors ligne";

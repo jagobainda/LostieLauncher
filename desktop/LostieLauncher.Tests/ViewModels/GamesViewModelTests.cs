@@ -23,8 +23,8 @@ public class GamesViewModelTests
         _contentService.GetGameDirectory(Arg.Any<string>()).Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-nonexistent", ci.Arg<string>()!));
     }
 
-    private LibraryViewModel CreateLibrary() => new(_contentService, _settingsService, _downloadService, _globalViewModel, _downloadOptions,
-        Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
+    private LibraryViewModel CreateLibrary(Action<string, string>? showMessageDialog = null) => new(_contentService, _settingsService, _downloadService, _globalViewModel, _downloadOptions,
+        Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), showMessageDialog);
 
     private async Task<GamesViewModel> CreateSutAsync(TimeSpan? uninstallDeparture = null)
     {
@@ -587,5 +587,88 @@ public class GamesViewModelTests
         installed.Logo.ShouldBe("/logos/demo.png");
         installed.HasUpdate.ShouldBeTrue();
         installed.UpdateVersion.ShouldBe("2.0.0");
+    }
+
+    [Fact]
+    public async Task BuildInstalledGameInfo_WhenMissingFromCatalogue_DisablesSpecialVersionSwitch()
+    {
+        var id = Guid.NewGuid();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+
+        var vm = await CreateSutAsync();
+        var navigated = false;
+        vm.NavigateToLibraryRequested += () => navigated = true;
+
+        var installed = vm.InstalledGames.Single();
+        installed.IsInCatalogue.ShouldBeFalse();
+        installed.CanSwitchSpecialVersion.ShouldBeFalse();
+
+        await vm.SwitchToSpecialVersionCommand.ExecuteAsync("Demo");
+
+        navigated.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task BuildInstalledGameInfo_WhenPresentInCatalogue_AllowsSpecialVersionSwitchOnlyWhenIdle()
+    {
+        var id = Guid.NewGuid();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "1.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+
+        var vm = await CreateSutAsync();
+        var installed = vm.InstalledGames.Single();
+
+        installed.IsInCatalogue.ShouldBeTrue();
+        installed.CanSwitchSpecialVersion.ShouldBeTrue();
+
+        installed.IsUpdating = true;
+        installed.CanSwitchSpecialVersion.ShouldBeFalse();
+
+        installed.IsUpdating = false;
+        installed.CanSwitchSpecialVersion.ShouldBeTrue();
+
+        installed.IsUninstalling = true;
+        installed.CanSwitchSpecialVersion.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SwitchToSpecialVersionCommand_WhenAnotherDownloadIsActive_NavigatesToLibraryAndShowsBusyDialog()
+    {
+        var settingsService = Substitute.For<ISettingsService>();
+        settingsService.Load().Returns(new AppSettings { Language = AppLanguage.Eng });
+        var settings = new SettingsViewModel(
+            settingsService,
+            Substitute.For<IWindowsStartupService>(),
+            new GlobalViewModel(),
+            Substitute.For<IUpdateService>(),
+            Substitute.For<IDownloadLocationService>(),
+            Substitute.For<IDownloadLocationNotifier>());
+
+        var id = Guid.NewGuid();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "1.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+
+        var dialogs = new List<(string Title, string Message)>();
+        var library = CreateLibrary((t, m) => dialogs.Add((t, m)));
+        await library.LibraryLoadedTask;
+
+        var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero);
+        await vm.RefreshAsync();
+
+        var navigated = false;
+        vm.NavigateToLibraryRequested += () => navigated = true;
+        _globalViewModel.IsDownloading = true;
+
+        await vm.SwitchToSpecialVersionCommand.ExecuteAsync("Demo");
+
+        navigated.ShouldBeTrue();
+        dialogs.ShouldHaveSingleItem();
+        dialogs[0].Title.ShouldBe(settings.Strings.UpdateCheckBusyTitle);
+        dialogs[0].Message.ShouldBe(settings.Strings.SpecialVersionBusyMessage);
     }
 }
