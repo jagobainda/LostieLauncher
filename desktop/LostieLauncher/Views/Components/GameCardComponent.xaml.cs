@@ -366,6 +366,14 @@ public partial class GameCardComponent : UserControl
         set => SetValue(IsSpecialVersionProperty, value);
     }
 
+    public static readonly DependencyProperty CanSwitchSpecialVersionProperty = DependencyProperty.Register(nameof(CanSwitchSpecialVersion), typeof(bool), typeof(GameCardComponent), new PropertyMetadata(true));
+
+    public bool CanSwitchSpecialVersion
+    {
+        get => (bool)GetValue(CanSwitchSpecialVersionProperty);
+        set => SetValue(CanSwitchSpecialVersionProperty, value);
+    }
+
     public static readonly DependencyProperty SwitchToSpecialVersionCommandProperty = DependencyProperty.Register(nameof(SwitchToSpecialVersionCommand), typeof(ICommand), typeof(GameCardComponent));
 
     public ICommand? SwitchToSpecialVersionCommand

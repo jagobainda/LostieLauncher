@@ -140,6 +140,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             UpdateVersion = hasUpdate && remote != null ? remote.Version : string.Empty,
             Logo = remote?.Logo ?? string.Empty,
             Tipo = local.Tipo,
+            IsInCatalogue = remote != null,
             PlaytimeMinutes = playtimeMinutes,
             HasHelpFolder = SafeHasHelpFolder(local.Nombre)
         };
@@ -190,6 +191,9 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private async Task SwitchToSpecialVersionAsync(string gameName)
     {
         Logs.DebugLogManager($"Switching to special version: {gameName}.");
+        var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        if (installedGame is { CanSwitchSpecialVersion: false }) return;
+
         var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
         if (libraryGame is null) return;
 

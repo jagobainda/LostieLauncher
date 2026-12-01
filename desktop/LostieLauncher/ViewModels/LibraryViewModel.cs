@@ -126,6 +126,7 @@ public partial class LibraryViewModel : ObservableObject
             if (catalogue.Outcome == CatalogueOutcome.Loaded)
             {
                 ApplyLocalState(catalogue.Games, localGames, playtimes);
+                RestoreLiveSessions(catalogue.Games);
                 Games = new ObservableCollection<GameInfo>(catalogue.Games);
                 IsContentStale = false;
                 IsOfflineMode = false;
@@ -183,6 +184,30 @@ public partial class LibraryViewModel : ObservableObject
         }
     }
 
+    private void RestoreLiveSessions(IEnumerable<GameInfo> games)
+    {
+        if (_sessions.Count == 0) return;
+
+        foreach (var game in games)
+        {
+            if (!_sessions.TryGetValue(game.GameId, out var session)) continue;
+
+            var previous = session.Game;
+            if (previous.DownloadStatus is GameDownloadStatus.Downloading or GameDownloadStatus.Paused or GameDownloadStatus.VerifyingIntegrity or GameDownloadStatus.Extracting)
+            {
+                game.DownloadStatus = previous.DownloadStatus;
+                game.DownloadProgressValue = previous.DownloadProgressValue;
+                game.DownloadSpeedBytesPerSec = previous.DownloadSpeedBytesPerSec;
+                game.DownloadRemainingText = previous.DownloadRemainingText;
+            }
+
+            session.Game = game;
+        }
+    }
+
+    private void SyncPausedDownloadState() =>
+        _globalViewModel.HasPausedDownloads = _sessions.Values.Any(s => s.Game.DownloadStatus == GameDownloadStatus.Paused);
+
     [RelayCommand]
     private async Task StartDownloadAsync(GameDownloadArgs args, CancellationToken ct)
     {
@@ -199,7 +224,8 @@ public partial class LibraryViewModel : ObservableObject
 
         if (game.DownloadStatus == GameDownloadStatus.Paused && _sessions.TryGetValue(game.GameId, out var paused))
         {
-            await ExecuteDownloadAndInstallAsync(game, paused);
+            paused.Game = game;
+            await ExecuteDownloadAndInstallAsync(paused);
             return;
         }
 
@@ -272,7 +298,9 @@ public partial class LibraryViewModel : ObservableObject
     {
         if (_globalViewModel.IsDownloading)
         {
-            Logs.DebugLogManager($"Switch request ignored for {args.GameId}: another download is already active.");
+            Logs.InfoLogManager($"Special version request blocked for {args.GameId}: another download is active.");
+            var busyStrings = SettingsViewModel.Instance.Strings;
+            ShowMessageDialog(busyStrings.UpdateCheckBusyTitle, busyStrings.SpecialVersionBusyMessage, CustomMessageBoxIcon.Information);
             return;
         }
 
@@ -317,7 +345,7 @@ public partial class LibraryViewModel : ObservableObject
     internal Task StartSessionAsync(GameInfo game, GameDownloadArgs args, string url, SpecialVersionConfig? specialConfig, bool isUpdate)
     {
         var current = Games.FirstOrDefault(g => g.GameId == game.GameId) ?? game;
-        return ExecuteDownloadAndInstallAsync(current, CreateSession(current, args, url, specialConfig, isUpdate));
+        return ExecuteDownloadAndInstallAsync(CreateSession(current, args, url, specialConfig, isUpdate));
     }
 
     private DownloadSession CreateSession(GameInfo game, GameDownloadArgs args, string url, SpecialVersionConfig? specialConfig, bool isUpdate)
@@ -325,8 +353,12 @@ public partial class LibraryViewModel : ObservableObject
         var session = new DownloadSession
         {
             GameId = game.GameId,
+            GameGuid = game.Id,
+            GameName = game.Nombre,
+            Game = game,
             Args = args,
             SpecialConfig = specialConfig,
+            ExpectedHash = specialConfig?.Sha256 ?? game.Sha256,
             Url = url,
             ZipPath = BuildZipPath(args),
             ExtractDir = _contentService.GetGameDirectory(game.Nombre),
@@ -337,6 +369,7 @@ public partial class LibraryViewModel : ObservableObject
             previous.Cts?.Dispose();
 
         _sessions[game.GameId] = session;
+        SyncPausedDownloadState();
         return session;
     }
 
@@ -356,7 +389,9 @@ public partial class LibraryViewModel : ObservableObject
             var entries = new DirectoryInfo(downloadsDirectory)
                 .EnumerateFiles()
                 .Select(file => new DownloadCacheEntry(file.Name, file.LastWriteTimeUtc));
-            var knownGameIds = catalog.Select(game => game.GameId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var knownGameIds = catalog.Select(game => game.GameId)
+                .Concat(_sessions.Keys)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var stale = DownloadCachePolicy.SelectStaleFiles(entries, knownGameIds, DateTime.UtcNow, DownloadCachePolicy.DefaultMaxAge);
             if (stale.Count == 0) return;
@@ -383,14 +418,19 @@ public partial class LibraryViewModel : ObservableObject
         }
     }
 
-    private async Task ExecuteDownloadAndInstallAsync(GameInfo game, DownloadSession session)
+    private async Task ExecuteDownloadAndInstallAsync(DownloadSession session)
     {
-        if (!EnsureDownloadDirectoryUsable(session)) return;
+        if (!EnsureDownloadDirectoryUsable(session))
+        {
+            if (session.Game.DownloadStatus != GameDownloadStatus.Paused) RemoveSession(session);
+            return;
+        }
 
-        game.DownloadStatus = GameDownloadStatus.Downloading;
-        game.DownloadProgressValue = 0;
+        session.Game.DownloadStatus = GameDownloadStatus.Downloading;
+        session.Game.DownloadProgressValue = 0;
         _globalViewModel.IsDownloading = true;
         _activeSession = session;
+        SyncPausedDownloadState();
 
         try
         {
@@ -401,9 +441,10 @@ public partial class LibraryViewModel : ObservableObject
 
             var progress = new Progress<DownloadProgressInfo>(p =>
             {
-                game.DownloadProgressValue = p.Percent;
-                game.DownloadSpeedBytesPerSec = p.BytesPerSecond;
-                game.DownloadRemainingText = p.BytesPerSecond > 0 && p.TotalBytes > 0
+                var target = session.Game;
+                target.DownloadProgressValue = p.Percent;
+                target.DownloadSpeedBytesPerSec = p.BytesPerSecond;
+                target.DownloadRemainingText = p.BytesPerSecond > 0 && p.TotalBytes > 0
                     ? $"· {FormatRemainingTime((p.TotalBytes - p.DownloadedBytes) / p.BytesPerSecond)}"
                     : string.Empty;
             });
@@ -415,16 +456,16 @@ public partial class LibraryViewModel : ObservableObject
             switch (result.Outcome)
             {
                 case DownloadOutcome.Success:
-                    await HandleDownloadSuccessAsync(game, session);
+                    await HandleDownloadSuccessAsync(session);
                     break;
                 case DownloadOutcome.Cancelled:
-                    HandleDownloadCancelled(game, session);
+                    HandleDownloadCancelled(session);
                     break;
                 case DownloadOutcome.Failed:
-                    HandleDownloadFailed(game, session, result.ErrorMessage);
+                    HandleDownloadFailed(session, result.ErrorMessage);
                     break;
                 case DownloadOutcome.PermissionDenied:
-                    HandleDownloadPermissionDenied(game, session);
+                    HandleDownloadPermissionDenied(session);
                     break;
             }
         }
@@ -436,8 +477,8 @@ public partial class LibraryViewModel : ObservableObject
                 _globalViewModel.IsDownloading = false;
             }
 
-            game.DownloadSpeedBytesPerSec = 0;
-            game.DownloadRemainingText = string.Empty;
+            session.Game.DownloadSpeedBytesPerSec = 0;
+            session.Game.DownloadRemainingText = string.Empty;
         }
     }
 
@@ -475,53 +516,57 @@ public partial class LibraryViewModel : ObservableObject
 
         Logs.InfoLogManager("Server-backed action blocked by maintenance flag.");
         var strings = SettingsViewModel.Instance.Strings;
-        if (_showMessageDialog is not null) _showMessageDialog(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage);
-        else CustomMessageBox.Show(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Information);
+        ShowMessageDialog(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage, CustomMessageBoxIcon.Information);
         return false;
     }
 
-    private async Task HandleDownloadSuccessAsync(GameInfo game, DownloadSession session)
+    private void ShowMessageDialog(string title, string message, CustomMessageBoxIcon icon)
+    {
+        if (_showMessageDialog is not null) _showMessageDialog(title, message);
+        else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, icon);
+    }
+
+    private async Task HandleDownloadSuccessAsync(DownloadSession session)
     {
         var extracted = false;
         try
         {
             Logs.InfoLogManager($"Download complete, extracting: {session.Args.GameId}.");
 
-            var expectedHash = session.SpecialConfig?.Sha256 ?? game.Sha256;
-            if (!await VerifyIntegrityAsync(game, session.ZipPath, expectedHash))
+            if (!await VerifyIntegrityAsync(session.Game, session.ZipPath, session.ExpectedHash))
             {
                 try { File.Delete(session.ZipPath); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
-                Logs.ErrorLogManager(IsWellFormedSha256(expectedHash)
-                    ? $"Hash mismatch for {session.Args.GameId}. Expected: {expectedHash}"
+                Logs.ErrorLogManager(IsWellFormedSha256(session.ExpectedHash)
+                    ? $"Hash mismatch for {session.Args.GameId}. Expected: {session.ExpectedHash}"
                     : $"Integrity verification refused for {session.Args.GameId}: no valid SHA-256 available in catalog/config.");
-                ResetDownloadState(game, session);
+                ResetDownloadState(session);
                 var strings = SettingsViewModel.Instance.Strings;
                 CustomMessageBox.Show(strings.HashMismatchTitle, strings.HashMismatchMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
                 return;
             }
 
-            game.DownloadStatus = GameDownloadStatus.Extracting;
-            game.DownloadProgressValue = 0;
-            game.DownloadRemainingText = string.Empty;
+            session.Game.DownloadStatus = GameDownloadStatus.Extracting;
+            session.Game.DownloadProgressValue = 0;
+            session.Game.DownloadRemainingText = string.Empty;
 
-            await GameArchiveInstaller.ExtractAsync(session.ZipPath, session.ExtractDir, new Progress<int>(p => game.DownloadProgressValue = p));
+            await GameArchiveInstaller.ExtractAsync(session.ZipPath, session.ExtractDir, new Progress<int>(p => session.Game.DownloadProgressValue = p));
             extracted = true;
 
             var tipo = session.SpecialConfig?.Tipo;
-            await _contentService.RegisterGameAsync(game.Id, game.Nombre, session.Args.Version, tipo);
+            await _contentService.RegisterGameAsync(session.GameGuid, session.GameName, session.Args.Version, tipo);
 
-            game.DownloadStatus = GameDownloadStatus.Downloaded;
-            game.DownloadProgressValue = 100;
+            session.Game.DownloadStatus = GameDownloadStatus.Downloaded;
+            session.Game.DownloadProgressValue = 100;
             RemoveSession(session);
             Logs.InfoLogManager($"Game installed: {session.Args.GameId} {VersionUtils.FormatDisplayVersion(session.Args.Version)}{(tipo is not null ? $" ({tipo})" : "")}.");
-            GameInstalled?.Invoke(game.Nombre, session.Args.Version, tipo);
+            GameInstalled?.Invoke(session.GameName, session.Args.Version, tipo);
         }
         catch (Exception ex)
         {
             Logs.ErrorLogManager(ex);
             var permissionDenied = !extracted && IsExtractionPermissionError(ex, session.ExtractDir);
             if (extracted && !session.IsUpdate) await TryRollbackExtractedDirectoryAsync(session.ExtractDir);
-            ResetDownloadState(game, session);
+            ResetDownloadState(session);
             ShowInstallationFailedDialog(permissionDenied);
         }
     }
@@ -562,8 +607,7 @@ public partial class LibraryViewModel : ObservableObject
             var (title, message) = permissionDenied
                 ? (strings.DownloadPermissionDeniedTitle, strings.DownloadPermissionDeniedMessage)
                 : (strings.InstallationErrorTitle, strings.InstallationErrorMessage);
-            if (_showMessageDialog is not null) _showMessageDialog(title, message);
-            else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+            ShowMessageDialog(title, message, CustomMessageBoxIcon.Error);
         }
         catch (Exception ex)
         {
@@ -587,42 +631,43 @@ public partial class LibraryViewModel : ObservableObject
         });
     }
 
-    private void HandleDownloadCancelled(GameInfo game, DownloadSession session)
+    private void HandleDownloadCancelled(DownloadSession session)
     {
         if (session.IsCancelling)
         {
             Logs.InfoLogManager($"Download cancelled: {session.Args.GameId}.");
             CleanupDownloadFiles(session);
-            ResetDownloadState(game, session);
+            ResetDownloadState(session);
         }
         else
         {
             Logs.InfoLogManager($"Download paused: {session.Args.GameId}.");
-            game.DownloadStatus = GameDownloadStatus.Paused;
+            session.Game.DownloadStatus = GameDownloadStatus.Paused;
+            SyncPausedDownloadState();
         }
     }
 
-    private void HandleDownloadFailed(GameInfo game, DownloadSession session, string? errorMessage)
+    private void HandleDownloadFailed(DownloadSession session, string? errorMessage)
     {
         var strings = SettingsViewModel.Instance.Strings;
         Logs.ErrorLogManager($"Download failed: {session.Args.GameId}: {errorMessage}");
-        ResetDownloadState(game, session);
+        ResetDownloadState(session);
         CustomMessageBox.Show(strings.DownloadErrorTitle, strings.DownloadErrorMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
     }
 
-    private void HandleDownloadPermissionDenied(GameInfo game, DownloadSession session)
+    private void HandleDownloadPermissionDenied(DownloadSession session)
     {
         var strings = SettingsViewModel.Instance.Strings;
         Logs.ErrorLogManager($"Download failed due to insufficient permissions on the download path: {session.Args.GameId}.");
         CleanupDownloadFiles(session);
-        ResetDownloadState(game, session);
+        ResetDownloadState(session);
         CustomMessageBox.Show(strings.DownloadPermissionDeniedTitle, strings.DownloadPermissionDeniedMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
     }
 
-    private void ResetDownloadState(GameInfo game, DownloadSession session)
+    private void ResetDownloadState(DownloadSession session)
     {
-        game.DownloadStatus = session.IsUpdate ? GameDownloadStatus.UpdateAvailable : GameDownloadStatus.Available;
-        game.DownloadProgressValue = 0;
+        session.Game.DownloadStatus = session.IsUpdate ? GameDownloadStatus.UpdateAvailable : GameDownloadStatus.Available;
+        session.Game.DownloadProgressValue = 0;
         RemoveSession(session);
     }
 
@@ -632,6 +677,7 @@ public partial class LibraryViewModel : ObservableObject
         session.Cts = null;
         _sessions.Remove(session.GameId);
         if (ReferenceEquals(_activeSession, session)) _activeSession = null;
+        SyncPausedDownloadState();
     }
 
     private static string FormatRemainingTime(double seconds)
@@ -709,12 +755,12 @@ public partial class LibraryViewModel : ObservableObject
 
         if (!_sessions.TryGetValue(session.GameId, out var current) || !ReferenceEquals(current, session)) return;
 
-        if (game.DownloadStatus == GameDownloadStatus.Paused)
+        if (session.Game.DownloadStatus == GameDownloadStatus.Paused)
         {
             Logs.InfoLogManager($"Cancelling paused download: {session.GameId}.");
             var wasActive = ReferenceEquals(_activeSession, session);
             CleanupDownloadFiles(session);
-            ResetDownloadState(game, session);
+            ResetDownloadState(session);
             if (wasActive) _globalViewModel.IsDownloading = false;
             return;
         }
@@ -757,8 +803,12 @@ public partial class LibraryViewModel : ObservableObject
     private sealed class DownloadSession
     {
         public required string GameId { get; init; }
+        public required Guid GameGuid { get; init; }
+        public required string GameName { get; init; }
+        public required GameInfo Game { get; set; }
         public required GameDownloadArgs Args { get; init; }
         public SpecialVersionConfig? SpecialConfig { get; init; }
+        public required string ExpectedHash { get; init; }
         public required string Url { get; init; }
         public required string ZipPath { get; init; }
         public required string ExtractDir { get; init; }

@@ -14,12 +14,17 @@ public partial class InstalledGameInfo : ObservableObject
     public string? LogoUrl => string.IsNullOrEmpty(Logo) ? null : $"{Endpoints.CdnBaseUrl}{Logo}";
     public string? Tipo { get; init; }
     public bool IsSpecialVersion => !string.IsNullOrEmpty(Tipo);
+    public bool IsInCatalogue { get; init; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSwitchSpecialVersion))]
     public partial bool IsUpdating { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSwitchSpecialVersion))]
     public partial bool IsUninstalling { get; set; }
+
+    public bool CanSwitchSpecialVersion => IsInCatalogue && !IsUpdating && !IsUninstalling;
 
     [ObservableProperty]
     public partial bool IsDeparting { get; set; }
