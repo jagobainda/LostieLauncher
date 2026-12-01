@@ -22,6 +22,7 @@ public partial class LibraryViewModel : ObservableObject
     private readonly IDownloadLocationService _downloadLocationService;
     private readonly IDownloadLocationNotifier _downloadLocationNotifier;
     private readonly Action<string, string>? _showMessageDialog;
+    private readonly Func<string, string, bool?>? _showConfirmDialog;
     private readonly TaskCompletionSource _libraryLoadedTcs = new();
     private readonly SemaphoreSlim _loadGate = new(1, 1);
 
@@ -77,7 +78,7 @@ public partial class LibraryViewModel : ObservableObject
     internal LibraryViewModel(IContentService contentService, ISettingsService settingsService,
         IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
         IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
-        Action<string, string>? showMessageDialog)
+        Action<string, string>? showMessageDialog, Func<string, string, bool?>? showConfirmDialog = null)
     {
         _contentService = contentService;
         _settingsService = settingsService;
@@ -87,6 +88,7 @@ public partial class LibraryViewModel : ObservableObject
         _downloadLocationService = downloadLocationService;
         _downloadLocationNotifier = downloadLocationNotifier;
         _showMessageDialog = showMessageDialog;
+        _showConfirmDialog = showConfirmDialog;
         _globalViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(GlobalViewModel.IsDownloading) or nameof(GlobalViewModel.IsRefreshing))
@@ -224,6 +226,9 @@ public partial class LibraryViewModel : ObservableObject
 
         if (game.DownloadStatus == GameDownloadStatus.Paused && _sessions.TryGetValue(game.GameId, out var paused))
         {
+            if (paused.IsUpdate && !CanModifyInstalledGame(game.Nombre, paused.SpecialConfig is not null, confirmExecutableLock: true))
+                return;
+
             paused.Game = game;
             await ExecuteDownloadAndInstallAsync(paused);
             return;
@@ -271,7 +276,9 @@ public partial class LibraryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task StartUpdateAsync(GameDownloadArgs args)
+    private Task StartUpdateAsync(GameDownloadArgs args) => StartUpdateCoreAsync(args, confirmExecutableLock: true);
+
+    internal async Task StartUpdateCoreAsync(GameDownloadArgs args, bool confirmExecutableLock)
     {
         if (_globalViewModel.IsDownloading)
         {
@@ -279,10 +286,11 @@ public partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        if (!await EnsureServerActionsAvailableAsync()) return;
-
         var game = Games.FirstOrDefault(g => g.GameId == args.GameId);
         if (game is null) return;
+
+        if (!CanModifyInstalledGame(game.Nombre, isSpecialVersionSwitch: false, confirmExecutableLock)) return;
+        if (!await EnsureServerActionsAvailableAsync()) return;
 
         var url = $"{_downloadOptions.BaseUrl}{args.RutaRelativa}";
 
@@ -293,8 +301,7 @@ public partial class LibraryViewModel : ObservableObject
         PendingScrollGameId = null;
     }
 
-    [RelayCommand]
-    private async Task SwitchToSpecialVersionAsync(GameDownloadArgs args, CancellationToken ct)
+    internal async Task SwitchToSpecialVersionAsync(GameDownloadArgs args, CancellationToken ct, bool confirmExecutableLock)
     {
         if (_globalViewModel.IsDownloading)
         {
@@ -304,10 +311,11 @@ public partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        if (!await EnsureServerActionsAvailableAsync()) return;
-
         var game = Games.FirstOrDefault(g => g.GameId == args.GameId);
         if (game is null) return;
+
+        if (!CanModifyInstalledGame(game.Nombre, isSpecialVersionSwitch: true, confirmExecutableLock)) return;
+        if (!await EnsureServerActionsAvailableAsync()) return;
 
         var strings = SettingsViewModel.Instance.Strings;
         var key = SpecialVersionDialog.Show(strings);
@@ -525,6 +533,20 @@ public partial class LibraryViewModel : ObservableObject
         if (_showMessageDialog is not null) _showMessageDialog(title, message);
         else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, icon);
     }
+
+    private bool? ShowConfirmDialog(string title, string message, CustomMessageBoxIcon icon) =>
+        _showConfirmDialog is not null
+            ? _showConfirmDialog(title, message)
+            : CustomMessageBox.Show(title, message, CustomMessageBoxButton.YesNo, icon);
+
+    private bool CanModifyInstalledGame(string gameName, bool isSpecialVersionSwitch, bool confirmExecutableLock) =>
+        _globalViewModel.CanModifyInstalledGame(
+            gameName,
+            _contentService,
+            isSpecialVersionSwitch,
+            confirmExecutableLock,
+            (title, message) => ShowMessageDialog(title, message, CustomMessageBoxIcon.Error),
+            (title, message) => ShowConfirmDialog(title, message, CustomMessageBoxIcon.Error));
 
     private async Task HandleDownloadSuccessAsync(DownloadSession session)
     {

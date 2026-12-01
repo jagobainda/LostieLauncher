@@ -21,6 +21,18 @@ public partial class InstalledGameInfo : ObservableObject
     public partial bool IsUpdating { get; set; }
 
     [ObservableProperty]
+    public partial GameDownloadStatus DownloadStatus { get; set; } = GameDownloadStatus.Downloaded;
+
+    [ObservableProperty]
+    public partial double DownloadProgressValue { get; set; }
+
+    [ObservableProperty]
+    public partial string DownloadSpeedText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string DownloadRemainingText { get; set; } = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSwitchSpecialVersion))]
     public partial bool IsUninstalling { get; set; }
 

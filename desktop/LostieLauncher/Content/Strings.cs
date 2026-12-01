@@ -38,6 +38,10 @@ public interface IStrings
     public string UninstallGameRunningTitle { get; }
     public string UninstallGameRunningMessage { get; }
     public string UninstallMaybeRunningMessage { get; }
+    public string UpdateGameRunningMessage { get; }
+    public string UpdateMaybeRunningMessage { get; }
+    public string SwitchSpecialVersionGameRunningMessage { get; }
+    public string SwitchSpecialVersionMaybeRunningMessage { get; }
     public string UpdateAvailableTitle { get; }
     public string UpdateAvailableMessage { get; }
     public string SettingsGeneral { get; }
@@ -167,6 +171,10 @@ public class Esp : IStrings
     public string UninstallGameRunningTitle => "El juego está abierto";
     public string UninstallGameRunningMessage => "Cierra {0} antes de desinstalarlo.";
     public string UninstallMaybeRunningMessage => "Parece que {0} está en uso por otro programa (el propio juego, un antivirus o el explorador de archivos). Si lo desinstalas ahora es posible que queden archivos sin borrar. ¿Quieres continuar de todas formas?";
+    public string UpdateGameRunningMessage => "Cierra {0} antes de actualizarlo.";
+    public string UpdateMaybeRunningMessage => "Parece que {0} está en uso por otro programa (el propio juego, un antivirus o el explorador de archivos). Si lo actualizas ahora, la instalación podría fallar. ¿Quieres continuar de todas formas?";
+    public string SwitchSpecialVersionGameRunningMessage => "Cierra {0} antes de cambiar a una versión especial.";
+    public string SwitchSpecialVersionMaybeRunningMessage => "Parece que {0} está en uso por otro programa (el propio juego, un antivirus o el explorador de archivos). Si cambias de versión ahora, la instalación podría fallar. ¿Quieres continuar de todas formas?";
     public string UpdateAvailableTitle => "Actualización disponible";
     public string UpdateAvailableMessage => "Nueva versión {0} disponible. ¿Reiniciar para actualizar?";
     public string SettingsGeneral => "General";
@@ -296,6 +304,10 @@ public class Eng : IStrings
     public string UninstallGameRunningTitle => "Game is running";
     public string UninstallGameRunningMessage => "Close {0} before uninstalling it.";
     public string UninstallMaybeRunningMessage => "{0} looks like it is in use by another program (the game itself, an antivirus or the file explorer). Uninstalling now may leave files behind. Do you want to continue anyway?";
+    public string UpdateGameRunningMessage => "Close {0} before updating it.";
+    public string UpdateMaybeRunningMessage => "{0} looks like it is in use by another program (the game itself, an antivirus or the file explorer). Updating now may cause the installation to fail. Do you want to continue anyway?";
+    public string SwitchSpecialVersionGameRunningMessage => "Close {0} before switching to a special version.";
+    public string SwitchSpecialVersionMaybeRunningMessage => "{0} looks like it is in use by another program (the game itself, an antivirus or the file explorer). Switching versions now may cause the installation to fail. Do you want to continue anyway?";
     public string UpdateAvailableTitle => "Update available";
     public string UpdateAvailableMessage => "New version {0} available. Restart to update?";
     public string SettingsGeneral => "General";
@@ -425,6 +437,10 @@ public class Cat : IStrings
     public string UninstallGameRunningTitle => "El joc està obert";
     public string UninstallGameRunningMessage => "Tanca {0} abans de desinstal·lar-lo.";
     public string UninstallMaybeRunningMessage => "Sembla que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si el desinstal·les ara, pot ser que quedin fitxers sense esborrar. Vols continuar igualment?";
+    public string UpdateGameRunningMessage => "Tanca {0} abans d'actualitzar-lo.";
+    public string UpdateMaybeRunningMessage => "Sembla que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si l'actualitzes ara, la instal·lació pot fallar. Vols continuar igualment?";
+    public string SwitchSpecialVersionGameRunningMessage => "Tanca {0} abans de canviar a una versió especial.";
+    public string SwitchSpecialVersionMaybeRunningMessage => "Sembla que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si canvies de versió ara, la instal·lació pot fallar. Vols continuar igualment?";
     public string UpdateAvailableTitle => "Actualització disponible";
     public string UpdateAvailableMessage => "Nova versió {0} disponible. Reiniciar per actualitzar?";
     public string SettingsGeneral => "General";
@@ -554,6 +570,10 @@ public class Eus : IStrings
     public string UninstallGameRunningTitle => "Jokoa irekita dago";
     public string UninstallGameRunningMessage => "Itxi {0} desinstalatu aurretik.";
     public string UninstallMaybeRunningMessage => "Badirudi {0} beste programa batek erabiltzen duela (jokoa bera, antibirus bat edo fitxategi-arakatzailea). Orain desinstalatzen baduzu, baliteke fitxategi batzuk ezabatu gabe geratzea. Jarraitu nahi duzu?";
+    public string UpdateGameRunningMessage => "Itxi {0} eguneratu aurretik.";
+    public string UpdateMaybeRunningMessage => "Badirudi {0} beste programa batek erabiltzen duela (jokoa bera, antibirus bat edo fitxategi-arakatzailea). Orain eguneratzen baduzu, baliteke instalazioak huts egitea. Jarraitu nahi duzu?";
+    public string SwitchSpecialVersionGameRunningMessage => "Itxi {0} bertsio berezira aldatu aurretik.";
+    public string SwitchSpecialVersionMaybeRunningMessage => "Badirudi {0} beste programa batek erabiltzen duela (jokoa bera, antibirus bat edo fitxategi-arakatzailea). Orain bertsioz aldatzen baduzu, baliteke instalazioak huts egitea. Jarraitu nahi duzu?";
     public string UpdateAvailableTitle => "Eguneraketa eskuragarri";
     public string UpdateAvailableMessage => "{0} bertsio berria eskuragarri. Berrabiarazi eguneratzeko?";
     public string SettingsGeneral => "Orokorra";
@@ -683,6 +703,10 @@ public class Gal : IStrings
     public string UninstallGameRunningTitle => "O xogo está aberto";
     public string UninstallGameRunningMessage => "Pecha {0} antes de desinstalalo.";
     public string UninstallMaybeRunningMessage => "Parece que {0} está en uso por outro programa (o propio xogo, un antivirus ou o explorador de ficheiros). Se o desinstalas agora é posible que queden ficheiros sen borrar. Queres continuar de todos os xeitos?";
+    public string UpdateGameRunningMessage => "Pecha {0} antes de actualizalo.";
+    public string UpdateMaybeRunningMessage => "Parece que {0} está en uso por outro programa (o propio xogo, un antivirus ou o explorador de ficheiros). Se o actualizas agora, a instalación pode fallar. Queres continuar de todos os xeitos?";
+    public string SwitchSpecialVersionGameRunningMessage => "Pecha {0} antes de cambiar a unha versión especial.";
+    public string SwitchSpecialVersionMaybeRunningMessage => "Parece que {0} está en uso por outro programa (o propio xogo, un antivirus ou o explorador de ficheiros). Se cambias de versión agora, a instalación pode fallar. Queres continuar de todos os xeitos?";
     public string UpdateAvailableTitle => "Actualización dispoñible";
     public string UpdateAvailableMessage => "Nova versión {0} dispoñible. Reiniciar para actualizar?";
     public string SettingsGeneral => "Xeral";
@@ -812,6 +836,10 @@ public class Por : IStrings
     public string UninstallGameRunningTitle => "O jogo está aberto";
     public string UninstallGameRunningMessage => "Feche {0} antes de desinstalá-lo.";
     public string UninstallMaybeRunningMessage => "Parece que {0} está em uso por outro programa (o próprio jogo, um antivírus ou o explorador de arquivos). Se desinstalar agora, alguns arquivos podem não ser apagados. Deseja continuar mesmo assim?";
+    public string UpdateGameRunningMessage => "Feche {0} antes de atualizá-lo.";
+    public string UpdateMaybeRunningMessage => "Parece que {0} está em uso por outro programa (o próprio jogo, um antivírus ou o explorador de arquivos). Se atualizar agora, a instalação pode falhar. Deseja continuar mesmo assim?";
+    public string SwitchSpecialVersionGameRunningMessage => "Feche {0} antes de mudar para uma versão especial.";
+    public string SwitchSpecialVersionMaybeRunningMessage => "Parece que {0} está em uso por outro programa (o próprio jogo, um antivírus ou o explorador de arquivos). Se mudar de versão agora, a instalação pode falhar. Deseja continuar mesmo assim?";
     public string UpdateAvailableTitle => "Atualização disponível";
     public string UpdateAvailableMessage => "Nova versão {0} disponível. Reiniciar para atualizar?";
     public string SettingsGeneral => "Geral";
@@ -941,6 +969,10 @@ public class Val : IStrings
     public string UninstallGameRunningTitle => "El joc està obert";
     public string UninstallGameRunningMessage => "Tanca {0} abans de desinstal·lar-lo.";
     public string UninstallMaybeRunningMessage => "Pareix que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si el desinstal·les ara, pot ser que queden fitxers sense esborrar. Vols continuar igualment?";
+    public string UpdateGameRunningMessage => "Tanca {0} abans d'actualitzar-lo.";
+    public string UpdateMaybeRunningMessage => "Pareix que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si l'actualitzes ara, la instal·lació pot fallar. Vols continuar igualment?";
+    public string SwitchSpecialVersionGameRunningMessage => "Tanca {0} abans de canviar a una versió especial.";
+    public string SwitchSpecialVersionMaybeRunningMessage => "Pareix que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si canvies de versió ara, la instal·lació pot fallar. Vols continuar igualment?";
     public string UpdateAvailableTitle => "Actualització disponible";
     public string UpdateAvailableMessage => "Nova versió {0} disponible. Reiniciar per a actualitzar?";
     public string SettingsGeneral => "General";
@@ -1070,6 +1102,10 @@ public class Fra : IStrings
     public string UninstallGameRunningTitle => "Le jeu est en cours d'exécution";
     public string UninstallGameRunningMessage => "Fermez {0} avant de le désinstaller.";
     public string UninstallMaybeRunningMessage => "{0} semble être utilisé par un autre programme (le jeu lui-même, un antivirus ou l'explorateur de fichiers). Si vous le désinstallez maintenant, des fichiers pourraient rester. Voulez-vous continuer quand même ?";
+    public string UpdateGameRunningMessage => "Fermez {0} avant de le mettre à jour.";
+    public string UpdateMaybeRunningMessage => "{0} semble être utilisé par un autre programme (le jeu lui-même, un antivirus ou l'explorateur de fichiers). Si vous le mettez à jour maintenant, l'installation risque d'échouer. Voulez-vous continuer quand même ?";
+    public string SwitchSpecialVersionGameRunningMessage => "Fermez {0} avant de passer à une version spéciale.";
+    public string SwitchSpecialVersionMaybeRunningMessage => "{0} semble être utilisé par un autre programme (le jeu lui-même, un antivirus ou l'explorateur de fichiers). Si vous changez de version maintenant, l'installation risque d'échouer. Voulez-vous continuer quand même ?";
     public string UpdateAvailableTitle => "Mise à jour disponible";
     public string UpdateAvailableMessage => "Nouvelle version {0} disponible. Redémarrer pour mettre à jour ?";
     public string SettingsGeneral => "Général";
