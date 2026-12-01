@@ -12,6 +12,8 @@ public enum UninstallOutcome
 
     GameRunning,
 
+    GameUpdating,
+
     RegistryUpdateFailed
 }
 

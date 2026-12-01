@@ -349,6 +349,37 @@ public class SettingsViewModelTests
         strings.ChangeDownloadDirBusyMessage.ShouldNotBe(strings.SpecialVersionBusyMessage);
     }
 
+    [Theory]
+    [InlineData(typeof(Esp))]
+    [InlineData(typeof(Eng))]
+    [InlineData(typeof(Cat))]
+    [InlineData(typeof(Eus))]
+    [InlineData(typeof(Gal))]
+    [InlineData(typeof(Por))]
+    [InlineData(typeof(Val))]
+    [InlineData(typeof(Fra))]
+    public void RunningGameUpdateStrings_InEveryLanguage_AreNonEmptyFormattedAndDistinct(Type stringsType)
+    {
+        var strings = (IStrings)Activator.CreateInstance(stringsType)!;
+
+        strings.UpdateGameRunningMessage.ShouldNotBeNullOrWhiteSpace();
+        strings.UpdateMaybeRunningMessage.ShouldNotBeNullOrWhiteSpace();
+        strings.SwitchSpecialVersionGameRunningMessage.ShouldNotBeNullOrWhiteSpace();
+        strings.SwitchSpecialVersionMaybeRunningMessage.ShouldNotBeNullOrWhiteSpace();
+
+        strings.UpdateGameRunningMessage.ShouldContain("{0}");
+        strings.UpdateMaybeRunningMessage.ShouldContain("{0}");
+        strings.SwitchSpecialVersionGameRunningMessage.ShouldContain("{0}");
+        strings.SwitchSpecialVersionMaybeRunningMessage.ShouldContain("{0}");
+
+        strings.UpdateGameRunningMessage.ShouldNotBe(strings.UninstallGameRunningMessage);
+        strings.SwitchSpecialVersionGameRunningMessage.ShouldNotBe(strings.UninstallGameRunningMessage);
+        strings.UpdateGameRunningMessage.ShouldNotBe(strings.SwitchSpecialVersionGameRunningMessage);
+        strings.UpdateMaybeRunningMessage.ShouldNotBe(strings.UninstallMaybeRunningMessage);
+        strings.SwitchSpecialVersionMaybeRunningMessage.ShouldNotBe(strings.UninstallMaybeRunningMessage);
+        strings.UpdateMaybeRunningMessage.ShouldNotBe(strings.SwitchSpecialVersionMaybeRunningMessage);
+    }
+
     [Fact]
     public async Task CheckForUpdates_WhenDownloadInProgress_NotifiesUserAndDoesNotCheck()
     {

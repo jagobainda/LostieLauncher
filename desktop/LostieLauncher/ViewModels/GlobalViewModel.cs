@@ -1,11 +1,19 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using LostieLauncher.Models;
+using LostieLauncher.Services;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO;
 using System.Windows.Threading;
 
 namespace LostieLauncher.ViewModels;
 
 public partial class GlobalViewModel : ObservableObject
 {
+    internal const string GameExecutableName = "Game.exe";
+
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly ConcurrentDictionary<string, Process> _runningGames = new(StringComparer.OrdinalIgnoreCase);
 
     private int _activePlaySessions;
 
@@ -39,6 +47,77 @@ public partial class GlobalViewModel : ObservableObject
     {
         Interlocked.Decrement(ref _activePlaySessions);
         RaisePlaySessionsChanged();
+    }
+
+    internal void TrackRunningGame(string gameName, Process process) => _runningGames[gameName] = process;
+
+    internal void UntrackRunningGame(string gameName, Process process) =>
+        ((ICollection<KeyValuePair<string, Process>>)_runningGames).Remove(new KeyValuePair<string, Process>(gameName, process));
+
+    internal GameRunningSignal GetRunningSignal(string gameName, IContentService contentService)
+    {
+        if (_runningGames.TryGetValue(gameName, out var process))
+        {
+            try
+            {
+                if (!process.HasExited) return GameRunningSignal.TrackedProcess;
+            }
+            catch (Exception ex)
+            {
+                Logs.DebugLogManager($"Tracked process for '{gameName}' was already disposed ({ex.GetType().Name}); falling back to the executable probe.");
+            }
+        }
+
+        return FileLockProbe.IsLockedByAnotherProcess(SafeGetGameExecutablePath(contentService, gameName))
+            ? GameRunningSignal.ExecutableLocked
+            : GameRunningSignal.NotRunning;
+    }
+
+    internal bool CanModifyInstalledGame(
+        string gameName,
+        IContentService contentService,
+        bool isSpecialVersionSwitch,
+        bool confirmExecutableLock,
+        Action<string, string> showError,
+        Func<string, string, bool?> showConfirm)
+    {
+        var signal = GetRunningSignal(gameName, contentService);
+        var strings = SettingsViewModel.Instance.Strings;
+        var action = isSpecialVersionSwitch ? "Special version switch" : "Update";
+
+        if (signal == GameRunningSignal.TrackedProcess)
+        {
+            Logs.InfoLogManager($"{action} refused, the launcher is still tracking a live process for: {gameName}.");
+            var message = isSpecialVersionSwitch ? strings.SwitchSpecialVersionGameRunningMessage : strings.UpdateGameRunningMessage;
+            showError(strings.UninstallGameRunningTitle, string.Format(message, gameName));
+            return false;
+        }
+
+        if (signal == GameRunningSignal.ExecutableLocked && confirmExecutableLock)
+        {
+            Logs.InfoLogManager($"The executable of '{gameName}' is held open by another process; warning the user before {action.ToLowerInvariant()}.");
+            var message = isSpecialVersionSwitch ? strings.SwitchSpecialVersionMaybeRunningMessage : strings.UpdateMaybeRunningMessage;
+            if (showConfirm(strings.UninstallGameRunningTitle, string.Format(message, gameName)) != true)
+            {
+                Logs.DebugLogManager($"{action} cancelled by user due to locked executable: {gameName}.");
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string? SafeGetGameExecutablePath(IContentService contentService, string gameName)
+    {
+        try
+        {
+            return Path.Combine(contentService.GetGameDirectory(gameName), GameExecutableName);
+        }
+        catch (Exception ex)
+        {
+            Logs.ErrorLogManager(ex);
+            return null;
+        }
     }
 
     private void RaisePlaySessionsChanged()

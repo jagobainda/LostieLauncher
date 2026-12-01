@@ -1,7 +1,6 @@
 using LostieLauncher.Models;
 using LostieLauncher.Services;
 using LostieLauncher.ViewModels;
-using System.Diagnostics;
 using System.Reflection;
 
 namespace LostieLauncher.Tests.ViewModels;
@@ -12,6 +11,7 @@ public class GamesViewModelTests
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
+    private readonly IDownloadLocationService _downloadLocationService = Substitute.For<IDownloadLocationService>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
     private readonly GlobalViewModel _globalViewModel = new();
 
@@ -21,16 +21,34 @@ public class GamesViewModelTests
         _contentService.GetLocalGamesAsync().Returns([]);
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int>());
         _contentService.GetGameDirectory(Arg.Any<string>()).Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-nonexistent", ci.Arg<string>()!));
+        _downloadLocationService.Probe(Arg.Any<string>()).Returns(ci => DirectoryProbeResult.Usable(ci.Arg<string>()));
     }
 
-    private LibraryViewModel CreateLibrary(Action<string, string>? showMessageDialog = null) => new(_contentService, _settingsService, _downloadService, _globalViewModel, _downloadOptions,
-        Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), showMessageDialog);
+    private LibraryViewModel CreateLibrary(Action<string, string>? showMessageDialog = null, Func<string, string, bool?>? showConfirmDialog = null) =>
+        new(_contentService, _settingsService, _downloadService, _globalViewModel, _downloadOptions,
+            _downloadLocationService, Substitute.For<IDownloadLocationNotifier>(), showMessageDialog, showConfirmDialog);
 
-    private async Task<GamesViewModel> CreateSutAsync(TimeSpan? uninstallDeparture = null)
+    private SettingsViewModel InitEnglishStrings(bool autoUpdate = false)
     {
-        var library = CreateLibrary();
+        var settingsService = Substitute.For<ISettingsService>();
+        settingsService.Load().Returns(new AppSettings { Language = AppLanguage.Eng, AutoUpdate = autoUpdate });
+        return new SettingsViewModel(
+            settingsService,
+            Substitute.For<IWindowsStartupService>(),
+            new GlobalViewModel(),
+            Substitute.For<IUpdateService>(),
+            Substitute.For<IDownloadLocationService>(),
+            Substitute.For<IDownloadLocationNotifier>());
+    }
+
+    private async Task<GamesViewModel> CreateSutAsync(
+        TimeSpan? uninstallDeparture = null,
+        Action<string, string>? showMessageDialog = null,
+        Func<string, string, bool?>? showConfirmDialog = null)
+    {
+        var library = CreateLibrary(showMessageDialog, showConfirmDialog);
         await library.LibraryLoadedTask;
-        var sut = new GamesViewModel(_contentService, library, _globalViewModel, uninstallDeparture ?? TimeSpan.Zero);
+        var sut = new GamesViewModel(_contentService, library, _globalViewModel, uninstallDeparture ?? TimeSpan.Zero, showMessageDialog, showConfirmDialog);
         await sut.RefreshAsync();
         return sut;
     }
@@ -307,7 +325,7 @@ public class GamesViewModelTests
     public async Task TrackPlaySession_WhileTheGameIsRunning_MarksItAsRunning()
     {
         var vm = await CreateSutAsync();
-        using var process = StartBlockingProcess();
+        using var process = TestProcess.StartBlocking();
 
         try
         {
@@ -326,7 +344,7 @@ public class GamesViewModelTests
     public async Task TrackPlaySession_WhenTheGameProcessExits_ClosesTheSession()
     {
         var vm = await CreateSutAsync();
-        using var process = StartBlockingProcess();
+        using var process = TestProcess.StartBlocking();
         vm.TrackPlaySession(process, "Demo", Guid.Empty, DateTime.UtcNow);
         _globalViewModel.IsGameRunning.ShouldBeTrue();
 
@@ -340,7 +358,7 @@ public class GamesViewModelTests
     public async Task TrackPlaySession_WhenTheProcessHasAlreadyExited_DoesNotLeaveTheSessionOpen()
     {
         var vm = await CreateSutAsync();
-        using var process = StartBlockingProcess();
+        using var process = TestProcess.StartBlocking();
         process.Kill(entireProcessTree: true);
         await process.WaitForExitAsync();
 
@@ -349,14 +367,6 @@ public class GamesViewModelTests
         await WaitUntilAsync(() => !_globalViewModel.IsGameRunning);
         _globalViewModel.ActivePlaySessions.ShouldBe(0);
     }
-
-    private static Process StartBlockingProcess() => Process.Start(new ProcessStartInfo("cmd.exe", "/c pause")
-    {
-        UseShellExecute = false,
-        CreateNoWindow = true,
-        RedirectStandardInput = true,
-        RedirectStandardOutput = true
-    })!;
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
@@ -438,7 +448,7 @@ public class GamesViewModelTests
     {
         using var temp = new TempDirectoryFixture("uninstall-running");
         var (vm, gameDir) = await CreateSutWithInstalledGameAsync(temp);
-        using var process = StartBlockingProcess();
+        using var process = TestProcess.StartBlocking();
         vm.TrackPlaySession(process, "Demo", Guid.Empty, DateTime.UtcNow);
 
         try
@@ -462,7 +472,7 @@ public class GamesViewModelTests
     {
         using var temp = new TempDirectoryFixture("uninstall-after-exit");
         var (vm, gameDir) = await CreateSutWithInstalledGameAsync(temp);
-        using var process = StartBlockingProcess();
+        using var process = TestProcess.StartBlocking();
         vm.TrackPlaySession(process, "Demo", Guid.Empty, DateTime.UtcNow);
         process.Kill(entireProcessTree: true);
         await WaitUntilAsync(() => vm.GetRunningSignal("Demo") == GameRunningSignal.NotRunning);
@@ -637,15 +647,7 @@ public class GamesViewModelTests
     [Fact]
     public async Task SwitchToSpecialVersionCommand_WhenAnotherDownloadIsActive_NavigatesToLibraryAndShowsBusyDialog()
     {
-        var settingsService = Substitute.For<ISettingsService>();
-        settingsService.Load().Returns(new AppSettings { Language = AppLanguage.Eng });
-        var settings = new SettingsViewModel(
-            settingsService,
-            Substitute.For<IWindowsStartupService>(),
-            new GlobalViewModel(),
-            Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(),
-            Substitute.For<IDownloadLocationNotifier>());
+        var settings = InitEnglishStrings();
 
         var id = Guid.NewGuid();
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
@@ -657,7 +659,7 @@ public class GamesViewModelTests
         var library = CreateLibrary((t, m) => dialogs.Add((t, m)));
         await library.LibraryLoadedTask;
 
-        var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero);
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero);
         await vm.RefreshAsync();
 
         var navigated = false;
@@ -670,5 +672,388 @@ public class GamesViewModelTests
         dialogs.ShouldHaveSingleItem();
         dialogs[0].Title.ShouldBe(settings.Strings.UpdateCheckBusyTitle);
         dialogs[0].Message.ShouldBe(settings.Strings.SpecialVersionBusyMessage);
+    }
+
+    [Fact]
+    public async Task UninstallCoreAsync_WhileGameIsUpdating_RefusesWithoutDeletingOrUnregistering()
+    {
+        using var temp = new TempDirectoryFixture("uninstall-updating");
+        var (vm, gameDir) = await CreateSutWithInstalledGameAsync(temp);
+        vm.InstalledGames.Single().IsUpdating = true;
+
+        var result = await vm.UninstallCoreAsync("Demo");
+
+        result.Outcome.ShouldBe(UninstallOutcome.GameUpdating);
+        Directory.Exists(gameDir).ShouldBeTrue();
+        File.Exists(Path.Combine(gameDir, "Game.exe")).ShouldBeTrue();
+        await _contentService.DidNotReceive().RemoveGameRegistryAsync(Arg.Any<string>());
+        vm.InstalledGames.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task UninstallCoreAsync_WhileLibraryUpdateIsPaused_RefusesWithGameUpdating()
+    {
+        using var temp = new TempDirectoryFixture("uninstall-paused-update");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "binary");
+
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "2.0.0", id: id)]));
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+
+        var library = CreateLibrary();
+        await library.LibraryLoadedTask;
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero);
+        await vm.RefreshAsync();
+
+        library.Games.Single().DownloadStatus = GameDownloadStatus.Paused;
+
+        var result = await vm.UninstallCoreAsync("Demo");
+
+        result.Outcome.ShouldBe(UninstallOutcome.GameUpdating);
+        Directory.Exists(gameDir).ShouldBeTrue();
+        await _contentService.DidNotReceive().RemoveGameRegistryAsync(Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task UninstallCommand_WhileGameIsUpdating_DoesNotPromptOrDelete()
+    {
+        using var temp = new TempDirectoryFixture("uninstall-cmd-updating");
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "binary");
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: Guid.NewGuid())]);
+
+        var prompts = new List<(string Title, string Message)>();
+        using var vm = await CreateSutAsync(
+            showMessageDialog: (t, m) => prompts.Add((t, m)),
+            showConfirmDialog: (t, m) => { prompts.Add((t, m)); return true; });
+        vm.InstalledGames.Single().IsUpdating = true;
+
+        await vm.UninstallCommand.ExecuteAsync("Demo");
+
+        prompts.ShouldBeEmpty();
+        Directory.Exists(gameDir).ShouldBeTrue();
+        await _contentService.DidNotReceive().RemoveGameRegistryAsync(Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task UpdateCommand_WhileGameIsRunning_RefusesWithoutNavigatingOrDownloading()
+    {
+        var settings = InitEnglishStrings();
+        using var temp = new TempDirectoryFixture("update-running");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "binary");
+
+        _settingsService.GetGamesRootDirectory().Returns(temp.Path);
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "2.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([
+            TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
+        ]);
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(DownloadResult.Cancelled()));
+
+        var errors = new List<(string Title, string Message)>();
+        using var vm = await CreateSutAsync(showMessageDialog: (t, m) => errors.Add((t, m)));
+        var navigated = false;
+        vm.NavigateToLibraryRequested += () => navigated = true;
+
+        using var process = TestProcess.StartBlocking();
+        vm.TrackPlaySession(process, "Demo", id, DateTime.UtcNow);
+
+        try
+        {
+            await vm.UpdateCommand.ExecuteAsync("Demo");
+
+            navigated.ShouldBeFalse();
+            errors.ShouldHaveSingleItem();
+            errors[0].Title.ShouldBe(settings.Strings.UninstallGameRunningTitle);
+            errors[0].Message.ShouldBe(string.Format(settings.Strings.UpdateGameRunningMessage, "Demo"));
+            await _downloadService.DidNotReceive().DownloadAsync(
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+        }
+        finally
+        {
+            process.Kill(entireProcessTree: true);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateCommand_WhenExecutableIsLockedAndUserDeclines_DoesNotNavigateOrDownload()
+    {
+        var settings = InitEnglishStrings();
+        using var temp = new TempDirectoryFixture("update-locked-decline");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        var exePath = Path.Combine(gameDir, "Game.exe");
+        File.WriteAllText(exePath, "binary");
+
+        _settingsService.GetGamesRootDirectory().Returns(temp.Path);
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "2.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([
+            TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
+        ]);
+
+        var confirms = new List<(string Title, string Message)>();
+        using var vm = await CreateSutAsync(showConfirmDialog: (t, m) => { confirms.Add((t, m)); return false; });
+        var navigated = false;
+        vm.NavigateToLibraryRequested += () => navigated = true;
+
+        using var handle = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        await vm.UpdateCommand.ExecuteAsync("Demo");
+
+        navigated.ShouldBeFalse();
+        confirms.ShouldHaveSingleItem();
+        confirms[0].Title.ShouldBe(settings.Strings.UninstallGameRunningTitle);
+        confirms[0].Message.ShouldBe(string.Format(settings.Strings.UpdateMaybeRunningMessage, "Demo"));
+        await _downloadService.DidNotReceive().DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateCommand_WhenExecutableIsLockedAndUserConfirms_PromptsOnceAndStartsDownload()
+    {
+        InitEnglishStrings();
+        using var temp = new TempDirectoryFixture("update-locked-confirm");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        var exePath = Path.Combine(gameDir, "Game.exe");
+        File.WriteAllText(exePath, "binary");
+
+        _settingsService.GetGamesRootDirectory().Returns(temp.Path);
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "2.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([
+            TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
+        ]);
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(DownloadResult.Cancelled()));
+
+        var confirmCount = 0;
+        using var vm = await CreateSutAsync(showConfirmDialog: (_, _) => { confirmCount++; return true; });
+        var navigated = false;
+        vm.NavigateToLibraryRequested += () => navigated = true;
+
+        using var handle = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        await vm.UpdateCommand.ExecuteAsync("Demo");
+
+        confirmCount.ShouldBe(1);
+        navigated.ShouldBeTrue();
+        await _downloadService.Received(1).DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SwitchToSpecialVersionCommand_WhileGameIsRunning_RefusesWithoutNavigating()
+    {
+        var settings = InitEnglishStrings();
+        using var temp = new TempDirectoryFixture("switch-running");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "binary");
+
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "1.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([
+            TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
+        ]);
+
+        var errors = new List<(string Title, string Message)>();
+        using var vm = await CreateSutAsync(showMessageDialog: (t, m) => errors.Add((t, m)));
+        var navigated = false;
+        vm.NavigateToLibraryRequested += () => navigated = true;
+
+        using var process = TestProcess.StartBlocking();
+        vm.TrackPlaySession(process, "Demo", id, DateTime.UtcNow);
+
+        try
+        {
+            await vm.SwitchToSpecialVersionCommand.ExecuteAsync("Demo");
+
+            navigated.ShouldBeFalse();
+            errors.ShouldHaveSingleItem();
+            errors[0].Title.ShouldBe(settings.Strings.UninstallGameRunningTitle);
+            errors[0].Message.ShouldBe(string.Format(settings.Strings.SwitchSpecialVersionGameRunningMessage, "Demo"));
+        }
+        finally
+        {
+            process.Kill(entireProcessTree: true);
+        }
+    }
+
+    [Fact]
+    public async Task SwitchToSpecialVersionCommand_WhenExecutableIsLockedAndUserDeclines_DoesNotNavigate()
+    {
+        var settings = InitEnglishStrings();
+        using var temp = new TempDirectoryFixture("switch-locked-decline");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        var exePath = Path.Combine(gameDir, "Game.exe");
+        File.WriteAllText(exePath, "binary");
+
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "1.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([
+            TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
+        ]);
+
+        var confirms = new List<(string Title, string Message)>();
+        using var vm = await CreateSutAsync(showConfirmDialog: (t, m) => { confirms.Add((t, m)); return false; });
+        var navigated = false;
+        vm.NavigateToLibraryRequested += () => navigated = true;
+
+        using var handle = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        await vm.SwitchToSpecialVersionCommand.ExecuteAsync("Demo");
+
+        navigated.ShouldBeFalse();
+        confirms.ShouldHaveSingleItem();
+        confirms[0].Title.ShouldBe(settings.Strings.UninstallGameRunningTitle);
+        confirms[0].Message.ShouldBe(string.Format(settings.Strings.SwitchSpecialVersionMaybeRunningMessage, "Demo"));
+    }
+
+    [Fact]
+    public async Task AutoUpdateOnStartup_WhenExecutableIsLocked_SkipsSilentlyWithoutDialogOrDownload()
+    {
+        InitEnglishStrings(autoUpdate: true);
+        using var temp = new TempDirectoryFixture("autoupdate-locked");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        var exePath = Path.Combine(gameDir, "Game.exe");
+        File.WriteAllText(exePath, "binary");
+
+        _settingsService.GetGamesRootDirectory().Returns(temp.Path);
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "2.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([
+            TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
+        ]);
+
+        var dialogs = new List<(string Title, string Message)>();
+        var library = CreateLibrary((t, m) => dialogs.Add((t, m)), (t, m) => { dialogs.Add((t, m)); return false; });
+        await library.LibraryLoadedTask;
+
+        using var handle = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero, (t, m) => dialogs.Add((t, m)), (t, m) => { dialogs.Add((t, m)); return false; });
+        await WaitUntilAsync(() => !vm.IsLoading && vm.InstalledGames.Count == 1);
+
+        dialogs.ShouldBeEmpty();
+        vm.InstalledGames.Single().IsUpdating.ShouldBeFalse();
+        await _downloadService.DidNotReceive().DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task LibraryDownloadStatusChange_SynchronizesInstalledGameUpdatingState()
+    {
+        var id = Guid.NewGuid();
+        var remote = TestData.Game(name: "Demo", version: "2.0.0", id: id);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([remote]));
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+
+        var library = CreateLibrary();
+        await library.LibraryLoadedTask;
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero);
+        await vm.RefreshAsync();
+
+        var installed = vm.InstalledGames.Single();
+        installed.IsUpdating.ShouldBeFalse();
+        installed.DownloadStatus.ShouldBe(GameDownloadStatus.UpdateAvailable);
+
+        var libGame = library.Games.Single();
+        libGame.DownloadStatus = GameDownloadStatus.Downloading;
+        libGame.DownloadProgressValue = 42;
+        libGame.DownloadSpeedBytesPerSec = 2_097_152;
+        libGame.DownloadRemainingText = "· 1m 20s";
+
+        installed.IsUpdating.ShouldBeTrue();
+        installed.DownloadStatus.ShouldBe(GameDownloadStatus.Downloading);
+        installed.DownloadProgressValue.ShouldBe(42);
+        installed.DownloadSpeedText.ShouldBe(libGame.DownloadSpeedText);
+        installed.DownloadRemainingText.ShouldBe("· 1m 20s");
+
+        libGame.DownloadStatus = GameDownloadStatus.Extracting;
+        libGame.DownloadProgressValue = 75;
+        installed.IsUpdating.ShouldBeTrue();
+        installed.DownloadStatus.ShouldBe(GameDownloadStatus.Extracting);
+        installed.DownloadProgressValue.ShouldBe(75);
+
+        libGame.DownloadStatus = GameDownloadStatus.Downloaded;
+        installed.IsUpdating.ShouldBeFalse();
+        installed.DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
+
+        vm.Dispose();
+        libGame.DownloadStatus = GameDownloadStatus.Downloading;
+        installed.DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
+    }
+
+    [Fact]
+    public async Task UpdateCommand_WhenPausedInLibrary_KeepsInstalledGameUpdatingAndProgressAfterLibraryRefresh()
+    {
+        InitEnglishStrings();
+        using var temp = new TempDirectoryFixture("update-paused-sync");
+        var id = Guid.NewGuid();
+        var gameDir = temp.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+
+        _settingsService.GetGamesRootDirectory().Returns(temp.Path);
+        _contentService.GetGameDirectory("Demo").Returns(gameDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(
+            CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "2.0.0", id: id)]),
+            CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "2.0.0", id: id)]));
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                ci.ArgAt<IProgress<DownloadProgressInfo>>(2).Report(new DownloadProgressInfo(35, 350, 1000, 1024));
+                return Task.FromResult(DownloadResult.Cancelled());
+            });
+
+        var library = CreateLibrary();
+        await library.LibraryLoadedTask;
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, TimeSpan.Zero);
+        await vm.RefreshAsync();
+
+        await vm.UpdateCommand.ExecuteAsync("Demo");
+
+        var installed = vm.InstalledGames.Single();
+        installed.IsUpdating.ShouldBeTrue();
+        installed.DownloadStatus.ShouldBe(GameDownloadStatus.Paused);
+
+        await library.RefreshAsync();
+
+        installed.IsUpdating.ShouldBeTrue();
+        installed.DownloadStatus.ShouldBe(GameDownloadStatus.Paused);
+        library.Games.Single().DownloadProgressValue = 60;
+        installed.DownloadProgressValue.ShouldBe(60);
     }
 }

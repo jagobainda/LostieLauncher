@@ -470,6 +470,9 @@
                                         <DataTrigger Binding="{Binding HasUpdate, ElementName=Root}" Value="True">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsUpdating, ElementName=Root}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </Button.Style>
@@ -536,8 +539,17 @@
 
                         <Button Command="{Binding UninstallCommand, ElementName=Root}"
                                 CommandParameter="{Binding GameTitle, ElementName=Root}"
-                                Style="{StaticResource CardSecondaryButtonStyle}"
                                 ToolTip="{Binding Strings.TooltipUninstall, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsUpdating, ElementName=Root}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                            <Setter Property="Opacity" Value="0.5" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                             <iconPacks:PackIconMaterial Kind="TrashCanOutline" Width="14" Height="14"
                                                        VerticalAlignment="Center" />
                         </Button>

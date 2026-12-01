@@ -3,8 +3,8 @@ using CommunityToolkit.Mvvm.Input;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
 using LostieLauncher.Views.Dialogs;
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -16,11 +16,12 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private readonly IContentService _contentService;
     private readonly LibraryViewModel _libraryViewModel;
     private readonly GlobalViewModel _globalViewModel;
+    private readonly Action<string, string>? _showMessageDialog;
+    private readonly Func<string, string, bool?>? _showConfirmDialog;
 
-    private readonly ConcurrentDictionary<string, Process> _runningGames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<InstalledGameInfo, (GameInfo Remote, PropertyChangedEventHandler Handler)> _remoteSubscriptions = [];
 
     private const string HelpFolderName = "ayuda";
-    private const string GameExecutableName = "Game.exe";
     private static readonly TimeSpan DefaultUninstallDeparture = GameCardTakeoverPolicy.EjectLoop + GameCardTakeoverPolicy.TakeoverFade;
     private readonly TimeSpan _uninstallDeparture;
     private bool _disposed;
@@ -45,13 +46,22 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     {
     }
 
-    internal GamesViewModel(IContentService contentService, LibraryViewModel libraryViewModel, GlobalViewModel globalViewModel, TimeSpan uninstallDeparture)
+    internal GamesViewModel(
+        IContentService contentService,
+        LibraryViewModel libraryViewModel,
+        GlobalViewModel globalViewModel,
+        TimeSpan uninstallDeparture,
+        Action<string, string>? showMessageDialog = null,
+        Func<string, string, bool?>? showConfirmDialog = null)
     {
         _contentService = contentService;
         _libraryViewModel = libraryViewModel;
         _globalViewModel = globalViewModel;
         _uninstallDeparture = uninstallDeparture;
+        _showMessageDialog = showMessageDialog;
+        _showConfirmDialog = showConfirmDialog;
         _libraryViewModel.GameInstalled += OnGameInstalled;
+        _libraryViewModel.PropertyChanged += OnLibraryPropertyChanged;
         _ = LoadInstalledGamesAsync(waitForLibrary: true);
     }
 
@@ -62,7 +72,17 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         _libraryViewModel.GameInstalled -= OnGameInstalled;
+        _libraryViewModel.PropertyChanged -= OnLibraryPropertyChanged;
+        DetachAllRemoteSubscriptions();
         GC.SuppressFinalize(this);
+    }
+
+    private void OnLibraryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(LibraryViewModel.Games)) return;
+
+        foreach (var installed in InstalledGames)
+            AttachRemoteProgress(installed, FindLibraryGame(installed.Id, installed.Nombre));
     }
 
     private async void OnGameInstalled(string gameName, string version, string? tipo)
@@ -81,7 +101,13 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 var info = BuildInstalledGameInfo(local, playtimes);
 
                 var existing = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
-                if (existing != null) InstalledGames.Remove(existing);
+                if (existing != null)
+                {
+                    DetachRemoteSubscription(existing);
+                    InstalledGames.Remove(existing);
+                }
+
+                AttachRemoteProgress(info, remote);
                 InstalledGames.Add(info);
             });
 
@@ -104,7 +130,10 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             var localGames = await _contentService.GetLocalGamesAsync();
             var playtimes = await _contentService.GetAllPlaytimesAsync();
 
-            IEnumerable<InstalledGameInfo> installed = [.. localGames.Select(local => BuildInstalledGameInfo(local, playtimes))];
+            DetachAllRemoteSubscriptions();
+            List<InstalledGameInfo> installed = [.. localGames.Select(local => BuildInstalledGameInfo(local, playtimes))];
+            foreach (var info in installed)
+                AttachRemoteProgress(info, FindLibraryGame(info.Id, info.Nombre));
 
             InstalledGames = new ObservableCollection<InstalledGameInfo>(installed);
             Logs.DebugLogManager($"Installed games loaded: {InstalledGames.Count} games.");
@@ -127,7 +156,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
     internal InstalledGameInfo BuildInstalledGameInfo(LocalGameInfo local, IReadOnlyDictionary<Guid, int> playtimes)
     {
-        var remote = _libraryViewModel.Games.FirstOrDefault(r => (local.Id != Guid.Empty && r.Id == local.Id) || string.Equals(r.Nombre, local.Nombre, StringComparison.OrdinalIgnoreCase));
+        var remote = FindLibraryGame(local.Id, local.Nombre);
         var hasUpdate = remote != null && Utils.VersionUtils.IsNewerVersion(remote.Version, local.Version);
         var playtimeMinutes = local.Id != Guid.Empty && playtimes.TryGetValue(local.Id, out var pt) ? pt : 0;
 
@@ -144,6 +173,76 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             PlaytimeMinutes = playtimeMinutes,
             HasHelpFolder = SafeHasHelpFolder(local.Nombre)
         };
+    }
+
+    private GameInfo? FindLibraryGame(Guid id, string gameName) =>
+        _libraryViewModel.Games.FirstOrDefault(r => (id != Guid.Empty && r.Id == id) || string.Equals(r.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsActiveTransferStatus(GameDownloadStatus status) =>
+        status is GameDownloadStatus.Downloading or GameDownloadStatus.Paused or GameDownloadStatus.VerifyingIntegrity or GameDownloadStatus.Extracting;
+
+    private static void SyncDownloadState(InstalledGameInfo installed, GameInfo remote)
+    {
+        installed.DownloadStatus = remote.DownloadStatus;
+        installed.DownloadProgressValue = remote.DownloadProgressValue;
+        installed.DownloadSpeedText = remote.DownloadSpeedText;
+        installed.DownloadRemainingText = remote.DownloadRemainingText;
+        installed.IsUpdating = IsActiveTransferStatus(remote.DownloadStatus);
+    }
+
+    private void AttachRemoteProgress(InstalledGameInfo installed, GameInfo? remote)
+    {
+        DetachRemoteSubscription(installed);
+
+        if (remote is null)
+        {
+            installed.DownloadStatus = GameDownloadStatus.Downloaded;
+            installed.DownloadProgressValue = 0;
+            installed.DownloadSpeedText = string.Empty;
+            installed.DownloadRemainingText = string.Empty;
+            installed.IsUpdating = false;
+            return;
+        }
+
+        SyncDownloadState(installed, remote);
+
+        void OnRemotePropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(GameInfo.DownloadStatus):
+                    installed.DownloadStatus = remote.DownloadStatus;
+                    installed.IsUpdating = IsActiveTransferStatus(remote.DownloadStatus);
+                    break;
+                case nameof(GameInfo.DownloadProgressValue):
+                    installed.DownloadProgressValue = remote.DownloadProgressValue;
+                    break;
+                case nameof(GameInfo.DownloadSpeedText):
+                case nameof(GameInfo.DownloadSpeedBytesPerSec):
+                    installed.DownloadSpeedText = remote.DownloadSpeedText;
+                    break;
+                case nameof(GameInfo.DownloadRemainingText):
+                    installed.DownloadRemainingText = remote.DownloadRemainingText;
+                    break;
+            }
+        }
+
+        PropertyChangedEventHandler handler = OnRemotePropertyChanged;
+        remote.PropertyChanged += handler;
+        _remoteSubscriptions[installed] = (remote, handler);
+    }
+
+    private void DetachRemoteSubscription(InstalledGameInfo installed)
+    {
+        if (!_remoteSubscriptions.Remove(installed, out var entry)) return;
+        entry.Remote.PropertyChanged -= entry.Handler;
+    }
+
+    private void DetachAllRemoteSubscriptions()
+    {
+        foreach (var (_, (remote, handler)) in _remoteSubscriptions)
+            remote.PropertyChanged -= handler;
+        _remoteSubscriptions.Clear();
     }
 
     private bool SafeHasHelpFolder(string gameName)
@@ -172,15 +271,33 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
         if (libraryGame is null) return;
 
+        if (!navigateToLibrary)
+        {
+            var signal = GetRunningSignal(gameName);
+            if (signal != GameRunningSignal.NotRunning)
+            {
+                Logs.InfoLogManager($"Auto-update skipped for '{gameName}': game appears to be running ({signal}).");
+                return;
+            }
+        }
+        else if (!CanModifyInstalledGame(gameName, isSpecialVersionSwitch: false)) return;
+
         var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
         installedGame?.IsUpdating = true;
 
         if (navigateToLibrary) NavigateToLibraryRequested?.Invoke();
 
-        var args = new GameDownloadArgs(libraryGame.GameId, libraryGame.Version, libraryGame.RutaRelativa);
-        await _libraryViewModel.StartUpdateCommand.ExecuteAsync(args);
+        try
+        {
+            var args = new GameDownloadArgs(libraryGame.GameId, libraryGame.Version, libraryGame.RutaRelativa);
+            await _libraryViewModel.StartUpdateCoreAsync(args, confirmExecutableLock: false);
+        }
+        finally
+        {
+            var currentRemote = FindLibraryGame(installedGame?.Id ?? Guid.Empty, gameName);
+            installedGame?.IsUpdating = currentRemote is not null && IsActiveTransferStatus(currentRemote.DownloadStatus);
+        }
 
-        installedGame?.IsUpdating = false;
         Logs.DebugLogManager($"Update completed: {gameName}.");
     }
 
@@ -197,17 +314,39 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
         if (libraryGame is null) return;
 
+        if (!CanModifyInstalledGame(gameName, isSpecialVersionSwitch: true)) return;
+
         NavigateToLibraryRequested?.Invoke();
 
         var args = new GameDownloadArgs(libraryGame.GameId, libraryGame.Version, libraryGame.RutaRelativa);
-        await _libraryViewModel.SwitchToSpecialVersionCommand.ExecuteAsync(args);
+        await _libraryViewModel.SwitchToSpecialVersionAsync(args, CancellationToken.None, confirmExecutableLock: false);
     }
+
+    private bool CanModifyInstalledGame(string gameName, bool isSpecialVersionSwitch) =>
+        _globalViewModel.CanModifyInstalledGame(
+            gameName,
+            _contentService,
+            isSpecialVersionSwitch,
+            confirmExecutableLock: true,
+            (title, message) => ShowMessageDialog(title, message, CustomMessageBoxIcon.Error),
+            (title, message) => ShowConfirmDialog(title, message, CustomMessageBoxIcon.Error));
+
+    private void ShowMessageDialog(string title, string message, CustomMessageBoxIcon icon)
+    {
+        if (_showMessageDialog is not null) _showMessageDialog(title, message);
+        else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, icon);
+    }
+
+    private bool? ShowConfirmDialog(string title, string message, CustomMessageBoxIcon icon) =>
+        _showConfirmDialog is not null
+            ? _showConfirmDialog(title, message)
+            : CustomMessageBox.Show(title, message, CustomMessageBoxButton.YesNo, icon);
 
     [RelayCommand]
     private void Play(string gameName)
     {
         Logs.DebugLogManager($"Launching game: {gameName}.");
-        var exePath = Path.Combine(_contentService.GetGameDirectory(gameName), GameExecutableName);
+        var exePath = Path.Combine(_contentService.GetGameDirectory(gameName), GlobalViewModel.GameExecutableName);
         var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
         var gameGuid = installedGame?.Id ?? Guid.Empty;
 
@@ -242,7 +381,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         var exitHandler = AsyncEventHandler.Wrap((_, _) => RunOnce());
 
         _globalViewModel.BeginPlaySession();
-        _runningGames[gameName] = process;
+        _globalViewModel.TrackRunningGame(gameName, process);
 
         try
         {
@@ -257,47 +396,15 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             process.Exited -= exitHandler;
             if (Interlocked.Exchange(ref handled, 1) == 0)
             {
-                UntrackRunningGame(gameName, process);
+                _globalViewModel.UntrackRunningGame(gameName, process);
                 _globalViewModel.EndPlaySession();
             }
             throw;
         }
     }
 
-    private void UntrackRunningGame(string gameName, Process process) =>
-        ((ICollection<KeyValuePair<string, Process>>)_runningGames).Remove(new KeyValuePair<string, Process>(gameName, process));
-
-    internal GameRunningSignal GetRunningSignal(string gameName)
-    {
-        if (_runningGames.TryGetValue(gameName, out var process))
-        {
-            try
-            {
-                if (!process.HasExited) return GameRunningSignal.TrackedProcess;
-            }
-            catch (Exception ex)
-            {
-                Logs.DebugLogManager($"Tracked process for '{gameName}' was already disposed ({ex.GetType().Name}); falling back to the executable probe.");
-            }
-        }
-
-        return FileLockProbe.IsLockedByAnotherProcess(SafeGetGameExecutablePath(gameName))
-            ? GameRunningSignal.ExecutableLocked
-            : GameRunningSignal.NotRunning;
-    }
-
-    private string? SafeGetGameExecutablePath(string gameName)
-    {
-        try
-        {
-            return Path.Combine(_contentService.GetGameDirectory(gameName), GameExecutableName);
-        }
-        catch (Exception ex)
-        {
-            Logs.ErrorLogManager(ex);
-            return null;
-        }
-    }
+    internal GameRunningSignal GetRunningSignal(string gameName) =>
+        _globalViewModel.GetRunningSignal(gameName, _contentService);
 
     private async Task OnGameExitedAsync(Process process, string gameName, Guid gameGuid, DateTime startTime)
     {
@@ -313,7 +420,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             }
             finally
             {
-                UntrackRunningGame(gameName, process);
+                _globalViewModel.UntrackRunningGame(gameName, process);
                 _globalViewModel.EndPlaySession();
             }
         }
@@ -421,9 +528,15 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task UninstallAsync(string gameName)
     {
+        if (IsGameUpdating(gameName))
+        {
+            Logs.InfoLogManager($"Uninstall refused, an update is in progress for: {gameName}.");
+            return;
+        }
+
         var strings = SettingsViewModel.Instance.Strings;
 
-        void ShowGameRunning() => CustomMessageBox.Show(strings.UninstallGameRunningTitle, string.Format(strings.UninstallGameRunningMessage, gameName), CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+        void ShowGameRunning() => ShowMessageDialog(strings.UninstallGameRunningTitle, string.Format(strings.UninstallGameRunningMessage, gameName), CustomMessageBoxIcon.Error);
 
         var signal = GetRunningSignal(gameName);
 
@@ -479,6 +592,12 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
     internal async Task<UninstallResult> UninstallCoreAsync(string gameName)
     {
+        if (IsGameUpdating(gameName))
+        {
+            Logs.InfoLogManager($"Uninstall refused, an update is in progress for: {gameName}.");
+            return new UninstallResult(UninstallOutcome.GameUpdating);
+        }
+
         if (GetRunningSignal(gameName) == GameRunningSignal.TrackedProcess)
         {
             Logs.InfoLogManager($"Uninstall refused, the launcher is still tracking a live process for: {gameName}.");
@@ -528,6 +647,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             target.IsDeparting = true;
             await Task.Delay(_uninstallDeparture);
             target.IsUninstalling = false;
+            DetachRemoteSubscription(target);
             InstalledGames.Remove(target);
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(IsListVisible));
@@ -540,6 +660,15 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
         Logs.InfoLogManager($"Game uninstalled: {gameName}.");
         return new UninstallResult(folderExisted ? UninstallOutcome.Completed : UninstallOutcome.FilesNotFound);
+    }
+
+    private bool IsGameUpdating(string gameName)
+    {
+        var installed = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        if (installed?.IsUpdating == true) return true;
+
+        var remote = FindLibraryGame(installed?.Id ?? Guid.Empty, gameName);
+        return remote is not null && IsActiveTransferStatus(remote.DownloadStatus);
     }
 
     private static void OpenLeftoverLocation(string? path)
