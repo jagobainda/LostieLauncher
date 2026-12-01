@@ -27,7 +27,7 @@ public class HomeViewModelTests
     [Fact]
     public async Task Constructor_KicksOffInitialLoad_PopulatingNewsAndNotifications()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(SampleContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(SampleContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
 
@@ -44,7 +44,7 @@ public class HomeViewModelTests
     [InlineData(false)]
     public async Task RefreshAsync_PropagatesTwitchLiveStatus(bool isLive)
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         _twitchLiveService.IsLiveAsync().Returns(isLive);
         var vm = new HomeViewModel(_contentService, _twitchLiveService, CreateSettings());
@@ -57,7 +57,7 @@ public class HomeViewModelTests
     [Fact]
     public async Task Constructor_PropagatesOfflineMode_FromContentService()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
         var settings = CreateSettings();
 
@@ -70,7 +70,7 @@ public class HomeViewModelTests
     [Fact]
     public async Task RefreshAsync_RequestsForcedRefresh_FromContentService()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(SampleContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(SampleContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
@@ -79,13 +79,13 @@ public class HomeViewModelTests
 
         await vm.RefreshAsync();
 
-        await _contentService.Received(1).GetHomeContentAsync(true);
+        await _contentService.Received(1).GetHomeContentAsync(true, Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task SettingsLanguageChange_TriggersAdditionalLoadHomeContent()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
@@ -102,7 +102,7 @@ public class HomeViewModelTests
     [Fact]
     public async Task IsEmpty_WhenNoNewsOrNotificationsAndNotLoading_ReturnsTrue()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
@@ -117,7 +117,7 @@ public class HomeViewModelTests
     [Fact]
     public async Task IsListVisible_WhenContentArrived_ReturnsTrueAndIsEmptyIsFalse()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(SampleContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(SampleContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
@@ -130,7 +130,7 @@ public class HomeViewModelTests
     [Fact]
     public void News_WhenReplaced_RaisesPropertyChangedForDerivedFlags()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
@@ -147,7 +147,7 @@ public class HomeViewModelTests
     [Fact]
     public async Task Dispose_StopsTheBackgroundRefreshLoop()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
@@ -161,10 +161,10 @@ public class HomeViewModelTests
     [Fact]
     public async Task BackgroundLoop_PerformsForcedRefresh_AndStopsOnDispose()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var ticked = new TaskCompletionSource();
-        _contentService.When(c => c.GetHomeContentAsync(true)).Do(_ => ticked.TrySetResult());
+        _contentService.When(c => c.GetHomeContentAsync(true, Arg.Any<CancellationToken>())).Do(_ => ticked.TrySetResult());
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings, TimeSpan.FromMilliseconds(20));
 
@@ -176,9 +176,47 @@ public class HomeViewModelTests
     }
 
     [Fact]
+    public async Task BackgroundRefresh_PassesItsLifetimeTokenToHomeMaintenanceAndTwitchRequests()
+    {
+        var tokens = new List<CancellationToken>();
+        var backgroundRequestReachedHome = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(ci =>
+        {
+            var ct = ci.ArgAt<CancellationToken>(1);
+            if (ct.CanBeCanceled) tokens.Add(ct);
+            return false;
+        });
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(ci =>
+        {
+            var ct = ci.ArgAt<CancellationToken>(1);
+            if (ct.CanBeCanceled)
+            {
+                tokens.Add(ct);
+                backgroundRequestReachedHome.TrySetResult();
+            }
+            return new HomeContent();
+        });
+        _twitchLiveService.IsLiveAsync(Arg.Any<CancellationToken>()).Returns(ci =>
+        {
+            var ct = ci.Arg<CancellationToken>();
+            if (ct.CanBeCanceled) tokens.Add(ct);
+            return false;
+        });
+        var vm = new HomeViewModel(_contentService, _twitchLiveService, CreateSettings(), TimeSpan.FromMilliseconds(20));
+        await backgroundRequestReachedHome.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        vm.Dispose();
+        await vm.BackgroundRefreshTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        tokens.Count.ShouldBe(3);
+        tokens.ShouldAllBe(ct => ct.IsCancellationRequested);
+        tokens.Distinct().Count().ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Dispose_StopsRespondingToSettingsLanguageChanges()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
@@ -198,7 +236,7 @@ public class HomeViewModelTests
     {
         var stale = SampleContent();
         stale.IsStale = true;
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(stale);
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(stale);
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
 
@@ -215,7 +253,7 @@ public class HomeViewModelTests
     {
         var stale = SampleContent();
         stale.IsStale = true;
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(stale);
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(stale);
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
         var settings = CreateSettings();
 
@@ -232,14 +270,14 @@ public class HomeViewModelTests
     {
         var stale = SampleContent();
         stale.IsStale = true;
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(stale);
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(stale);
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
         await vm.RefreshAsync();
         vm.IsContentStale.ShouldBeTrue();
 
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(SampleContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(SampleContent());
         await vm.RefreshAsync();
 
         vm.IsContentStale.ShouldBeFalse();
@@ -249,7 +287,7 @@ public class HomeViewModelTests
     [Fact]
     public void Dispose_WhenCalledTwice_DoesNotThrow()
     {
-        _contentService.GetHomeContentAsync(Arg.Any<bool>()).Returns(new HomeContent());
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
         var settings = CreateSettings();
         var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);

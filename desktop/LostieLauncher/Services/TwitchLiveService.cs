@@ -19,6 +19,10 @@ public sealed class TwitchLiveService(IHttpClientFactory httpClientFactory, Twit
             using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
             return response.IsSuccessStatusCode;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
             Logs.InfoLogManager($"Twitch live check failed ({ex.GetType().Name}: {ex.Message}); hiding the live indicator.");

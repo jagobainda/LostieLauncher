@@ -35,6 +35,26 @@ public class TwitchLiveServiceTests
         live.ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task IsLiveAsync_WhenCancelledDuringRequest_PropagatesCancellation()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _httpFactory.HandlerFor("TwitchPreview").RespondAsync(async (_, ct) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+            return null;
+        });
+        var sut = CreateSut();
+        using var cts = new CancellationTokenSource();
+
+        var request = sut.IsLiveAsync(cts.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cts.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => request);
+    }
+
     [Theory]
     [InlineData(typeof(HttpRequestException))]
     [InlineData(typeof(TaskCanceledException))]

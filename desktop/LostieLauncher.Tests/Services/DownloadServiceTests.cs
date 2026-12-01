@@ -422,6 +422,95 @@ public class DownloadServiceTests : IDisposable
         File.Exists(dest + ".part.meta").ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadAsync_WhenResumeRangeDoesNotMatchPartial_DiscardsItAndRestarts(bool wrongTotal)
+    {
+        var chunk = Repeat('A', 100);
+        var remainder = Repeat('B', 100);
+        var freshContent = Repeat('F', 200);
+        var sut = CreateSut();
+        var requests = 0;
+
+        var dest = await ArrangePausedDownloadAsync(
+            sut,
+            chunk,
+            initial => { initial.Headers.ETag = new EntityTagHeaderValue("\"v1\""); initial.Content.Headers.ContentLength = 200; },
+            req =>
+            {
+                requests++;
+                if (req.Headers.Range is null)
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(freshContent) };
+
+                var resp = new HttpResponseMessage(HttpStatusCode.PartialContent)
+                {
+                    Content = new ByteArrayContent(remainder),
+                };
+                resp.Content.Headers.ContentRange = wrongTotal
+                    ? new ContentRangeHeaderValue(100, 199, 201)
+                    : new ContentRangeHeaderValue(0, 99, 200);
+                return resp;
+            });
+
+        var result = await sut.DownloadAsync(DownloadUrl, dest);
+
+        result.Outcome.ShouldBe(DownloadOutcome.Success);
+        requests.ShouldBe(2);
+        File.ReadAllBytes(dest).ShouldBe(freshContent);
+        File.Exists(dest + ".part").ShouldBeFalse();
+        File.Exists(dest + ".part.meta").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task DownloadAsync_WhenFreshRequestKeepsReceiving206_FailsWithoutLeavingPartialArtifacts()
+    {
+        var requests = 0;
+        _httpFactory.HandlerFor("Download").Respond(req =>
+        {
+            requests++;
+            req.Headers.Range.ShouldBeNull();
+            return new HttpResponseMessage(HttpStatusCode.PartialContent)
+            {
+                Content = new ByteArrayContent(Repeat('X', 100)),
+            };
+        });
+        var dest = Path.Combine(_temp.Path, "unsolicited-206.bin");
+        var sut = CreateSut();
+
+        var result = await sut.DownloadAsync(DownloadUrl, dest);
+
+        result.Outcome.ShouldBe(DownloadOutcome.Failed);
+        requests.ShouldBe(3);
+        File.Exists(dest).ShouldBeFalse();
+        File.Exists(dest + ".part").ShouldBeFalse();
+        File.Exists(dest + ".part.meta").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task DownloadAsync_WhenRetryStarts_ReportsZeroSpeedWhileKeepingResumedProgress()
+    {
+        var chunk = Repeat('A', 100);
+        var sut = CreateSut();
+        var dest = await ArrangePausedDownloadAsync(
+            sut,
+            chunk,
+            initial => { initial.Headers.ETag = new EntityTagHeaderValue("\"v1\""); initial.Content.Headers.ContentLength = 200; },
+            _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new BlockingStream()),
+            });
+        var progress = Substitute.For<IProgress<DownloadProgressInfo>>();
+        using var cts = new CancellationTokenSource();
+        cts.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+        var result = await sut.DownloadAsync(DownloadUrl, dest, progress, cts.Token);
+
+        result.Outcome.ShouldBe(DownloadOutcome.Cancelled);
+        progress.Received(1).Report(Arg.Is<DownloadProgressInfo>(p =>
+            p.BytesPerSecond == 0 && p.TotalBytes == 200 && p.DownloadedBytes == 100 && p.Percent == 50));
+    }
+
     [Fact]
     public async Task DownloadAsync_WhenResumingChangedResource_ServerReturns200_RewritesWithoutCorruption()
     {

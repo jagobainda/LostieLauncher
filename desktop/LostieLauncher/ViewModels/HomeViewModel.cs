@@ -90,17 +90,17 @@ public partial class HomeViewModel : ObservableObject, IDisposable
 
     public async Task RefreshAsync() => await LoadHomeContentAsync(forceRefresh: true);
 
-    private async Task LoadHomeContentAsync(bool forceRefresh = false, bool showLoading = true)
+    private async Task LoadHomeContentAsync(bool forceRefresh = false, bool showLoading = true, CancellationToken ct = default)
     {
-        await _refreshGate.WaitAsync();
+        await _refreshGate.WaitAsync(ct);
 
         try
         {
             if (showLoading) IsLoading = true;
 
-            var twitchLive = _twitchLiveService.IsLiveAsync();
-            var offlineMode = await _contentService.IsServerActionBlockedAsync(forceRefresh);
-            var content = await _contentService.GetHomeContentAsync(forceRefresh);
+            var twitchLive = _twitchLiveService.IsLiveAsync(ct);
+            var offlineMode = await _contentService.IsServerActionBlockedAsync(forceRefresh, ct);
+            var content = await _contentService.GetHomeContentAsync(forceRefresh, ct);
 
             News = new ObservableCollection<NewsItem>(content.News);
             Notifications = new ObservableCollection<NotificationItem>(content.Notifications);
@@ -109,6 +109,9 @@ public partial class HomeViewModel : ObservableObject, IDisposable
             IsTwitchLive = await twitchLive;
 
             Logs.DebugLogManager($"Home content loaded: {content.News.Count} news, {content.Notifications.Count} notifications. Offline mode: {offlineMode}. Stale: {content.IsStale}. Twitch live: {IsTwitchLive}.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {
@@ -130,7 +133,8 @@ public partial class HomeViewModel : ObservableObject, IDisposable
             while (await timer.WaitForNextTickAsync(ct))
             {
                 var wasOffline = IsOfflineMode;
-                await LoadHomeContentAsync(forceRefresh: true, showLoading: false);
+                await LoadHomeContentAsync(forceRefresh: true, showLoading: false, ct);
+                ct.ThrowIfCancellationRequested();
                 if (!(wasOffline && !IsOfflineMode)) BackgroundRefreshCompleted?.Invoke();
             }
         }

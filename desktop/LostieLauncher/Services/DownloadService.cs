@@ -188,6 +188,11 @@ public class DownloadService : IDownloadService
             Logs.DebugLogManager("Starting fresh download.");
         }
 
+        if (meta?.TotalBytes is long savedTotal && savedTotal > 0)
+            progress?.Report(new DownloadProgressInfo((double)existingBytes / savedTotal * 100.0, 0, savedTotal, existingBytes));
+        else
+            progress?.Report(new DownloadProgressInfo(0, 0));
+
         watchdog.CancelAfter(_inactivityTimeout);
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, watchdog.Token).ConfigureAwait(false);
 
@@ -222,7 +227,24 @@ public class DownloadService : IDownloadService
         }
         else if (response.StatusCode == HttpStatusCode.PartialContent)
         {
-            Logs.DebugLogManager("Server returned 206 Partial Content — resuming.");
+            var contentRange = response.Content.Headers.ContentRange;
+            if (existingBytes > 0 && contentRange?.From == existingBytes && meta?.TotalBytes is long expectedTotal && contentRange.Length == expectedTotal)
+            {
+                Logs.DebugLogManager("Server returned 206 Partial Content with the requested range — resuming.");
+            }
+            else if (existingBytes > 0)
+            {
+                Logs.InfoLogManager("Server returned 206 with an unexpected Content-Range — discarding the partial file and restarting.");
+                File.Delete(partPath);
+                DeleteResumeMetadata(metaPath);
+                response.Dispose();
+                await DownloadCoreWatchedAsync(url, partPath, finalPath, progress, ct, watchdog).ConfigureAwait(false);
+                return;
+            }
+            else
+            {
+                throw new IOException("Server returned 206 without a requested range.");
+            }
         }
         else
         {

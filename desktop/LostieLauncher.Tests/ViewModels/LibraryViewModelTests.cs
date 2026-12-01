@@ -655,6 +655,22 @@ public class LibraryViewModelTests
     }
 
     [Fact]
+    public async Task ResolveSpecialVersionConfigAsync_ForwardsCancellationToken()
+    {
+        const string key = "SECR-1234-ABCD-5678-WXYZ";
+        var game = TestData.Game(name: "Demo", version: "1.0.0", id: Guid.NewGuid());
+        var strings = new Eng();
+        using var cts = new CancellationTokenSource();
+        _downloadService.FetchSpecialVersionConfigAsync(key, cts.Token).Returns(SpecialVersionConfigResult.Cancelled());
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        await vm.ResolveSpecialVersionConfigAsync(game, key, strings, cts.Token);
+
+        await _downloadService.Received(1).FetchSpecialVersionConfigAsync(key, cts.Token);
+    }
+
+    [Fact]
     public async Task ResolveSpecialVersionConfigAsync_NeverLogsKeyOrUntrustedArchivo_AndLogsGameIdOnInvalidConfig()
     {
         const string key = "SECR-1234-ABCD-5678-WXYZ";

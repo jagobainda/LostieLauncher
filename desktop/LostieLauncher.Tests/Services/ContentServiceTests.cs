@@ -267,6 +267,46 @@ public class ContentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task IsServerActionBlockedAsync_WhenCancelledDuringRequest_PropagatesCancellation()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _httpFactory.HandlerFor("SecurityFlag").RespondAsync(async (_, ct) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+            return null;
+        });
+        var sut = CreateSut();
+        using var cts = new CancellationTokenSource();
+
+        var request = sut.IsServerActionBlockedAsync(forceRefresh: true, cts.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cts.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => request);
+    }
+
+    [Fact]
+    public async Task GetHomeContentAsync_WhenCancelledDuringRequest_PropagatesCancellation()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _httpFactory.HandlerFor("Content").RespondAsync(async (_, ct) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+            return null;
+        });
+        var sut = CreateSut();
+        using var cts = new CancellationTokenSource();
+
+        var request = sut.GetHomeContentAsync(forceRefresh: true, cts.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cts.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => request);
+    }
+
+    [Fact]
     public void GetGameDirectory_WithSimpleName_ReturnsPathUnderGamesRoot()
     {
         var sut = CreateSut();
