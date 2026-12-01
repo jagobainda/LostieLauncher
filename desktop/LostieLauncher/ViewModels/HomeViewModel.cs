@@ -18,6 +18,7 @@ public partial class HomeViewModel : ObservableObject, IDisposable
     private bool _disposed;
 
     internal Task BackgroundRefreshTask { get; }
+    public event Action? BackgroundRefreshCompleted;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -131,7 +132,10 @@ public partial class HomeViewModel : ObservableObject, IDisposable
 
             while (await timer.WaitForNextTickAsync(ct))
             {
+                var wasOffline = IsOfflineMode;
                 await LoadHomeContentAsync(forceRefresh: true, showLoading: false, ct);
+                ct.ThrowIfCancellationRequested();
+                if (!(wasOffline && !IsOfflineMode)) BackgroundRefreshCompleted?.Invoke();
             }
         }
         catch (OperationCanceledException)

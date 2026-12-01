@@ -12,6 +12,7 @@ public interface IStrings
     public string BtnOk { get; }
     public string BtnYes { get; }
     public string BtnNo { get; }
+    public string BtnRetry { get; }
     public string BtnDownload { get; }
     public string BtnDownloaded { get; }
     public string BtnPause { get; }
@@ -138,6 +139,7 @@ public class Esp : IStrings
     public string BtnOk => "Aceptar";
     public string BtnYes => "Sí";
     public string BtnNo => "No";
+    public string BtnRetry => "Reintentar";
     public string BtnDownload => "Descargar";
     public string BtnDownloaded => "Descargado";
     public string BtnPause => "Pausar";
@@ -264,6 +266,7 @@ public class Eng : IStrings
     public string BtnOk => "OK";
     public string BtnYes => "Yes";
     public string BtnNo => "No";
+    public string BtnRetry => "Retry";
     public string BtnDownload => "Download";
     public string BtnDownloaded => "Downloaded";
     public string BtnPause => "Pause";
@@ -390,6 +393,7 @@ public class Cat : IStrings
     public string BtnOk => "Acceptar";
     public string BtnYes => "Sí";
     public string BtnNo => "No";
+    public string BtnRetry => "Reintentar";
     public string BtnDownload => "Descarregar";
     public string BtnDownloaded => "Descarregat";
     public string BtnPause => "Pausar";
@@ -516,6 +520,7 @@ public class Eus : IStrings
     public string BtnOk => "Ados";
     public string BtnYes => "Bai";
     public string BtnNo => "Ez";
+    public string BtnRetry => "Saiatu berriro";
     public string BtnDownload => "Deskargatu";
     public string BtnDownloaded => "Deskargatuta";
     public string BtnPause => "Pausatu";
@@ -642,6 +647,7 @@ public class Gal : IStrings
     public string BtnOk => "Aceptar";
     public string BtnYes => "Si";
     public string BtnNo => "Non";
+    public string BtnRetry => "Reintentar";
     public string BtnDownload => "Descargar";
     public string BtnDownloaded => "Descargado";
     public string BtnPause => "Pausar";
@@ -768,6 +774,7 @@ public class Por : IStrings
     public string BtnOk => "OK";
     public string BtnYes => "Sim";
     public string BtnNo => "Não";
+    public string BtnRetry => "Tentar novamente";
     public string BtnDownload => "Baixar";
     public string BtnDownloaded => "Baixado";
     public string BtnPause => "Pausar";
@@ -894,6 +901,7 @@ public class Val : IStrings
     public string BtnOk => "Acceptar";
     public string BtnYes => "Sí";
     public string BtnNo => "No";
+    public string BtnRetry => "Reintentar";
     public string BtnDownload => "Descarregar";
     public string BtnDownloaded => "Descarregat";
     public string BtnPause => "Pausar";
@@ -1020,6 +1028,7 @@ public class Fra : IStrings
     public string BtnOk => "OK";
     public string BtnYes => "Oui";
     public string BtnNo => "Non";
+    public string BtnRetry => "Réessayer";
     public string BtnDownload => "Télécharger";
     public string BtnDownloaded => "Téléchargé";
     public string BtnPause => "Pause";
