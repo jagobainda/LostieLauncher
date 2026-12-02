@@ -36,12 +36,12 @@ public class LibraryViewModelTests
     [Theory]
     [InlineData(GameDownloadStatus.Downloading, false)]
     [InlineData(GameDownloadStatus.Paused, false)]
-    [InlineData(GameDownloadStatus.VerifyingIntegrity, true)]
-    [InlineData(GameDownloadStatus.Extracting, true)]
+    [InlineData(GameDownloadStatus.VerifyingIntegrity, false)]
+    [InlineData(GameDownloadStatus.Extracting, false)]
     [InlineData(GameDownloadStatus.Downloaded, true)]
     [InlineData(GameDownloadStatus.Available, true)]
     [InlineData(GameDownloadStatus.UpdateAvailable, true)]
-    public void ConfirmDownloadCancellation_PhaseChanges_DismissesOnlyOutsideTransfer(GameDownloadStatus status, bool dismissed)
+    public void ConfirmDownloadCancellation_PhaseChanges_DismissesOnlyOnceTheSessionCanNoLongerBeCancelled(GameDownloadStatus status, bool dismissed)
     {
         var game = new GameInfo { DownloadStatus = GameDownloadStatus.Downloading };
 
@@ -58,13 +58,25 @@ public class LibraryViewModelTests
     }
 
     [Fact]
-    public void ConfirmDownloadCancellation_AlreadyExtracting_DoesNotOpenDialog()
+    public void ConfirmDownloadCancellation_AlreadyInstalled_DoesNotOpenDialog()
     {
-        var game = new GameInfo { DownloadStatus = GameDownloadStatus.Extracting };
+        var game = new GameInfo { DownloadStatus = GameDownloadStatus.Downloaded };
 
         var confirmed = LibraryViewModel.ConfirmDownloadCancellation(game, _ => throw new InvalidOperationException());
 
         confirmed.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(GameDownloadStatus.VerifyingIntegrity)]
+    [InlineData(GameDownloadStatus.Extracting)]
+    public void ConfirmDownloadCancellation_WhileInstalling_OpensDialogAndConfirms(GameDownloadStatus status)
+    {
+        var game = new GameInfo { DownloadStatus = status };
+
+        var confirmed = LibraryViewModel.ConfirmDownloadCancellation(game, _ => true);
+
+        confirmed.ShouldBeTrue();
     }
 
     [Fact]
@@ -488,15 +500,12 @@ public class LibraryViewModelTests
     }
 
     [Fact]
-    public async Task VerifyIntegrity_WhenFileMatchesExpectedHash_ReturnsTrue()
+    public async Task VerifyIntegrity_WhenArchiveMatchesExpectedHash_ReturnsTrue()
     {
-        using var root = new TempDirectoryFixture("verify-match");
-        var zip = root.Combine("game.zip");
         var bytes = new byte[] { 1, 2, 3, 4, 5 };
-        await File.WriteAllBytesAsync(zip, bytes);
-        var expected = Convert.ToHexString(SHA256.HashData(bytes));
+        using var archive = new MemoryStream(bytes);
 
-        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), zip, expected);
+        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), archive, Convert.ToHexString(SHA256.HashData(bytes)));
 
         ok.ShouldBeTrue();
     }
@@ -504,62 +513,47 @@ public class LibraryViewModelTests
     [Fact]
     public async Task VerifyIntegrity_IsCaseInsensitive_AcceptsLowercaseHash()
     {
-        using var root = new TempDirectoryFixture("verify-case");
-        var zip = root.Combine("game.zip");
         var bytes = new byte[] { 9, 8, 7 };
-        await File.WriteAllBytesAsync(zip, bytes);
-        var expected = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        using var archive = new MemoryStream(bytes);
 
-        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), zip, expected);
+        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), archive, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant());
 
         ok.ShouldBeTrue();
     }
 
-    [Fact]
-    public async Task VerifyIntegrity_WhenHashDiffers_ReturnsFalse()
+    [Theory]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("not-a-sha256")]
+    public async Task VerifyIntegrity_WhenHashDiffersOrIsNotAValidSha256_FailsClosed(string? expectedHash)
     {
-        using var root = new TempDirectoryFixture("verify-mismatch");
-        var zip = root.Combine("game.zip");
-        await File.WriteAllBytesAsync(zip, new byte[] { 1, 2, 3 });
-        var wrong = new string('a', 64);
+        using var archive = new MemoryStream([1, 2, 3]);
 
-        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), zip, wrong);
+        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), archive, expectedHash);
 
         ok.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task VerifyIntegrity_WhenHashIsEmpty_FailsClosed_WithoutInstalling()
+    public async Task VerifyIntegrity_WhenCancelledWhileHashing_StopsBeforeReadingTheWholeArchive()
     {
-        using var root = new TempDirectoryFixture("verify-nohash");
-        var missingZip = root.Combine("does-not-exist.zip");
+        using var cts = new CancellationTokenSource();
+        using var archive = new CancelAfterFirstReadStream(new byte[4 * 1024 * 1024], cts);
 
-        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), missingZip, string.Empty);
+        await Should.ThrowAsync<OperationCanceledException>(() => LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), archive, new string('a', 64), cts.Token));
 
-        ok.ShouldBeFalse();
+        archive.Position.ShouldBeLessThan(archive.Length);
     }
 
-    [Fact]
-    public async Task VerifyIntegrity_WhenHashIsNull_FailsClosed_WithoutInstalling()
+    private sealed class CancelAfterFirstReadStream(byte[] data, CancellationTokenSource cts) : MemoryStream(data)
     {
-        using var root = new TempDirectoryFixture("verify-nullhash");
-        var missingZip = root.Combine("does-not-exist.zip");
-
-        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), missingZip, null);
-
-        ok.ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task VerifyIntegrity_WhenHashIsMalformed_FailsClosed()
-    {
-        using var root = new TempDirectoryFixture("verify-malformed");
-        var zip = root.Combine("game.zip");
-        await File.WriteAllBytesAsync(zip, new byte[] { 1 });
-
-        var ok = await LibraryViewModel.VerifyIntegrityAsync(TestData.Game(), zip, "not-a-sha256");
-
-        ok.ShouldBeFalse();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            await cts.CancelAsync();
+            return read;
+        }
     }
 
     [Fact]
@@ -819,7 +813,8 @@ public class LibraryViewModelTests
         string extractDir,
         string version,
         byte[] payload,
-        Action? onDownload = null)
+        Action? onDownload = null,
+        Func<string, string, bool?>? showConfirmDialog = null)
     {
         var strings = InitEnglishStrings();
         var sha256 = Convert.ToHexString(SHA256.HashData(payload));
@@ -840,7 +835,7 @@ public class LibraryViewModelTests
             });
 
         var dialogs = new List<(string Title, string Message)>();
-        var vm = CreateSut((title, msg) => dialogs.Add((title, msg)));
+        var vm = CreateSut((title, msg) => dialogs.Add((title, msg)), showConfirmDialog);
         await vm.LibraryLoadedTask;
         return (vm, dialogs, strings);
     }
@@ -969,6 +964,76 @@ public class LibraryViewModelTests
         dialogs.ShouldHaveSingleItem();
         dialogs[0].Title.ShouldBe(strings.InstallationErrorTitle);
         dialogs[0].Message.ShouldBe(strings.InstallationErrorMessage);
+    }
+
+    [Fact]
+    public async Task RetryAfterExtractionFailure_ReusesTheDownloadedArchiveWithoutDownloadingAgain()
+    {
+        using var root = new TempDirectoryFixture("install-reuse-archive");
+        var extractDir = Directory.CreateDirectory(root.Combine("Alpha")).FullName;
+        var lockedFile = Path.Combine(extractDir, "Game.exe");
+        await File.WriteAllTextAsync(lockedFile, "v1-binary");
+        var (vm, dialogs, strings) = await SetupInstallTestAsync(root.Path, extractDir, "2.0.0", TestData.ZipWithSingleEntry("Game.exe", "v2-binary"));
+        var args = new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip");
+        using (new FileStream(lockedFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            await vm.StartSessionAsync(vm.Games.Single(), args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: true);
+        dialogs.ShouldHaveSingleItem().Title.ShouldBe(strings.InstallationErrorTitle);
+
+        await vm.StartSessionAsync(vm.Games.Single(), args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: true);
+
+        await _downloadService.Received(1).DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+        vm.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
+        (await File.ReadAllTextAsync(lockedFile)).ShouldBe("v2-binary");
+        Directory.EnumerateFiles(root.Combine(".downloads")).ShouldBeEmpty();
+        dialogs.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task ReusedArchive_WhenItDoesNotMatchTheExpectedHash_DownloadsItAgainWithoutShowingAnError()
+    {
+        using var root = new TempDirectoryFixture("install-reuse-stale-archive");
+        var extractDir = root.Combine("Alpha");
+        var args = new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip");
+        var downloads = Directory.CreateDirectory(root.Combine(".downloads")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(downloads, DownloadPathUtils.GetZipFileName(args)), "stale-archive");
+        var (vm, dialogs, _) = await SetupInstallTestAsync(root.Path, extractDir, "1.0.0", TestData.ZipWithSingleEntry("Game.exe", "game-binary"));
+
+        await vm.StartSessionAsync(vm.Games.Single(), args, "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: false);
+
+        await _downloadService.Received(1).DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+        vm.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
+        (await File.ReadAllTextAsync(Path.Combine(extractDir, "Game.exe"))).ShouldBe("game-binary");
+        dialogs.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(GameDownloadStatus.VerifyingIntegrity)]
+    [InlineData(GameDownloadStatus.Extracting)]
+    public async Task CancelDownload_WhileInstalling_KeepsThePreviousInstallDeletesTheArchiveAndRestoresTheCard(GameDownloadStatus phase)
+    {
+        using var root = new TempDirectoryFixture("install-cancel");
+        var extractDir = Directory.CreateDirectory(root.Combine("Alpha")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(extractDir, "Game.exe"), "v1-binary");
+        var (vm, dialogs, _) = await SetupInstallTestAsync(
+            root.Path, extractDir, "2.0.0", TestData.ZipWithSingleEntry("Game.exe", "v2-binary"), showConfirmDialog: (_, _) => true);
+        var game = vm.Games.Single();
+        game.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(GameInfo.DownloadStatus) && game.DownloadStatus == phase) vm.CancelDownloadCommand.Execute("alpha");
+        };
+
+        await vm.StartSessionAsync(game, new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip"), "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: true);
+
+        game.DownloadStatus.ShouldBe(GameDownloadStatus.UpdateAvailable);
+        game.DownloadProgressValue.ShouldBe(0);
+        (await File.ReadAllTextAsync(Path.Combine(extractDir, "Game.exe"))).ShouldBe("v1-binary");
+        Directory.Exists(extractDir + ".tmp").ShouldBeFalse();
+        Directory.EnumerateFiles(root.Combine(".downloads")).ShouldBeEmpty();
+        await _contentService.DidNotReceive().RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>());
+        _globalViewModel.IsDownloading.ShouldBeFalse();
+        dialogs.ShouldBeEmpty();
     }
 
     [Fact]
