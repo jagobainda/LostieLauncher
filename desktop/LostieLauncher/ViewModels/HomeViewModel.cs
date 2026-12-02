@@ -86,6 +86,7 @@ public partial class HomeViewModel : ObservableObject, IDisposable
     private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SettingsViewModel.Language)) _ = LoadHomeContentAsync();
+        else if (e.PropertyName == nameof(SettingsViewModel.HasSeenWelcome) && _settingsViewModel.HasSeenWelcome) _ = RefreshTwitchLiveAsync(_backgroundRefreshCts.Token);
     }
 
     public async Task RefreshAsync() => await LoadHomeContentAsync(forceRefresh: true);
@@ -98,7 +99,8 @@ public partial class HomeViewModel : ObservableObject, IDisposable
         {
             if (showLoading) IsLoading = true;
 
-            var twitchLive = _twitchLiveService.IsLiveAsync(ct);
+            var checkTwitch = _settingsViewModel.HasSeenWelcome;
+            var twitchLive = checkTwitch ? _twitchLiveService.IsLiveAsync(ct) : Task.FromResult(false);
             var offlineMode = await _contentService.IsServerActionBlockedAsync(forceRefresh, ct);
             var content = await _contentService.GetHomeContentAsync(forceRefresh, ct);
 
@@ -108,7 +110,7 @@ public partial class HomeViewModel : ObservableObject, IDisposable
             IsContentStale = content.IsStale;
             IsTwitchLive = await twitchLive;
 
-            Logs.DebugLogManager($"Home content loaded: {content.News.Count} news, {content.Notifications.Count} notifications. Offline mode: {offlineMode}. Stale: {content.IsStale}. Twitch live: {IsTwitchLive}.");
+            Logs.DebugLogManager($"Home content loaded: {content.News.Count} news, {content.Notifications.Count} notifications. Offline mode: {offlineMode}. Stale: {content.IsStale}. Twitch live: {(checkTwitch ? IsTwitchLive : "deferred")}.");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -120,6 +122,37 @@ public partial class HomeViewModel : ObservableObject, IDisposable
         finally
         {
             if (showLoading) IsLoading = false;
+            _refreshGate.Release();
+        }
+    }
+
+    private async Task RefreshTwitchLiveAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _refreshGate.WaitAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!_settingsViewModel.HasSeenWelcome) return;
+
+            IsTwitchLive = await _twitchLiveService.IsLiveAsync(ct);
+            Logs.DebugLogManager($"Twitch live check completed after welcome. Twitch live: {IsTwitchLive}.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logs.ErrorLogManager(ex);
+        }
+        finally
+        {
             _refreshGate.Release();
         }
     }

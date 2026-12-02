@@ -13,10 +13,14 @@ public class HomeViewModelTests
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
 
-    public HomeViewModelTests(WpfApplicationFixture _) => _settingsService.Load().Returns(new AppSettings());
+    public HomeViewModelTests(WpfApplicationFixture _) { }
 
-    private SettingsViewModel CreateSettings() => new(_settingsService, _startupService, new GlobalViewModel(), Substitute.For<IUpdateService>(),
-        Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
+    private SettingsViewModel CreateSettings(bool hasSeenWelcome = true)
+    {
+        _settingsService.Load().Returns(new AppSettings { HasSeenWelcome = hasSeenWelcome });
+        return new(_settingsService, _startupService, new GlobalViewModel(), Substitute.For<IUpdateService>(),
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
+    }
 
     private static HomeContent SampleContent() => new()
     {
@@ -296,5 +300,68 @@ public class HomeViewModelTests
         var act = vm.Dispose;
 
         Should.NotThrow(act);
+    }
+
+    [Fact]
+    public async Task LoadHomeContent_BeforeWelcomeSeen_SkipsTwitchLiveCheck()
+    {
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(SampleContent());
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
+        _twitchLiveService.IsLiveAsync(Arg.Any<CancellationToken>()).Returns(true);
+        var settings = CreateSettings(hasSeenWelcome: false);
+        using var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
+
+        await vm.RefreshAsync();
+
+        await _twitchLiveService.DidNotReceive().IsLiveAsync(Arg.Any<CancellationToken>());
+        vm.IsTwitchLive.ShouldBeFalse();
+        vm.News.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task BackgroundLoop_BeforeWelcomeSeen_SkipsTwitchLiveCheck()
+    {
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
+        var ticked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _contentService.When(c => c.GetHomeContentAsync(true, Arg.Any<CancellationToken>())).Do(_ => ticked.TrySetResult());
+        var settings = CreateSettings(hasSeenWelcome: false);
+        using var vm = new HomeViewModel(_contentService, _twitchLiveService, settings, TimeSpan.FromMilliseconds(20));
+
+        await ticked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.Dispose();
+        await vm.BackgroundRefreshTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await _twitchLiveService.DidNotReceive().IsLiveAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task MarkWelcomeSeen_AfterInitialLoad_RunsTwitchLiveCheckAndUpdatesState()
+    {
+        _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
+        _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
+        var twitchCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _twitchLiveService.IsLiveAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            twitchCalled.TrySetResult();
+            return true;
+        });
+        var settings = CreateSettings(hasSeenWelcome: false);
+        using var vm = new HomeViewModel(_contentService, _twitchLiveService, settings);
+        await vm.RefreshAsync();
+        await _twitchLiveService.DidNotReceive().IsLiveAsync(Arg.Any<CancellationToken>());
+
+        var liveUpdated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(HomeViewModel.IsTwitchLive)) liveUpdated.TrySetResult();
+        };
+
+        settings.MarkWelcomeSeen();
+        await twitchCalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await liveUpdated.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        vm.IsTwitchLive.ShouldBeTrue();
+        await _twitchLiveService.Received(1).IsLiveAsync(Arg.Any<CancellationToken>());
     }
 }

@@ -292,6 +292,20 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void MarkWelcomeSeen_RaisesPropertyChangedAndIgnoresRepeatCalls()
+    {
+        var vm = CreateSut(new AppSettings { HasSeenWelcome = false });
+        _settingsService.ClearReceivedCalls();
+        using var recorder = new PropertyChangedRecorder(vm);
+
+        vm.MarkWelcomeSeen();
+        vm.MarkWelcomeSeen();
+
+        recorder.WasRaised(nameof(SettingsViewModel.HasSeenWelcome)).ShouldBeTrue();
+        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s!.HasSeenWelcome));
+    }
+
+    [Fact]
     public void HasSeenWelcome_WhenInitialSettingsHadFlagSet_ReflectsStoredValue()
     {
         var vm = CreateSut(new AppSettings { HasSeenWelcome = true });
