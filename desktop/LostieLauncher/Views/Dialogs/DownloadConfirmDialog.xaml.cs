@@ -39,7 +39,7 @@ public partial class DownloadConfirmDialog : Window
         FreeSpaceLabel.Text = $"{strings.DownloadDialogFreeSpace}:";
         FreeSpaceText.Text = GetFreeSpace(downloadPath);
 
-        KeyLabel.Text = strings.DownloadDialogKey;
+        KeyField.SetText(strings, strings.DownloadDialogKey);
 
         DownloadButton.Content = strings.BtnDownload;
         CancelButton.Content = strings.BtnCancel;
@@ -59,14 +59,17 @@ public partial class DownloadConfirmDialog : Window
 
         KeyboardShortcuts.RegisterDialog(
             this,
-            onConfirm: ConfirmFromShortcut,
+            onConfirm: ConfirmDownload,
             onCancel: () => DialogResult = false);
+        KeyDialogCapture.Exclude(this);
+        Closed += (_, _) => KeyField.Clear();
     }
 
-    private void ConfirmFromShortcut()
+    private void ConfirmDownload()
     {
-        var key = KeyBox.Text.Trim();
-        _resultKey = key.Length > 0 ? key : null;
+        if (!KeyField.TryGetKey(optional: true, out _resultKey)) return;
+
+        Logs.DebugLogManager(_resultKey is null ? "Download confirmed." : "Download confirmed. Key provided.");
         DialogResult = true;
     }
 
@@ -108,13 +111,7 @@ public partial class DownloadConfirmDialog : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
 
-    private void DownloadButton_Click(object sender, RoutedEventArgs e)
-    {
-        var key = KeyBox.Text.Trim();
-        _resultKey = key.Length > 0 ? key : null;
-        Logs.DebugLogManager($"Download confirmed.{(_resultKey is not null ? $" Key provided." : "")}");
-        DialogResult = true;
-    }
+    private void DownloadButton_Click(object sender, RoutedEventArgs e) => ConfirmDownload();
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {

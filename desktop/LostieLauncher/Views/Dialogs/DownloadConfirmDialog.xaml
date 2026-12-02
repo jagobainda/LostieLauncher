@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
+        xmlns:components="clr-namespace:LostieLauncher.Views.Components"
         xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
         mc:Ignorable="d"
         Height="420"
@@ -159,19 +160,7 @@
                     </StackPanel>
                 </Grid>
 
-                <StackPanel x:Name="KeySection" Margin="0,30,0,0">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                        <iconPacks:PackIconMaterial Kind="Key" Width="12" Height="12"
-                                                   Foreground="{DynamicResource SecondaryFgDimBrush}"
-                                                   VerticalAlignment="Center" />
-                        <TextBlock x:Name="KeyLabel"
-                                   Foreground="{DynamicResource SecondaryFgDimBrush}"
-                                   FontSize="12" Margin="6,0,0,0"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-                    <TextBox x:Name="KeyBox"
-                             Style="{StaticResource KeyBoxStyle}" />
-                </StackPanel>
+                <components:SpecialKeyField x:Name="KeyField" Margin="0,30,0,0" />
             </StackPanel>
         </ScrollViewer>
 

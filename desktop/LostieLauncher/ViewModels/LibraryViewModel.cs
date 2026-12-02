@@ -31,7 +31,6 @@ public partial class LibraryViewModel : ObservableObject
 
     private const string DownloadsFolderName = ".downloads";
 
-    private static readonly Regex KeyFormatRegex = new(@"^[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){4}$", RegexOptions.Compiled);
     private static readonly Regex ArchivoFormatRegex = new(@"^[A-Za-z0-9._-]+\.zip$", RegexOptions.Compiled);
     private static readonly Regex Sha256FormatRegex = new(@"^[A-Fa-f0-9]{64}$", RegexOptions.Compiled);
 
@@ -244,16 +243,9 @@ public partial class LibraryViewModel : ObservableObject
         SpecialVersionConfig? specialConfig = null;
         string url;
 
-        if (!string.IsNullOrEmpty(args.Key))
+        if (args.Key is { } key)
         {
-            if (!KeyFormatRegex.IsMatch(args.Key!))
-            {
-                Logs.InfoLogManager($"Download key rejected for {args.GameId}: invalid format.");
-                CustomMessageBox.Show(strings.DownloadKeyInvalidTitle, strings.DownloadKeyInvalidMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
-                return;
-            }
-
-            var (config, error) = await ResolveSpecialVersionConfigAsync(game, args.Key!, strings, ct);
+            var (config, error) = await ResolveSpecialVersionConfigAsync(game, key, strings, ct);
             if (config is null)
             {
                 if (error is not null)
@@ -263,7 +255,7 @@ public partial class LibraryViewModel : ObservableObject
 
             specialConfig = config;
             args = args with { Version = config.Version };
-            url = $"{_downloadOptions.BaseUrl}/{args.Key}/{config.Archivo}";
+            url = $"{_downloadOptions.BaseUrl}/{key}/{config.Archivo}";
         }
         else
         {
@@ -322,13 +314,6 @@ public partial class LibraryViewModel : ObservableObject
         if (key is null)
         {
             Logs.DebugLogManager($"Special version switch cancelled by user for {args.GameId}.");
-            return;
-        }
-
-        if (!KeyFormatRegex.IsMatch(key))
-        {
-            Logs.InfoLogManager($"Special version key rejected for {args.GameId}: invalid format.");
-            CustomMessageBox.Show(strings.DownloadKeyInvalidTitle, strings.DownloadKeyInvalidMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
             return;
         }
 
