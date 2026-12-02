@@ -398,6 +398,28 @@
                         </Button>
                     </StackPanel>
 
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DownloadStatus, ElementName=Root}" Value="{x:Static models:GameDownloadStatus.VerifyingIntegrity}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DownloadStatus, ElementName=Root}" Value="{x:Static models:GameDownloadStatus.Extracting}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <Button Command="{Binding CancelDownloadCommand, ElementName=Root}"
+                                CommandParameter="{Binding GameId, ElementName=Root}"
+                                Style="{StaticResource CardSecondaryButtonStyle}"
+                                ToolTip="{Binding Strings.BtnCancel, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                            <iconPacks:PackIconMaterial Kind="Close" Width="13" Height="13" VerticalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
+
                     <Button Style="{StaticResource CardDisabledButtonStyle}"
                             Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource DownloadedVisibility}}">
                         <StackPanel Orientation="Horizontal">

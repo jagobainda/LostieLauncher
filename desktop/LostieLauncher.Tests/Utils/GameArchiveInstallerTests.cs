@@ -20,7 +20,7 @@ public class GameArchiveInstallerTests
         var zipPath = root.Combine("demo.zip");
         File.WriteAllBytes(zipPath, TestData.ZipWithSingleEntry());
 
-        await Should.ThrowAsync<IOException>(() => GameArchiveInstaller.ExtractAsync(zipPath, extractDir));
+        await Should.ThrowAsync<IOException>(() => ExtractFileAsync(zipPath, extractDir));
 
         File.ReadAllText(Path.Combine(extractDir, "game.exe")).ShouldBe("v1.0");
         Directory.EnumerateFiles(extractDir).Count().ShouldBe(1);
@@ -40,7 +40,7 @@ public class GameArchiveInstallerTests
         var zipPath = root.Combine("demo.zip");
         File.WriteAllBytes(zipPath, TestData.ZipWithSingleEntry());
 
-        await GameArchiveInstaller.ExtractAsync(zipPath, extractDir);
+        await ExtractFileAsync(zipPath, extractDir);
 
         File.ReadAllText(Path.Combine(extractDir, "game.exe")).ShouldBe("v2.0");
         File.Exists(Path.Combine(extractDir, "stranded.bin")).ShouldBeFalse();
@@ -59,12 +59,90 @@ public class GameArchiveInstallerTests
         var progress = Substitute.For<IProgress<int>>();
         progress.When(p => p.Report(Arg.Any<int>())).Do(c => reports.Add(c.Arg<int>()));
 
-        await GameArchiveInstaller.ExtractAsync(zipPath, root.Combine("Demo"), progress);
+        await ExtractFileAsync(zipPath, root.Combine("Demo"), progress);
 
         reports.First().ShouldBe(0);
         reports.Last().ShouldBe(100);
         reports.ShouldBe(reports.Distinct().Order());
         reports.Count.ShouldBeGreaterThan(10);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_WhenCancelledInsideAnEntry_StopsBeforeTheSwapAndLeavesThePreviousInstall()
+    {
+        using var root = new TempDirectoryFixture("extract-cancel");
+        var extractDir = root.Combine("Demo");
+        Directory.CreateDirectory(extractDir);
+        File.WriteAllText(Path.Combine(extractDir, "game.exe"), "v1.0");
+        var zipPath = root.Combine("demo.zip");
+        File.WriteAllBytes(zipPath, ZipArchiveWithFiles(1, 4 * 1024 * 1024));
+        using var cts = new CancellationTokenSource();
+        var reports = new List<int>();
+        var progress = Substitute.For<IProgress<int>>();
+        progress.When(p => p.Report(Arg.Any<int>())).Do(c =>
+        {
+            reports.Add(c.Arg<int>());
+            if (c.Arg<int>() > 0) cts.Cancel();
+        });
+
+        await Should.ThrowAsync<OperationCanceledException>(() => ExtractFileAsync(zipPath, extractDir, progress, cts.Token));
+
+        reports.Last().ShouldBeLessThan(50);
+        File.ReadAllText(Path.Combine(extractDir, "game.exe")).ShouldBe("v1.0");
+        Directory.Exists(extractDir + ".tmp").ShouldBeFalse();
+        File.Exists(zipPath).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_WhenAPreviousSwapWasInterruptedAndExtractionFails_RestoresTheBackup()
+    {
+        using var root = new TempDirectoryFixture("extract-interrupted-swap-fail");
+        var extractDir = root.Combine("Demo");
+        Directory.CreateDirectory(extractDir + ".old");
+        File.WriteAllText(Path.Combine(extractDir + ".old", "game.exe"), "v1.0");
+        var zipPath = root.Combine("demo.zip");
+        File.WriteAllText(zipPath, "not-a-zip");
+
+        await Should.ThrowAsync<Exception>(() => ExtractFileAsync(zipPath, extractDir));
+
+        File.ReadAllText(Path.Combine(extractDir, "game.exe")).ShouldBe("v1.0");
+        Directory.Exists(extractDir + ".old").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_WhenAPreviousSwapWasInterrupted_InstallsTheNewVersionAndRemovesTheBackup()
+    {
+        using var root = new TempDirectoryFixture("extract-interrupted-swap");
+        var extractDir = root.Combine("Demo");
+        Directory.CreateDirectory(extractDir + ".old");
+        File.WriteAllText(Path.Combine(extractDir + ".old", "game.exe"), "v1.0");
+        var zipPath = root.Combine("demo.zip");
+        File.WriteAllBytes(zipPath, TestData.ZipWithSingleEntry());
+
+        await ExtractFileAsync(zipPath, extractDir);
+
+        File.ReadAllText(Path.Combine(extractDir, "game.exe")).ShouldBe("v2.0");
+        Directory.Exists(extractDir + ".old").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task OpenArchive_WhileOpen_RefusesWritesDeletesAndRenamesOfTheArchive()
+    {
+        using var root = new TempDirectoryFixture("open-archive-share");
+        var zipPath = root.Combine("demo.zip");
+        File.WriteAllBytes(zipPath, TestData.ZipWithSingleEntry());
+
+        await using var archive = GameArchiveInstaller.OpenArchive(zipPath);
+
+        Should.Throw<IOException>(() => new FileStream(zipPath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose());
+        Should.Throw<IOException>(() => File.Delete(zipPath));
+        Should.Throw<IOException>(() => File.Move(zipPath, zipPath + ".moved"));
+    }
+
+    private static async Task ExtractFileAsync(string zipPath, string extractDir, IProgress<int>? progress = null, CancellationToken ct = default)
+    {
+        await using var archive = GameArchiveInstaller.OpenArchive(zipPath);
+        await GameArchiveInstaller.ExtractAsync(archive, extractDir, progress, ct);
     }
 
     private static byte[] ZipArchiveWithFiles(int fileCount, int fileSize)

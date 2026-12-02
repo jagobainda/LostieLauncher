@@ -8,8 +8,11 @@ namespace LostieLauncher.Utils;
 public static class GameArchiveInstaller
 {
     private const long EntryProgressCostBytes = 64 * 1024;
+    private const int BufferSize = 81920;
 
-    public static async Task ExtractAsync(string zipPath, string extractDir, IProgress<int>? progress = null) => await Task.Run(() =>
+    public static FileStream OpenArchive(string zipPath) => new(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize);
+
+    public static async Task ExtractAsync(Stream archiveStream, string extractDir, IProgress<int>? progress = null, CancellationToken ct = default) => await Task.Run(() =>
     {
         var tempDir = extractDir + ".tmp";
         var backupDir = extractDir + ".old";
@@ -17,21 +20,22 @@ public static class GameArchiveInstaller
         if (!DeleteLeftoverDirectory(tempDir))
             throw new IOException($"Could not clear the leftover extraction folder '{tempDir}'.");
 
-        DeleteLeftoverDirectory(backupDir);
+        RestoreInterruptedSwap(backupDir, extractDir);
 
         Directory.CreateDirectory(tempDir);
         try
         {
-            Logs.DebugLogManager($"Extracting archive: {Path.GetFileName(zipPath)}.");
+            Logs.DebugLogManager("Extracting archive.");
             var readerOptions = new ReaderOptions
             {
-                ArchiveEncoding = new ArchiveEncoding { Default = System.Text.Encoding.UTF8 }
+                ArchiveEncoding = new ArchiveEncoding { Default = System.Text.Encoding.UTF8 },
+                LeaveStreamOpen = true
             };
 
             var tempDirFull = Path.GetFullPath(tempDir) + Path.DirectorySeparatorChar;
             var entryCount = 0;
-            using (var stream = File.OpenRead(zipPath))
-            using (var archive = ArchiveFactory.OpenArchive(stream, readerOptions))
+            archiveStream.Position = 0;
+            using (var archive = ArchiveFactory.OpenArchive(archiveStream, readerOptions))
             {
                 var entries = archive.Entries.Where(e => !e.IsDirectory && e.Key is not null).ToList();
                 var totalUnits = entries.Sum(e => Math.Max(e.Size, 0) + EntryProgressCostBytes);
@@ -47,7 +51,7 @@ public static class GameArchiveInstaller
                 }
 
                 Advance(0);
-                var buffer = new byte[81920];
+                var buffer = new byte[BufferSize];
                 foreach (var entry in entries)
                 {
                     var destPath = Path.GetFullPath(Path.Combine(tempDir, entry.Key!));
@@ -59,6 +63,7 @@ public static class GameArchiveInstaller
                     int read;
                     while ((read = entryStream.Read(buffer)) > 0)
                     {
+                        ct.ThrowIfCancellationRequested();
                         outStream.Write(buffer, 0, read);
                         Advance(read);
                     }
@@ -68,9 +73,8 @@ public static class GameArchiveInstaller
             }
             Logs.DebugLogManager($"Temp extraction complete: {entryCount} files.");
 
+            ct.ThrowIfCancellationRequested();
             AtomicSwapDirectories(tempDir, backupDir, extractDir);
-
-            try { File.Delete(zipPath); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
             Logs.DebugLogManager($"Extraction complete: {entryCount} files installed.");
         }
         catch
@@ -78,7 +82,28 @@ public static class GameArchiveInstaller
             DeleteLeftoverDirectory(tempDir);
             throw;
         }
-    });
+    }, ct);
+
+    private static void RestoreInterruptedSwap(string backupDir, string extractDir)
+    {
+        if (!Directory.Exists(backupDir)) return;
+
+        if (Directory.Exists(extractDir))
+        {
+            DeleteLeftoverDirectory(backupDir);
+            return;
+        }
+
+        try
+        {
+            Directory.Move(backupDir, extractDir);
+            Logs.InfoLogManager("Restored the previous installation left behind by an interrupted directory swap.");
+        }
+        catch (Exception ex)
+        {
+            Logs.ErrorLogManager(ex);
+        }
+    }
 
     private static bool DeleteLeftoverDirectory(string path)
     {

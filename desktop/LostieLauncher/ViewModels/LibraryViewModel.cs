@@ -434,6 +434,11 @@ public partial class LibraryViewModel : ObservableObject
             return;
         }
 
+        await TransferAndInstallAsync(session, allowArchiveReuse: true);
+    }
+
+    private async Task TransferAndInstallAsync(DownloadSession session, bool allowArchiveReuse)
+    {
         session.Game.DownloadStatus = GameDownloadStatus.Downloading;
         session.Game.DownloadProgressValue = 0;
         _globalViewModel.IsDownloading = true;
@@ -458,13 +463,16 @@ public partial class LibraryViewModel : ObservableObject
             });
 
             var isSpecial = session.SpecialConfig is not null;
-            Logs.InfoLogManager($"Downloading: {session.Args.GameId} {VersionUtils.FormatDisplayVersion(session.Args.Version)}{(isSpecial ? $" (special: {session.SpecialConfig!.Tipo})" : "")}.");
-            var result = await _downloadService.DownloadAsync(session.Url, session.ZipPath, progress, session.Cts.Token);
+            var reuseArchive = allowArchiveReuse && File.Exists(session.ZipPath);
+            Logs.InfoLogManager($"{(reuseArchive ? "Reusing the downloaded archive" : "Downloading")}: {session.Args.GameId} {VersionUtils.FormatDisplayVersion(session.Args.Version)}{(isSpecial ? $" (special: {session.SpecialConfig!.Tipo})" : "")}.");
+            var result = reuseArchive
+                ? DownloadResult.Succeeded()
+                : await _downloadService.DownloadAsync(session.Url, session.ZipPath, progress, session.Cts.Token);
 
             switch (result.Outcome)
             {
                 case DownloadOutcome.Success:
-                    await HandleDownloadSuccessAsync(session);
+                    await HandleDownloadSuccessAsync(session, reuseArchive);
                     break;
                 case DownloadOutcome.Cancelled:
                     HandleDownloadCancelled(session);
@@ -534,10 +542,10 @@ public partial class LibraryViewModel : ObservableObject
         else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, icon);
     }
 
-    private bool? ShowConfirmDialog(string title, string message, CustomMessageBoxIcon icon) =>
+    private bool? ShowConfirmDialog(string title, string message, CustomMessageBoxIcon icon, CancellationToken cancellationToken = default) =>
         _showConfirmDialog is not null
             ? _showConfirmDialog(title, message)
-            : CustomMessageBox.Show(title, message, CustomMessageBoxButton.YesNo, icon);
+            : CustomMessageBox.Show(title, message, CustomMessageBoxButton.YesNo, icon, cancellationToken: cancellationToken);
 
     private bool CanModifyInstalledGame(string gameName, bool isSpecialVersionSwitch, bool confirmExecutableLock) =>
         _globalViewModel.CanModifyInstalledGame(
@@ -548,31 +556,46 @@ public partial class LibraryViewModel : ObservableObject
             (title, message) => ShowMessageDialog(title, message, CustomMessageBoxIcon.Error),
             (title, message) => ShowConfirmDialog(title, message, CustomMessageBoxIcon.Error));
 
-    private async Task HandleDownloadSuccessAsync(DownloadSession session)
+    private async Task HandleDownloadSuccessAsync(DownloadSession session, bool reusedArchive)
     {
         var extracted = false;
+        var ct = session.Cts?.Token ?? CancellationToken.None;
         try
         {
             Logs.InfoLogManager($"Download complete, extracting: {session.Args.GameId}.");
 
-            if (!await VerifyIntegrityAsync(session.Game, session.ZipPath, session.ExpectedHash))
+            await using (var archive = GameArchiveInstaller.OpenArchive(session.ZipPath))
             {
-                try { File.Delete(session.ZipPath); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
+                if (await VerifyIntegrityAsync(session.Game, archive, session.ExpectedHash, ct))
+                {
+                    session.Game.DownloadStatus = GameDownloadStatus.Extracting;
+                    session.Game.DownloadProgressValue = 0;
+                    session.Game.DownloadRemainingText = string.Empty;
+
+                    await GameArchiveInstaller.ExtractAsync(archive, session.ExtractDir, new Progress<int>(p => session.Game.DownloadProgressValue = p), ct);
+                    extracted = true;
+                }
+            }
+
+            try { File.Delete(session.ZipPath); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
+
+            if (!extracted)
+            {
+                if (reusedArchive)
+                {
+                    Logs.InfoLogManager($"The reused archive for {session.Args.GameId} failed verification; downloading it again.");
+                    await TransferAndInstallAsync(session, allowArchiveReuse: false);
+                    return;
+                }
+
                 Logs.ErrorLogManager(IsWellFormedSha256(session.ExpectedHash)
                     ? $"Hash mismatch for {session.Args.GameId}. Expected: {session.ExpectedHash}"
                     : $"Integrity verification refused for {session.Args.GameId}: no valid SHA-256 available in catalog/config.");
                 ResetDownloadState(session);
                 var strings = SettingsViewModel.Instance.Strings;
-                CustomMessageBox.Show(strings.HashMismatchTitle, strings.HashMismatchMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+                ShowMessageDialog(strings.HashMismatchTitle, strings.HashMismatchMessage, CustomMessageBoxIcon.Error);
                 return;
             }
-
-            session.Game.DownloadStatus = GameDownloadStatus.Extracting;
-            session.Game.DownloadProgressValue = 0;
-            session.Game.DownloadRemainingText = string.Empty;
-
-            await GameArchiveInstaller.ExtractAsync(session.ZipPath, session.ExtractDir, new Progress<int>(p => session.Game.DownloadProgressValue = p));
-            extracted = true;
 
             var tipo = session.SpecialConfig?.Tipo;
             await _contentService.RegisterGameAsync(session.GameGuid, session.GameName, session.Args.Version, tipo);
@@ -582,6 +605,12 @@ public partial class LibraryViewModel : ObservableObject
             RemoveSession(session);
             Logs.InfoLogManager($"Game installed: {session.Args.GameId} {VersionUtils.FormatDisplayVersion(session.Args.Version)}{(tipo is not null ? $" ({tipo})" : "")}.");
             GameInstalled?.Invoke(session.GameName, session.Args.Version, tipo);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            Logs.InfoLogManager($"Installation cancelled: {session.Args.GameId}.");
+            CleanupDownloadFiles(session);
+            ResetDownloadState(session);
         }
         catch (Exception ex)
         {
@@ -639,18 +668,13 @@ public partial class LibraryViewModel : ObservableObject
 
     private static bool IsWellFormedSha256(string? hash) => !string.IsNullOrEmpty(hash) && Sha256FormatRegex.IsMatch(hash);
 
-    internal static async Task<bool> VerifyIntegrityAsync(GameInfo game, string zipPath, string? expectedHash)
+    internal static async Task<bool> VerifyIntegrityAsync(GameInfo game, Stream archive, string? expectedHash, CancellationToken ct = default)
     {
         if (!IsWellFormedSha256(expectedHash)) return false;
 
         game.DownloadStatus = GameDownloadStatus.VerifyingIntegrity;
-        return await Task.Run(() =>
-        {
-            using var sha = SHA256.Create();
-            using var fs = File.OpenRead(zipPath);
-            var actualHash = Convert.ToHexString(sha.ComputeHash(fs));
-            return actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase);
-        });
+        var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(archive, ct));
+        return actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase);
     }
 
     private void HandleDownloadCancelled(DownloadSession session)
@@ -762,12 +786,11 @@ public partial class LibraryViewModel : ObservableObject
         if (game is null) return;
 
         var strings = SettingsViewModel.Instance.Strings;
-        var confirmed = ConfirmDownloadCancellation(game, cancellationToken => CustomMessageBox.Show(
+        var confirmed = ConfirmDownloadCancellation(game, cancellationToken => ShowConfirmDialog(
             strings.CancelDownloadConfirmTitle,
             strings.CancelDownloadConfirmMessage,
-            CustomMessageBoxButton.YesNo,
             CustomMessageBoxIcon.Information,
-            cancellationToken: cancellationToken));
+            cancellationToken));
 
         if (confirmed != true)
         {
@@ -800,13 +823,14 @@ public partial class LibraryViewModel : ObservableObject
 
     internal static bool ConfirmDownloadCancellation(GameInfo game, Func<CancellationToken, bool?> show)
     {
-        bool InTransfer() => game.DownloadStatus is GameDownloadStatus.Downloading or GameDownloadStatus.Paused;
-        if (!InTransfer()) return false;
+        bool IsCancellable() => game.DownloadStatus is GameDownloadStatus.Downloading or GameDownloadStatus.Paused
+            or GameDownloadStatus.VerifyingIntegrity or GameDownloadStatus.Extracting;
+        if (!IsCancellable()) return false;
 
         using var dismissal = new CancellationTokenSource();
         void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(GameInfo.DownloadStatus) && !InTransfer()) dismissal.Cancel();
+            if (e.PropertyName == nameof(GameInfo.DownloadStatus) && !IsCancellable()) dismissal.Cancel();
         }
 
         game.PropertyChanged += OnPropertyChanged;
