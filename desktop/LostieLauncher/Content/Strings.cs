@@ -82,7 +82,8 @@ public interface IStrings
     public string DownloadDialogViewPage { get; }
     public string DownloadDialogNoDescription { get; }
     public string DownloadDialogKey { get; }
-    public string DownloadKeyInvalidTitle { get; }
+    public string ShowKey { get; }
+    public string HideKey { get; }
     public string DownloadKeyInvalidMessage { get; }
     public string DownloadErrorTitle { get; }
     public string DownloadErrorMessage { get; }
@@ -215,7 +216,8 @@ public class Esp : IStrings
     public string DownloadDialogViewPage => "Ver página del juego";
     public string DownloadDialogNoDescription => "Sin descripción disponible.";
     public string DownloadDialogKey => "Clave para versiones especiales (opcional)";
-    public string DownloadKeyInvalidTitle => "Clave no válida";
+    public string ShowKey => "Mostrar clave";
+    public string HideKey => "Ocultar clave";
     public string DownloadKeyInvalidMessage => "El formato de la clave no es válido. Debe seguir el formato XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Error en la descarga";
     public string DownloadErrorMessage => "No se pudo completar la descarga. Por favor, intenta más tarde. Si el problema persiste, abre un issue en el repositorio de GitHub del launcher.";
@@ -348,7 +350,8 @@ public class Eng : IStrings
     public string DownloadDialogViewPage => "View game page";
     public string DownloadDialogNoDescription => "No description available.";
     public string DownloadDialogKey => "Access key for special versions (optional)";
-    public string DownloadKeyInvalidTitle => "Invalid key";
+    public string ShowKey => "Show key";
+    public string HideKey => "Hide key";
     public string DownloadKeyInvalidMessage => "The key format is invalid. It must follow the format XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Download failed";
     public string DownloadErrorMessage => "The download could not be completed. Please try again later. If the problem persists, open an issue in the launcher's GitHub repository.";
@@ -481,7 +484,8 @@ public class Cat : IStrings
     public string DownloadDialogViewPage => "Veure pàgina del joc";
     public string DownloadDialogNoDescription => "Sense descripció disponible.";
     public string DownloadDialogKey => "Clau per a versions especials (opcional)";
-    public string DownloadKeyInvalidTitle => "Clau no vàlida";
+    public string ShowKey => "Mostrar clau";
+    public string HideKey => "Ocultar clau";
     public string DownloadKeyInvalidMessage => "El format de la clau no és vàlid. Ha de tenir el format XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Ha fallat la descàrrega";
     public string DownloadErrorMessage => "No s'ha pogut completar la descàrrega. Si us plau, intenta-ho més tard. Si el problema persisteix, obre un issue al repositori de GitHub del launcher.";
@@ -614,7 +618,8 @@ public class Eus : IStrings
     public string DownloadDialogViewPage => "Jokoaren orria ikusi";
     public string DownloadDialogNoDescription => "Deskribapenik ez.";
     public string DownloadDialogKey => "Bertsio berezietarako gakoa (aukerakoa)";
-    public string DownloadKeyInvalidTitle => "Gako baliogabea";
+    public string ShowKey => "Gakoa erakutsi";
+    public string HideKey => "Gakoa ezkutatu";
     public string DownloadKeyInvalidMessage => "Gakoaren formatua ez da baliozkoa. Formatua XXXX-XXXX-XXXX-XXXX-XXXX izan behar da.";
     public string DownloadErrorTitle => "Deskargetak huts egin du";
     public string DownloadErrorMessage => "Deskargetak ezin izan du osatu. Mesedez, geroago saiatu. Arazoa jarraitzen badu, ireki issue bat launcher-aren GitHub biltegian.";
@@ -747,7 +752,8 @@ public class Gal : IStrings
     public string DownloadDialogViewPage => "Ver páxina do xogo";
     public string DownloadDialogNoDescription => "Sen descrición dispoñible.";
     public string DownloadDialogKey => "Clave para versións especiais (opcional)";
-    public string DownloadKeyInvalidTitle => "Clave non válida";
+    public string ShowKey => "Mostrar clave";
+    public string HideKey => "Ocultar clave";
     public string DownloadKeyInvalidMessage => "O formato da clave non é válido. Debe ter o formato XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Erro na descarga";
     public string DownloadErrorMessage => "Non foi posible completar a descarga. Inténtao de novo máis tarde. Se o problema persiste, abre unha issue no repositorio de GitHub do launcher.";
@@ -880,7 +886,8 @@ public class Por : IStrings
     public string DownloadDialogViewPage => "Ver página do jogo";
     public string DownloadDialogNoDescription => "Sem descrição disponível.";
     public string DownloadDialogKey => "Chave para versões especiais (opcional)";
-    public string DownloadKeyInvalidTitle => "Chave inválida";
+    public string ShowKey => "Mostrar chave";
+    public string HideKey => "Ocultar chave";
     public string DownloadKeyInvalidMessage => "O formato da chave é inválido. Deve seguir o formato XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Falha no download";
     public string DownloadErrorMessage => "O download não pôde ser concluído. Por favor, tente mais tarde. Se o problema persistir, abra uma issue no repositório do launcher no GitHub.";
@@ -1013,7 +1020,8 @@ public class Val : IStrings
     public string DownloadDialogViewPage => "Veure pàgina del joc";
     public string DownloadDialogNoDescription => "Sense descripció disponible.";
     public string DownloadDialogKey => "Clau per a versions especials (opcional)";
-    public string DownloadKeyInvalidTitle => "Clau no vàlida";
+    public string ShowKey => "Mostrar clau";
+    public string HideKey => "Ocultar clau";
     public string DownloadKeyInvalidMessage => "El format de la clau no és vàlid. Ha de tindre el format XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Ha fallat la descàrrega";
     public string DownloadErrorMessage => "No s'ha pogut completar la descàrrega. Si us plau, intenta-ho més tard. Si el problema persisteix, obri un issue en el repositori de GitHub del launcher.";
@@ -1146,7 +1154,8 @@ public class Fra : IStrings
     public string DownloadDialogViewPage => "Voir la page du jeu";
     public string DownloadDialogNoDescription => "Aucune description disponible.";
     public string DownloadDialogKey => "Clé pour les versions spéciales (optionnel)";
-    public string DownloadKeyInvalidTitle => "Clé invalide";
+    public string ShowKey => "Afficher la clé";
+    public string HideKey => "Masquer la clé";
     public string DownloadKeyInvalidMessage => "Le format de la clé est invalide. Il doit suivre le format XXXX-XXXX-XXXX-XXXX-XXXX.";
     public string DownloadErrorTitle => "Échec du téléchargement";
     public string DownloadErrorMessage => "Le téléchargement n'a pas pu être complété. Veuillez réessayer plus tard. Si le problème persiste, ouvrez une issue sur le dépôt GitHub du launcher.";

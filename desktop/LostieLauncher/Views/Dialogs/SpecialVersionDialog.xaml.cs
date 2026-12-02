@@ -14,22 +14,23 @@ public partial class SpecialVersionDialog : Window
 
         TitleText.Text = strings.SpecialVersionDialogTitle;
         DescriptionText.Text = strings.SpecialVersionDialogDescription;
-        KeyLabel.Text = strings.SpecialVersionDialogKeyLabel;
+        KeyField.SetText(strings, strings.SpecialVersionDialogKeyLabel);
         ConfirmButton.Content = strings.BtnConfirm;
         CancelButton.Content = strings.BtnCancel;
 
         KeyboardShortcuts.RegisterDialog(
             this,
-            onConfirm: ConfirmFromShortcut,
+            onConfirm: ConfirmSwitch,
             onCancel: () => DialogResult = false);
+        KeyDialogCapture.Exclude(this);
+        Closed += (_, _) => KeyField.Clear();
     }
 
-    private void ConfirmFromShortcut()
+    private void ConfirmSwitch()
     {
-        var key = KeyBox.Text.Trim();
-        if (key.Length == 0) return;
+        if (!KeyField.TryGetKey(optional: false, out _resultKey)) return;
 
-        _resultKey = key;
+        Logs.DebugLogManager("Special version key confirmed.");
         DialogResult = true;
     }
 
@@ -50,15 +51,7 @@ public partial class SpecialVersionDialog : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
 
-    private void ConfirmButton_Click(object sender, RoutedEventArgs e)
-    {
-        var key = KeyBox.Text.Trim();
-        if (key.Length == 0) return;
-
-        _resultKey = key;
-        Logs.DebugLogManager("Special version key confirmed.");
-        DialogResult = true;
-    }
+    private void ConfirmButton_Click(object sender, RoutedEventArgs e) => ConfirmSwitch();
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
