@@ -106,14 +106,21 @@ public partial class App : Application
 
     private void CompleteStartup()
     {
-        if (!SettingsViewModel.Instance.HasSeenWelcome)
-        {
-            SettingsViewModel.Instance.MarkWelcomeSeen();
-            WelcomeDialog.Show(Services.GetRequiredService<MainWindow>());
-            Logs.InfoLogManager("Welcome dialog shown.");
-        }
+        CompleteWelcomeIfNeeded(
+            SettingsViewModel.Instance.HasSeenWelcome,
+            () => WelcomeDialog.Show(Services.GetRequiredService<MainWindow>()),
+            SettingsViewModel.Instance.MarkWelcomeSeen);
 
         _startupCompleted = true;
+    }
+
+    internal static void CompleteWelcomeIfNeeded(bool hasSeenWelcome, Action showWelcome, Action markWelcomeSeen)
+    {
+        if (hasSeenWelcome) return;
+
+        showWelcome();
+        markWelcomeSeen();
+        Logs.InfoLogManager("Welcome dialog shown.");
     }
 
     private void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)

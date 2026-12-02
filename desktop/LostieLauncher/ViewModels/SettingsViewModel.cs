@@ -256,7 +256,10 @@ public partial class SettingsViewModel : ObservableObject
 
     public void MarkWelcomeSeen()
     {
+        if (_hasSeenWelcome) return;
+
         _hasSeenWelcome = true;
+        OnPropertyChanged(nameof(HasSeenWelcome));
         SaveSettings();
     }
 

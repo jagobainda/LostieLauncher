@@ -6,7 +6,7 @@
         xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
         xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
         mc:Ignorable="d"
-        Height="500"
+        Height="560"
         Width="480"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
