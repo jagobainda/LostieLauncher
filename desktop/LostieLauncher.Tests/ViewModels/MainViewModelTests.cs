@@ -17,11 +17,14 @@ public class MainViewModelTests
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
+    private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
 
     public MainViewModelTests(WpfApplicationFixture _)
     {
         _settingsService.Load().Returns(new AppSettings());
+        _manifestStore.ReadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(InstalledGameManifestLookup.NotFound());
+        _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<InstalledGameManifest>());
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
         _contentService.GetLocalGamesAsync().Returns([]);
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int>());
@@ -36,13 +39,13 @@ public class MainViewModelTests
         _settings = new SettingsViewModel(_settingsService, _startupService, _global, Substitute.For<IUpdateService>(),
             Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
         _library = new LibraryViewModel(_contentService, _settingsService, _downloadService, _global, _downloadOptions,
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), showLibraryDialog);
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), _manifestStore, showLibraryDialog);
         await _library.LibraryLoadedTask;
         _home = backgroundRefreshInterval is { } interval
             ? new HomeViewModel(_contentService, _twitchLiveService, _settings, interval)
             : new HomeViewModel(_contentService, _twitchLiveService, _settings);
         await _home.RefreshAsync();
-        _games = new GamesViewModel(_contentService, _library, _global);
+        _games = new GamesViewModel(_contentService, _library, _global, _manifestStore);
         await _games.RefreshAsync();
         var faqs = new FaqsViewModel(_settings);
         return new MainViewModel(_global, _home, _games, _library, faqs, _settings);
@@ -150,11 +153,11 @@ public class MainViewModelTests
         var settings = new SettingsViewModel(_settingsService, _startupService, global, Substitute.For<IUpdateService>(),
             Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
         var library = new LibraryViewModel(_contentService, _settingsService, _downloadService, global, _downloadOptions,
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), _manifestStore);
         await library.LibraryLoadedTask;
         var home = new HomeViewModel(_contentService, _twitchLiveService, settings);
         await home.RefreshAsync();
-        var games = new GamesViewModel(_contentService, library, global);
+        var games = new GamesViewModel(_contentService, library, global, _manifestStore);
         await games.RefreshAsync();
         var faqs = new FaqsViewModel(settings);
         var vm = new MainViewModel(global, home, games, library, faqs, settings);

@@ -17,6 +17,7 @@ public class LibraryViewModelTests
     private readonly GlobalViewModel _globalViewModel = new();
     private readonly IDownloadLocationService _downloadLocation = Substitute.For<IDownloadLocationService>();
     private readonly IDownloadLocationNotifier _downloadLocationNotifier = Substitute.For<IDownloadLocationNotifier>();
+    private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
 
     public LibraryViewModelTests(WpfApplicationFixture _)
     {
@@ -31,7 +32,7 @@ public class LibraryViewModelTests
     private LibraryViewModel CreateSut(Action<string, string>? showErrorDialog = null, Func<string, string, bool?>? showConfirmDialog = null) => new(
         _contentService, _settingsService,
         _downloadService, _globalViewModel, _downloadOptions,
-        _downloadLocation, _downloadLocationNotifier, showErrorDialog, showConfirmDialog);
+        _downloadLocation, _downloadLocationNotifier, _manifestStore, showErrorDialog, showConfirmDialog);
 
     [Theory]
     [InlineData(GameDownloadStatus.Downloading, false)]
@@ -1765,5 +1766,145 @@ public class LibraryViewModelTests
             _globalViewModel.UntrackRunningGame("Alpha", process);
             process.Kill(entireProcessTree: true);
         }
+    }
+
+    [Fact]
+    public async Task StartSessionAsync_WhenInstallSucceeds_WritesManifestWithExtractedDigests()
+    {
+        InitEnglishStrings();
+        using var root = new TempDirectoryFixture("lib-manifest-write");
+        var zipBytes = TestData.ZipWithSingleEntry();
+        var sha = Convert.ToHexStringLower(SHA256.HashData(zipBytes));
+        var game = TestData.Game(name: "Alpha", version: "1.0.0", sha256: sha);
+        var extractDir = root.Combine("Alpha");
+
+        _settingsService.GetGamesRootDirectory().Returns(root.Path);
+        _contentService.GetGameDirectory("Alpha").Returns(extractDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var dest = ci.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.WriteAllBytes(dest, zipBytes);
+                return Task.FromResult(DownloadResult.Succeeded());
+            });
+
+        InstalledGameManifest? written = null;
+        _manifestStore.WriteAsync(Arg.Do<InstalledGameManifest>(m => written = m), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        await vm.StartSessionAsync(game, new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa), "https://download.test/a.zip", specialConfig: null, isUpdate: false);
+
+        written.ShouldNotBeNull();
+        written.GameId.ShouldBe("alpha");
+        written.Id.ShouldBe(game.Id);
+        written.Name.ShouldBe("Alpha");
+        written.Version.ShouldBe("1.0.0");
+        written.Tipo.ShouldBeNull();
+        written.Files.ShouldContainKey("game.exe");
+        written.Files["game.exe"].LastModifiedUtcTicks.ShouldNotBeNull();
+        await _contentService.Received(1).RegisterGameAsync(game.Id, "Alpha", "1.0.0", null);
+    }
+
+    [Fact]
+    public async Task StartSessionAsync_WhenManifestWriteFails_RollsBackFreshInstallWithoutRegistering()
+    {
+        var strings = InitEnglishStrings();
+        using var root = new TempDirectoryFixture("lib-manifest-fail");
+        var zipBytes = TestData.ZipWithSingleEntry();
+        var sha = Convert.ToHexStringLower(SHA256.HashData(zipBytes));
+        var game = TestData.Game(name: "Alpha", version: "1.0.0", sha256: sha);
+        var extractDir = root.Combine("Alpha");
+
+        _settingsService.GetGamesRootDirectory().Returns(root.Path);
+        _contentService.GetGameDirectory("Alpha").Returns(extractDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var dest = ci.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.WriteAllBytes(dest, zipBytes);
+                return Task.FromResult(DownloadResult.Succeeded());
+            });
+        _manifestStore.WriteAsync(Arg.Any<InstalledGameManifest>(), Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new IOException("Disk full"));
+
+        var dialogs = new List<(string Title, string Message)>();
+        var vm = CreateSut((t, m) => dialogs.Add((t, m)));
+        await vm.LibraryLoadedTask;
+
+        await vm.StartSessionAsync(game, new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa), "https://download.test/a.zip", specialConfig: null, isUpdate: false);
+
+        Directory.Exists(extractDir).ShouldBeFalse();
+        await _contentService.DidNotReceive().RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>());
+        dialogs.ShouldHaveSingleItem();
+        dialogs[0].Title.ShouldBe(strings.InstallationErrorTitle);
+    }
+
+    [Fact]
+    public async Task StartSessionAsync_WhenFreshRegistryWriteFails_RemovesWrittenManifest()
+    {
+        InitEnglishStrings();
+        using var root = new TempDirectoryFixture("lib-registry-fail-manifest");
+        var zipBytes = TestData.ZipWithSingleEntry();
+        var sha = Convert.ToHexStringLower(SHA256.HashData(zipBytes));
+        var game = TestData.Game(name: "Alpha", version: "1.0.0", sha256: sha);
+        var extractDir = root.Combine("Alpha");
+
+        _settingsService.GetGamesRootDirectory().Returns(root.Path);
+        _contentService.GetGameDirectory("Alpha").Returns(extractDir);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var dest = ci.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.WriteAllBytes(dest, zipBytes);
+                return Task.FromResult(DownloadResult.Succeeded());
+            });
+        _contentService.RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>())
+            .Returns<Task>(_ => throw new IOException("Registry locked"));
+
+        var vm = CreateSut((_, _) => { });
+        await vm.LibraryLoadedTask;
+
+        await vm.StartSessionAsync(game, new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa), "https://download.test/a.zip", specialConfig: null, isUpdate: false);
+
+        Directory.Exists(extractDir).ShouldBeFalse();
+        await _manifestStore.Received(1).RemoveAsync("alpha", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ReinstallAsync_RequestsScrollToTargetGameAndClearsPendingTarget()
+    {
+        InitEnglishStrings();
+        var game = TestData.Game(name: "Alpha", version: "1.0.0");
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
+        _globalViewModel.IsDownloading = true;
+
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        string? scrolledTo = null;
+        string? pendingDuringEvent = null;
+        vm.ScrollToGameRequested += id =>
+        {
+            scrolledTo = id;
+            pendingDuringEvent = vm.PendingScrollGameId;
+        };
+
+        await vm.ReinstallAsync(new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa));
+
+        scrolledTo.ShouldBe("alpha");
+        pendingDuringEvent.ShouldBe("alpha");
+        vm.PendingScrollGameId.ShouldBeNull();
     }
 }

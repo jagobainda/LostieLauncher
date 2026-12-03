@@ -21,6 +21,7 @@ public partial class LibraryViewModel : ObservableObject
     private readonly DownloadOptions _downloadOptions;
     private readonly IDownloadLocationService _downloadLocationService;
     private readonly IDownloadLocationNotifier _downloadLocationNotifier;
+    private readonly IInstalledGameManifestStore _manifestStore;
     private readonly Action<string, string>? _showMessageDialog;
     private readonly Func<string, string, bool?>? _showConfirmDialog;
     private readonly TaskCompletionSource _libraryLoadedTcs = new();
@@ -32,7 +33,6 @@ public partial class LibraryViewModel : ObservableObject
     private const string DownloadsFolderName = ".downloads";
 
     private static readonly Regex ArchivoFormatRegex = new(@"^[A-Za-z0-9._-]+\.zip$", RegexOptions.Compiled);
-    private static readonly Regex Sha256FormatRegex = new(@"^[A-Fa-f0-9]{64}$", RegexOptions.Compiled);
 
     public event Action<string, string, string?>? GameInstalled;
     public event Action<string>? ScrollToGameRequested;
@@ -68,15 +68,17 @@ public partial class LibraryViewModel : ObservableObject
 
     public LibraryViewModel(IContentService contentService, ISettingsService settingsService,
         IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
-        IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier)
+        IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
+        IInstalledGameManifestStore manifestStore)
         : this(contentService, settingsService, downloadService, globalViewModel, downloadOptions,
-            downloadLocationService, downloadLocationNotifier, showMessageDialog: null)
+            downloadLocationService, downloadLocationNotifier, manifestStore, showMessageDialog: null)
     {
     }
 
     internal LibraryViewModel(IContentService contentService, ISettingsService settingsService,
         IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
         IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
+        IInstalledGameManifestStore manifestStore,
         Action<string, string>? showMessageDialog, Func<string, string, bool?>? showConfirmDialog = null)
     {
         _contentService = contentService;
@@ -86,6 +88,7 @@ public partial class LibraryViewModel : ObservableObject
         _downloadOptions = downloadOptions;
         _downloadLocationService = downloadLocationService;
         _downloadLocationNotifier = downloadLocationNotifier;
+        _manifestStore = manifestStore;
         _showMessageDialog = showMessageDialog;
         _showConfirmDialog = showConfirmDialog;
         _globalViewModel.PropertyChanged += (_, e) =>
@@ -265,6 +268,20 @@ public partial class LibraryViewModel : ObservableObject
         var downloadType = specialConfig is not null ? $" ({specialConfig.Tipo})" : " (regular)";
         Logs.DebugLogManager($"Starting download session for {args.GameId}{downloadType}.");
         await StartSessionAsync(game, args, url, specialConfig, isUpdate: false);
+    }
+
+    internal async Task ReinstallAsync(GameDownloadArgs args, CancellationToken ct = default)
+    {
+        PendingScrollGameId = args.GameId;
+        ScrollToGameRequested?.Invoke(args.GameId);
+        try
+        {
+            await StartDownloadAsync(args, ct);
+        }
+        finally
+        {
+            PendingScrollGameId = null;
+        }
     }
 
     [RelayCommand]
@@ -544,6 +561,8 @@ public partial class LibraryViewModel : ObservableObject
     private async Task HandleDownloadSuccessAsync(DownloadSession session, bool reusedArchive)
     {
         var extracted = false;
+        var manifestWritten = false;
+        IReadOnlyDictionary<string, InstalledGameFileDigest>? digests = null;
         var ct = session.Cts?.Token ?? CancellationToken.None;
         try
         {
@@ -557,7 +576,7 @@ public partial class LibraryViewModel : ObservableObject
                     session.Game.DownloadProgressValue = 0;
                     session.Game.DownloadRemainingText = string.Empty;
 
-                    await GameArchiveInstaller.ExtractAsync(archive, session.ExtractDir, new Progress<int>(p => session.Game.DownloadProgressValue = p), ct);
+                    digests = await GameArchiveInstaller.ExtractAsync(archive, session.ExtractDir, new Progress<int>(p => session.Game.DownloadProgressValue = p), ct);
                     extracted = true;
                 }
             }
@@ -573,7 +592,7 @@ public partial class LibraryViewModel : ObservableObject
                     return;
                 }
 
-                Logs.ErrorLogManager(IsWellFormedSha256(session.ExpectedHash)
+                Logs.ErrorLogManager(InstalledGameIntegrity.IsValidSha256(session.ExpectedHash)
                     ? $"Hash mismatch for {session.Args.GameId}. Expected: {session.ExpectedHash}"
                     : $"Integrity verification refused for {session.Args.GameId}: no valid SHA-256 available in catalog/config.");
                 ResetDownloadState(session);
@@ -583,6 +602,16 @@ public partial class LibraryViewModel : ObservableObject
             }
 
             var tipo = session.SpecialConfig?.Tipo;
+            var initialManifest = new InstalledGameManifest(
+                session.GameId,
+                session.GameGuid,
+                session.GameName,
+                session.Args.Version,
+                tipo,
+                digests!);
+            var finalManifest = await WithFinalModificationTimesAsync(session.ExtractDir, initialManifest);
+            await _manifestStore.WriteAsync(finalManifest);
+            manifestWritten = true;
             await _contentService.RegisterGameAsync(session.GameGuid, session.GameName, session.Args.Version, tipo);
 
             session.Game.DownloadStatus = GameDownloadStatus.Downloaded;
@@ -601,10 +630,24 @@ public partial class LibraryViewModel : ObservableObject
         {
             Logs.ErrorLogManager(ex);
             var permissionDenied = !extracted && IsExtractionPermissionError(ex, session.ExtractDir);
-            if (extracted && !session.IsUpdate) await TryRollbackExtractedDirectoryAsync(session.ExtractDir);
+            if (extracted && !session.IsUpdate)
+            {
+                await TryRollbackExtractedDirectoryAsync(session.ExtractDir);
+                if (manifestWritten) await _manifestStore.RemoveAsync(session.GameId);
+            }
             ResetDownloadState(session);
             ShowInstallationFailedDialog(permissionDenied);
         }
+    }
+
+    private static async Task<InstalledGameManifest> WithFinalModificationTimesAsync(string extractDir, InstalledGameManifest manifest)
+    {
+        var verification = await InstalledGameIntegrity.VerifyAsync(extractDir, manifest).ConfigureAwait(false);
+        if (verification.IsValid && verification.Manifest is not null)
+            return verification.Manifest;
+
+        Logs.ErrorLogManager($"Installed files of {manifest.GameId} changed after extraction: {verification.FailureReason}.");
+        return manifest;
     }
 
     internal bool IsExtractionPermissionError(Exception ex, string extractDir)
@@ -651,11 +694,9 @@ public partial class LibraryViewModel : ObservableObject
         }
     }
 
-    private static bool IsWellFormedSha256(string? hash) => !string.IsNullOrEmpty(hash) && Sha256FormatRegex.IsMatch(hash);
-
     internal static async Task<bool> VerifyIntegrityAsync(GameInfo game, Stream archive, string? expectedHash, CancellationToken ct = default)
     {
-        if (!IsWellFormedSha256(expectedHash)) return false;
+        if (!InstalledGameIntegrity.IsValidSha256(expectedHash)) return false;
 
         game.DownloadStatus = GameDownloadStatus.VerifyingIntegrity;
         var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(archive, ct));
@@ -743,7 +784,7 @@ public partial class LibraryViewModel : ObservableObject
     }
 
     internal static bool IsValidSpecialVersionConfig(SpecialVersionConfig config) => ArchivoFormatRegex.IsMatch(config.Archivo) &&
-        IsWellFormedSha256(config.Sha256) &&
+        InstalledGameIntegrity.IsValidSha256(config.Sha256) &&
         !string.IsNullOrWhiteSpace(config.Version);
 
     internal static (string Title, string Message)? GetSpecialVersionConfigErrorMessage(SpecialVersionConfigOutcome outcome, IStrings strings) => outcome switch

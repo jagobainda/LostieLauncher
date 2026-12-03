@@ -52,6 +52,7 @@
                             HasUpdate="{Binding HasUpdate}"
                             UpdateVersion="{Binding UpdateVersion}"
                             IsUpdating="{Binding IsUpdating}"
+                            IsLaunching="{Binding IsLaunching}"
                             DownloadStatus="{Binding DownloadStatus}"
                             DownloadProgress="{Binding DownloadProgressValue}"
                             DownloadSpeedText="{Binding DownloadSpeedText}"

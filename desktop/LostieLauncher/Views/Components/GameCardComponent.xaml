@@ -17,7 +17,6 @@
         <converters:EnumToVisibilityConverter x:Key="DownloadedVisibility" TargetValue="Downloaded" />
         <converters:EnumToVisibilityConverter x:Key="UpdateAvailableVisibility" TargetValue="UpdateAvailable" />
         <converters:EnumToVisibilityConverter x:Key="ExtractingVisibility" TargetValue="Extracting" />
-        <converters:EnumToVisibilityConverter x:Key="VerifyingIntegrityVisibility" TargetValue="VerifyingIntegrity" />
 
         <Style x:Key="CardAccentButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource PrimaryFgBrush}" />
@@ -101,13 +100,27 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ProgressBar">
-                        <Grid x:Name="PART_Track">
+                        <Grid x:Name="PART_Track" ClipToBounds="True">
                             <Border Background="{DynamicResource OverlayLightBrush}" CornerRadius="2" />
                             <Border x:Name="PART_Indicator"
                                     Background="{DynamicResource PrimaryFgBrush}"
                                     CornerRadius="2"
-                                    HorizontalAlignment="Left" />
+                                    HorizontalAlignment="Left"
+                                    ClipToBounds="True">
+                                <Border x:Name="PART_GlowRect"
+                                        Width="120"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource PrimaryFgBrush}"
+                                        CornerRadius="2"
+                                        Visibility="Collapsed" />
+                            </Border>
                         </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsIndeterminate" Value="True">
+                                <Setter TargetName="PART_Indicator" Property="Background" Value="Transparent" />
+                                <Setter TargetName="PART_GlowRect" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -280,14 +293,26 @@
                                         <DataTrigger Binding="{Binding DownloadStatus, ElementName=Root}" Value="{x:Static models:GameDownloadStatus.VerifyingIntegrity}">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsLaunching, ElementName=Root}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
 
                     <ProgressBar Height="4"
                                  Minimum="0" Maximum="100"
-                                 Value="{Binding DownloadProgress, ElementName=Root}"
-                                 Style="{StaticResource DownloadProgressBarStyle}" />
+                                 Value="{Binding DownloadProgress, ElementName=Root}">
+                        <ProgressBar.Style>
+                            <Style TargetType="ProgressBar" BasedOn="{StaticResource DownloadProgressBarStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLaunching, ElementName=Root}" Value="True">
+                                        <Setter Property="IsIndeterminate" Value="True" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ProgressBar.Style>
+                    </ProgressBar>
 
                     <Grid Margin="0,3,0,0">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -298,6 +323,9 @@
                                         <Setter Property="Visibility" Value="Visible" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding DownloadStatus, ElementName=Root}" Value="{x:Static models:GameDownloadStatus.VerifyingIntegrity}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsLaunching, ElementName=Root}" Value="True">
                                                 <Setter Property="Visibility" Value="Collapsed" />
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -312,8 +340,21 @@
                                        Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11" Margin="4,0,0,0"
                                        Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource ExtractingVisibility}}" />
                             <TextBlock Text="{Binding Strings.StatusVerifying, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
-                                       Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11"
-                                       Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource VerifyingIntegrityVisibility}}" />
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DownloadStatus, ElementName=Root}" Value="{x:Static models:GameDownloadStatus.VerifyingIntegrity}">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsLaunching, ElementName=Root}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </StackPanel>
                         <TextBlock Text="{Binding DownloadSpeedText, ElementName=Root}"
                                    Foreground="{DynamicResource SecondaryFgDimBrush}"
@@ -463,6 +504,9 @@
                                 <Style TargetType="Button" BasedOn="{StaticResource CardAccentButtonStyle}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsUpdating, ElementName=Root}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsLaunching, ElementName=Root}" Value="True">
                                             <Setter Property="IsEnabled" Value="False" />
                                         </DataTrigger>
                                         <MultiDataTrigger>

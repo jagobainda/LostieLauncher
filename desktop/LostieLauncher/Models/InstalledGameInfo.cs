@@ -21,6 +21,9 @@ public partial class InstalledGameInfo : ObservableObject
     public partial bool IsUpdating { get; set; }
 
     [ObservableProperty]
+    public partial bool IsLaunching { get; set; }
+
+    [ObservableProperty]
     public partial GameDownloadStatus DownloadStatus { get; set; } = GameDownloadStatus.Downloaded;
 
     [ObservableProperty]

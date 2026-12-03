@@ -1,4 +1,7 @@
+using LostieLauncher.Models;
 using LostieLauncher.Utils;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace LostieLauncher.Tests.Utils;
 
@@ -139,10 +142,39 @@ public class GameArchiveInstallerTests
         Should.Throw<IOException>(() => File.Move(zipPath, zipPath + ".moved"));
     }
 
-    private static async Task ExtractFileAsync(string zipPath, string extractDir, IProgress<int>? progress = null, CancellationToken ct = default)
+    [Fact]
+    public async Task ExtractAsync_ReturnsAccurateDigestsForExtractedEntries()
+    {
+        using var root = new TempDirectoryFixture("extract-digests");
+        var extractDir = root.Combine("Demo");
+        var zipPath = root.Combine("demo.zip");
+        using (var buffer = new MemoryStream())
+        {
+            using (var zip = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using (var exe = zip.CreateEntry("Game.exe").Open())
+                    exe.Write(Encoding.UTF8.GetBytes("exe-bytes"));
+                using (var data = zip.CreateEntry("Data/Map001.rxdata").Open())
+                    data.Write(Encoding.UTF8.GetBytes("map-data-bytes"));
+            }
+            File.WriteAllBytes(zipPath, buffer.ToArray());
+        }
+
+        var digests = await ExtractFileAsync(zipPath, extractDir);
+
+        digests.Count.ShouldBe(2);
+        digests["Game.exe"].Size.ShouldBe(9);
+        digests["Game.exe"].Sha256.ShouldBe(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("exe-bytes"))));
+        digests["Game.exe"].LastModifiedUtcTicks.ShouldNotBeNull();
+        digests["Data/Map001.rxdata"].Size.ShouldBe(14);
+        digests["Data/Map001.rxdata"].Sha256.ShouldBe(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("map-data-bytes"))));
+        digests["Data/Map001.rxdata"].LastModifiedUtcTicks.ShouldNotBeNull();
+    }
+
+    private static async Task<IReadOnlyDictionary<string, InstalledGameFileDigest>> ExtractFileAsync(string zipPath, string extractDir, IProgress<int>? progress = null, CancellationToken ct = default)
     {
         await using var archive = GameArchiveInstaller.OpenArchive(zipPath);
-        await GameArchiveInstaller.ExtractAsync(archive, extractDir, progress, ct);
+        return await GameArchiveInstaller.ExtractAsync(archive, extractDir, progress, ct);
     }
 
     private static byte[] ZipArchiveWithFiles(int fileCount, int fileSize)
