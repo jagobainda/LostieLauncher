@@ -101,6 +101,8 @@ public interface IStrings
     public string GameExeNotFoundMessage { get; }
     public string HashMismatchTitle { get; }
     public string HashMismatchMessage { get; }
+    public string GameIntegrityMismatchMessage { get; }
+    public string GameIntegrityMismatchReinstallMessage { get; }
     public string WelcomeDialogTitle { get; }
     public string WelcomeDialogDescription { get; }
     public string WelcomeDialogContinue { get; }
@@ -235,6 +237,8 @@ public class Esp : IStrings
     public string GameExeNotFoundMessage => "No se encontró el ejecutable del juego. Intenta reinstalarlo.";
     public string HashMismatchTitle => "Error de integridad";
     public string HashMismatchMessage => "El archivo descargado está dañado o ha sido modificado. Por favor, intenta de nuevo. Si el problema persiste, abre un issue en el repositorio de GitHub del launcher.";
+    public string GameIntegrityMismatchMessage => "Los archivos de {0} han sido modificados o están dañados, así que no se puede abrir. Reinstálalo para poder volver a jugar.";
+    public string GameIntegrityMismatchReinstallMessage => "Los archivos de {0} han sido modificados o están dañados, así que no se puede abrir. ¿Quieres reinstalarlo ahora?";
     public string WelcomeDialogTitle => "¡Bienvenido al Lostie Launcher!";
     public string WelcomeDialogDescription => "Descarga, actualiza y juega tus títulos favoritos en un solo lugar. Simple, rápido y sin complicaciones.\n\nSin cuentas, analíticas ni rastreo. Al usar el lanzador se realizan peticiones a nuestros servidores (incluyendo la clave si descargas una versión especial) y a Twitch para comprobar si el canal está en directo, donde cada servicio recibe los datos técnicos de conexión como tu dirección IP. Los registros de diagnóstico se guardan solo en tu equipo durante un máximo de 6 meses.\n\nEste proyecto es opensource. ¿Dudas sobre cómo funciona? Consulta el código fuente";
     public string WelcomeDialogContinue => "Continuar";
@@ -369,6 +373,8 @@ public class Eng : IStrings
     public string GameExeNotFoundMessage => "The game executable was not found. Try reinstalling the game.";
     public string HashMismatchTitle => "Integrity error";
     public string HashMismatchMessage => "The downloaded file is corrupted or has been tampered with. Please try again. If the problem persists, open an issue in the launcher's GitHub repository.";
+    public string GameIntegrityMismatchMessage => "The files of {0} have been modified or are corrupted, so it cannot be launched. Reinstall it to play again.";
+    public string GameIntegrityMismatchReinstallMessage => "The files of {0} have been modified or are corrupted, so it cannot be launched. Do you want to reinstall it now?";
     public string WelcomeDialogTitle => "Welcome to Lostie Launcher!";
     public string WelcomeDialogDescription => "Download, update, and play your favorite games in one place. Simple, fast, and hassle-free.\n\nNo accounts, analytics, or tracking. Using the launcher sends requests to our servers (including the key if you download a special version) and to Twitch to check whether the channel is live, where each service receives technical connection data such as your IP address. Diagnostic logs are stored only on your computer for up to 6 months.\n\nThis project is open source. Questions about how it works? Check the source code";
     public string WelcomeDialogContinue => "Continue";
@@ -503,6 +509,8 @@ public class Cat : IStrings
     public string GameExeNotFoundMessage => "No s'ha trobat l'executable del joc. Prova a reinstal·lar-lo.";
     public string HashMismatchTitle => "Error d'integritat";
     public string HashMismatchMessage => "El fitxer descarregat està danyat o ha estat modificat. Si us plau, intenta-ho de nou. Si el problema persisteix, obre un issue al repositori de GitHub del launcher.";
+    public string GameIntegrityMismatchMessage => "Els fitxers de {0} han estat modificats o estan danyats, així que no es pot obrir. Reinstal·la'l per tornar a jugar.";
+    public string GameIntegrityMismatchReinstallMessage => "Els fitxers de {0} han estat modificats o estan danyats, així que no es pot obrir. Vols reinstal·lar-lo ara?";
     public string WelcomeDialogTitle => "Benvingut al Lostie Launcher!";
     public string WelcomeDialogDescription => "Descarrega, actualitza i juga els teus jocs favorits en un sol lloc. Simple, ràpid i sense complicacions.\n\nSense comptes, analítiques ni seguiment. En fer servir el llançador es fan peticions als nostres servidors (incloent-hi la clau si descarregues una versió especial) i a Twitch per comprovar si el canal és en directe, on cada servei rep les dades tècniques de connexió com la teva adreça IP. Els registres de diagnòstic es guarden només al teu equip durant un màxim de 6 mesos.\n\nAquest projecte és opensource. Dubtes sobre com funciona? Consulta el codi font";
     public string WelcomeDialogContinue => "Continuar";
@@ -637,6 +645,8 @@ public class Eus : IStrings
     public string GameExeNotFoundMessage => "Jokoaren exekutagarria ez da aurkitu. Saiatu berrinstalatzea.";
     public string HashMismatchTitle => "Osotasun errorea";
     public string HashMismatchMessage => "Deskargatutako fitxategia hondatuta edo aldatuta dago. Mesedez, saiatu berriro. Arazoa jarraitzen badu, ireki issue bat launcher-aren GitHub biltegian.";
+    public string GameIntegrityMismatchMessage => "{0} jokoaren fitxategiak aldatuta edo hondatuta daude, beraz ezin da ireki. Berrinstalatu berriro jolasteko.";
+    public string GameIntegrityMismatchReinstallMessage => "{0} jokoaren fitxategiak aldatuta edo hondatuta daude, beraz ezin da ireki. Orain berrinstalatu nahi duzu?";
     public string WelcomeDialogTitle => "Ongi etorri Lostie Launcher-era!";
     public string WelcomeDialogDescription => "Deskargatu, eguneratu eta jolastu zure joko gogokoak leku batean. Sinplea, azkarra eta konplikazio gabe.\n\nKonturik, analitikarik eta jarraipenik gabe. Launcher-a erabiltzean eskaerak egiten zaizkie gure zerbitzariei (bertsio berezi bat deskargatzean gakoa barne) eta Twitch-i kanala zuzenean dagoen egiaztatzeko, eta zerbitzu bakoitzak konexio-datu teknikoak jasotzen ditu, hala nola zure IP helbidea. Diagnostiko-erregistroak zure ordenagailuan soilik gordetzen dira gehienez 6 hilabetez.\n\nProiektu hau opensource. Zalantzak nola funtzionatzen duen jakin nahi? Bilatu iturburu kodea";
     public string WelcomeDialogContinue => "Jarraitu";
@@ -771,6 +781,8 @@ public class Gal : IStrings
     public string GameExeNotFoundMessage => "Non se atopou o executable do xogo. Intenta reinstalalo.";
     public string HashMismatchTitle => "Erro de integridade";
     public string HashMismatchMessage => "O ficheiro descargado está danado ou foi modificado. Por favor, téntao de novo. Se o problema persiste, abre unha issue no repositorio de GitHub do launcher.";
+    public string GameIntegrityMismatchMessage => "Os ficheiros de {0} foron modificados ou están danados, así que non se pode abrir. Reinstálao para volver xogar.";
+    public string GameIntegrityMismatchReinstallMessage => "Os ficheiros de {0} foron modificados ou están danados, así que non se pode abrir. Queres reinstalalo agora?";
     public string WelcomeDialogTitle => "Benvido ao Lostie Launcher!";
     public string WelcomeDialogDescription => "Descarga, actualiza e xoga os teus xogos favoritos nun só lugar. Simple, rápido e sen complicacións.\n\nSen contas, analíticas nin rastrexo. Ao usar o lanzador realízanse peticións aos nosos servidores (incluíndo a clave se descargas unha versión especial) e a Twitch para comprobar se a canle está en directo, onde cada servizo recibe os datos técnicos de conexión como o teu enderezo IP. Os rexistros de diagnóstico gárdanse só no teu equipo durante un máximo de 6 meses.\n\nEste proxecto é opensource. Dúbidas sobre como funciona? Consulta o código fonte";
     public string WelcomeDialogContinue => "Continuar";
@@ -905,6 +917,8 @@ public class Por : IStrings
     public string GameExeNotFoundMessage => "O executável do jogo não foi encontrado. Tente reinstalá-lo.";
     public string HashMismatchTitle => "Erro de integridade";
     public string HashMismatchMessage => "O arquivo baixado está corrompido ou foi modificado. Por favor, tente novamente. Se o problema persistir, abra uma issue no repositório do launcher no GitHub.";
+    public string GameIntegrityMismatchMessage => "Os arquivos de {0} foram modificados ou estão corrompidos, portanto não é possível abri-lo. Reinstale-o para jogar novamente.";
+    public string GameIntegrityMismatchReinstallMessage => "Os arquivos de {0} foram modificados ou estão corrompidos, portanto não é possível abri-lo. Deseja reinstalá-lo agora?";
     public string WelcomeDialogTitle => "Bem-vindo ao Lostie Launcher!";
     public string WelcomeDialogDescription => "Baixe, atualize e jogue seus jogos favoritos em um único lugar. Simples, rápido e sem complicações.\n\nSem contas, análises nem rastreamento. Ao usar o launcher, são feitas solicitações aos nossos servidores (incluindo a chave ao baixar uma versão especial) e à Twitch para verificar se o canal está ao vivo, onde cada serviço recebe os dados técnicos de conexão, como o seu endereço IP. Os registros de diagnóstico ficam salvos apenas no seu computador por no máximo 6 meses.\n\nEste projeto é open source. Dúvidas sobre como funciona? Consulte o código-fonte";
     public string WelcomeDialogContinue => "Continuar";
@@ -1039,6 +1053,8 @@ public class Val : IStrings
     public string GameExeNotFoundMessage => "No s'ha trobat l'executable del joc. Prova a reinstal·lar-lo.";
     public string HashMismatchTitle => "Error d'integritat";
     public string HashMismatchMessage => "El fitxer descarregat està danyat o ha sigut modificat. Si us plau, intenta-ho de nou. Si el problema persisteix, obri un issue en el repositori de GitHub del launcher.";
+    public string GameIntegrityMismatchMessage => "Els fitxers de {0} han sigut modificats o estan danyats, així que no es pot obrir. Reinstal·la'l per a tornar a jugar.";
+    public string GameIntegrityMismatchReinstallMessage => "Els fitxers de {0} han sigut modificats o estan danyats, així que no es pot obrir. Vols reinstal·lar-lo ara?";
     public string WelcomeDialogTitle => "Benvingut al Lostie Launcher!";
     public string WelcomeDialogDescription => "Descarrega, actualitza i juga els teus jocs favorits en un sol lloc. Simple, ràpid i sense complicacions.\n\nSense comptes, analítiques ni seguiment. En utilitzar el llançador es fan peticions als nostres servidors (incloent-hi la clau si descarregues una versió especial) i a Twitch per a comprovar si el canal està en directe, on cada servici rep les dades tècniques de connexió com la teua adreça IP. Els registres de diagnòstic es guarden només en el teu equip durant un màxim de 6 mesos.\n\nEst projecte és opensource. Dubtes sobre com funciona? Consulta el codi font";
     public string WelcomeDialogContinue => "Continuar";
@@ -1173,6 +1189,8 @@ public class Fra : IStrings
     public string GameExeNotFoundMessage => "L'exécutable du jeu est introuvable. Essayez de le réinstaller.";
     public string HashMismatchTitle => "Erreur d'intégrité";
     public string HashMismatchMessage => "Le fichier téléchargé est corrompu ou a été modifié. Veuillez réessayer. Si le problème persiste, ouvrez une issue sur le dépôt GitHub du launcher.";
+    public string GameIntegrityMismatchMessage => "Les fichiers de {0} ont été modifiés ou sont corrompus, il ne peut donc pas être lancé. Réinstallez-le pour rejouer.";
+    public string GameIntegrityMismatchReinstallMessage => "Les fichiers de {0} ont été modifiés ou sont corrompus, il ne peut donc pas être lancé. Voulez-vous le réinstaller maintenant ?";
     public string WelcomeDialogTitle => "Bienvenue dans Lostie Launcher !";
     public string WelcomeDialogDescription => "Téléchargez, mettez à jour et jouez à vos jeux préférés en un seul endroit. Simple, rapide et sans tracas.\n\nSans compte, ni analyse, ni suivi. L'utilisation du launcher envoie des requêtes à nos serveurs (y compris la clé si vous téléchargez une version spéciale) et à Twitch pour vérifier si la chaîne est en direct, où chaque service reçoit les données techniques de connexion telles que votre adresse IP. Les journaux de diagnostic sont conservés uniquement sur votre ordinateur pendant 6 mois maximum.\n\nCe projet est open source. Des questions sur le fonctionnement ? Consultez le code source";
     public string WelcomeDialogContinue => "Continuer";

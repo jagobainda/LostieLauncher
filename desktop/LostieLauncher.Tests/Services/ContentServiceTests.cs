@@ -8,6 +8,7 @@ public class ContentServiceTests : IDisposable
     private readonly TempDirectoryFixture _temp = new("content-service");
     private readonly HttpClientFactoryStub _httpFactory = new();
     private readonly ISettingsService _settings = Substitute.For<ISettingsService>();
+    private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
     private readonly ContentOptions _options = new(
         ContentEndpoint: "https://content.test/list.json",
         NotificationsEndpoint: "https://content.test/notifications.json",
@@ -17,9 +18,10 @@ public class ContentServiceTests : IDisposable
     {
         _settings.GetGamesRootDirectory().Returns(_temp.Path);
         _settings.Load().Returns(TestData.AppSettings(language: AppLanguage.Esp, downloadDirectory: _temp.Path));
+        _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<InstalledGameManifest>());
     }
 
-    private ContentService CreateSut() => new(_httpFactory, _options, _settings);
+    private ContentService CreateSut() => new(_httpFactory, _options, _settings, _manifestStore);
 
     public void Dispose() => _temp.Dispose();
 
@@ -996,6 +998,48 @@ public class ContentServiceTests : IDisposable
         content.News.ShouldHaveSingleItem();
         content.News[0].Title.ShouldBe("Actualizada");
         content.IsStale.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task GetLocalGamesAsync_WhenRegistryIsTampered_PrefersInternalManifestMetadata()
+    {
+        var id = Guid.NewGuid();
+        var tamperedJson = $$"""
+        [
+          {"id":"{{id}}","nombre":"Demo","version":"999","tipo":"tampered"}
+        ]
+        """;
+        await File.WriteAllTextAsync(Path.Combine(_temp.Path, "local_games.json"), tamperedJson);
+        _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns([
+            new InstalledGameManifest("demo", id, "Demo", "1.0.0", null, new Dictionary<string, InstalledGameFileDigest>())
+        ]);
+        var sut = CreateSut();
+
+        var games = await sut.GetLocalGamesAsync();
+
+        games.ShouldHaveSingleItem();
+        games[0].Id.ShouldBe(id);
+        games[0].Version.ShouldBe("1.0.0");
+        games[0].Tipo.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetLocalGamesAsync_WhenRegistryIsMissingOrCorrupt_RecoversManifestedGameWhoseDirectoryExists()
+    {
+        var id = Guid.NewGuid();
+        Directory.CreateDirectory(Path.Combine(_temp.Path, "Present Game"));
+        await File.WriteAllTextAsync(Path.Combine(_temp.Path, "local_games.json"), "{corrupt");
+        _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns([
+            new InstalledGameManifest("present-game", id, "Present Game", "1.2.0", null, new Dictionary<string, InstalledGameFileDigest>()),
+            new InstalledGameManifest("deleted-game", Guid.NewGuid(), "Deleted Game", "1.0.0", null, new Dictionary<string, InstalledGameFileDigest>())
+        ]);
+        var sut = CreateSut();
+
+        var games = await sut.GetLocalGamesAsync();
+
+        games.ShouldHaveSingleItem();
+        games[0].Nombre.ShouldBe("Present Game");
+        games[0].Version.ShouldBe("1.2.0");
     }
 
     private void RespondWithSingleNewsItem(Func<bool> isFailing, Func<string> title) =>

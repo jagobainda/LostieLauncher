@@ -3,6 +3,7 @@ using LostieLauncher.Services;
 using LostieLauncher.ViewModels;
 using LostieLauncher.Views;
 using Microsoft.Extensions.DependencyInjection;
+using System.IO;
 using System.Net.Http;
 
 namespace LostieLauncher.Core;
@@ -32,9 +33,12 @@ public static class DependencyInjection
         services.AddSingleton(new DownloadOptions(BaseUrl: DownloadBaseUrl));
         services.AddSingleton(new UpdateOptions(FeedUrl: UpdateFeedUrl));
         services.AddSingleton(new TwitchLiveOptions(PreviewUrl: TwitchPreviewUrl));
+        services.AddSingleton(new InstalledGameManifestOptions(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LostieLauncher", "manifests")));
 
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<IWindowsStartupService, WindowsStartupService>();
+        services.AddSingleton<IInstalledGameManifestStore, FileInstalledGameManifestStore>();
         services.AddSingleton<IContentService, ContentService>();
         services.AddSingleton<IDownloadService, DownloadService>();
         services.AddSingleton<IDownloadLocationService, DownloadLocationService>();

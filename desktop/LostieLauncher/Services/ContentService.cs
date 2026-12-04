@@ -20,11 +20,16 @@ public interface IContentService
     public Task<Dictionary<Guid, int>> GetAllPlaytimesAsync();
 }
 
-public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions contentOptions, ISettingsService settingsService) : IContentService
+public class ContentService(
+    IHttpClientFactory httpClientFactory,
+    ContentOptions contentOptions,
+    ISettingsService settingsService,
+    IInstalledGameManifestStore manifestStore) : IContentService
 {
     private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
     private readonly ContentOptions _contentOptions = contentOptions;
     private readonly ISettingsService _settingsService = settingsService;
+    private readonly IInstalledGameManifestStore _manifestStore = manifestStore;
     private const string LocalGamesFileName = "local_games.json";
     private const string PlaytimeFileName = "playtime.json";
     private readonly SemaphoreSlim _homeContentGate = new(1, 1);
@@ -305,6 +310,22 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
 
     public async Task<List<LocalGameInfo>> GetLocalGamesAsync()
     {
+        var registryGames = await ReadLocalGamesRegistryAsync().ConfigureAwait(false);
+        var manifests = await _manifestStore.ReadAllAsync().ConfigureAwait(false);
+        var reconciled = InstalledGameIntegrity.ReconcileInstalledGames(
+            registryGames,
+            manifests,
+            SafeGameDirectoryExists,
+            (manifest, entry) => Logs.InfoLogManager(
+                $"Local registry entry for {manifest.GameId} ({entry.Version}, tipo={entry.Tipo ?? "none"}) " +
+                $"differed from the internal manifest ({manifest.Version}, tipo={manifest.Tipo ?? "none"}); " +
+                "using trusted manifest metadata."));
+        Logs.DebugLogManager($"Local games registry loaded: {reconciled.Count} games.");
+        return reconciled;
+    }
+
+    private async Task<List<LocalGameInfo>> ReadLocalGamesRegistryAsync()
+    {
         await LocalGamesFileLock.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -314,10 +335,7 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
             if (!File.Exists(path)) return [];
 
             var json = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-            var games = JsonSerializer.Deserialize<List<LocalGameInfo>>(json, JsonOptions) ?? [];
-            var deduplicated = DeduplicateLocalGames(games);
-            Logs.DebugLogManager($"Local games registry loaded: {deduplicated.Count} games.");
-            return deduplicated;
+            return JsonSerializer.Deserialize<List<LocalGameInfo>>(json, JsonOptions) ?? [];
         }
         catch (Exception ex)
         {
@@ -327,27 +345,17 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
         finally { LocalGamesFileLock.Release(); }
     }
 
-    private static List<LocalGameInfo> DeduplicateLocalGames(List<LocalGameInfo> games)
+    private bool SafeGameDirectoryExists(string gameName)
     {
-        var seenIds = new HashSet<Guid>();
-        var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var deduplicated = new List<LocalGameInfo>(games.Count);
-
-        foreach (var game in games)
+        try
         {
-            if (game is null) continue;
-
-            var isDuplicate = game.Id != Guid.Empty ? !seenIds.Add(game.Id) : !seenNames.Add(game.Nombre ?? string.Empty);
-            if (isDuplicate)
-            {
-                Logs.InfoLogManager($"Skipping duplicate local game entry: '{game.Nombre}' (id: {game.Id}).");
-                continue;
-            }
-
-            deduplicated.Add(game);
+            return Directory.Exists(GetGameDirectory(gameName));
         }
-
-        return deduplicated;
+        catch (Exception ex)
+        {
+            Logs.ErrorLogManager(ex);
+            return false;
+        }
     }
 
     public string GetGameDirectory(string gameName)
@@ -382,7 +390,7 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
             games.RemoveAll(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
             games.Add(new LocalGameInfo { Id = gameId, Nombre = gameName, Version = version, Tipo = tipo });
 
-            await WriteAllTextAtomicAsync(path, JsonSerializer.Serialize(games, JsonOptions)).ConfigureAwait(false);
+            await AtomicFileWriter.WriteAllTextAsync(path, JsonSerializer.Serialize(games, JsonOptions)).ConfigureAwait(false);
             Logs.InfoLogManager($"Game registered in local registry: {gameName} {VersionUtils.FormatDisplayVersion(version)}{(tipo is not null ? $" ({tipo})" : "")}.");
         }
         finally { LocalGamesFileLock.Release(); }
@@ -401,7 +409,7 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
             var json = await File.ReadAllTextAsync(path).ConfigureAwait(false);
             var games = JsonSerializer.Deserialize<List<LocalGameInfo>>(json, JsonOptions) ?? [];
             List<LocalGameInfo> updated = [.. games.Where(g => !string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase))];
-            await WriteAllTextAtomicAsync(path, JsonSerializer.Serialize(updated, JsonOptions)).ConfigureAwait(false);
+            await AtomicFileWriter.WriteAllTextAsync(path, JsonSerializer.Serialize(updated, JsonOptions)).ConfigureAwait(false);
             Logs.InfoLogManager($"Game removed from registry: {gameName}.");
         }
         finally { LocalGamesFileLock.Release(); }
@@ -434,26 +442,11 @@ public class ContentService(IHttpClientFactory httpClientFactory, ContentOptions
                 records.Add(new PlaytimeRecord { Id = gameId, PlaytimeMinutes = minutes });
 
             Directory.CreateDirectory(gamesRoot);
-            await WriteAllTextAtomicAsync(path, JsonSerializer.Serialize(records, JsonOptions)).ConfigureAwait(false);
+            await AtomicFileWriter.WriteAllTextAsync(path, JsonSerializer.Serialize(records, JsonOptions)).ConfigureAwait(false);
             Logs.DebugLogManager($"Playtime recorded: {minutes} min for game id {gameId}.");
         }
         catch (Exception ex) { Logs.ErrorLogManager(ex); }
         finally { PlaytimeFileLock.Release(); }
-    }
-
-    private static async Task WriteAllTextAtomicAsync(string path, string content)
-    {
-        var tempPath = path + ".tmp";
-        try
-        {
-            await File.WriteAllTextAsync(tempPath, content).ConfigureAwait(false);
-            File.Move(tempPath, path, overwrite: true);
-        }
-        catch
-        {
-            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-            throw;
-        }
     }
 
     public async Task<Dictionary<Guid, int>> GetAllPlaytimesAsync()

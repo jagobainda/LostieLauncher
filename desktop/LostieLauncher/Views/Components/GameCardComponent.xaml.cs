@@ -270,6 +270,14 @@ public partial class GameCardComponent : UserControl
         set => SetValue(IsUpdatingProperty, value);
     }
 
+    public static readonly DependencyProperty IsLaunchingProperty = DependencyProperty.Register(nameof(IsLaunching), typeof(bool), typeof(GameCardComponent), new PropertyMetadata(false));
+
+    public bool IsLaunching
+    {
+        get => (bool)GetValue(IsLaunchingProperty);
+        set => SetValue(IsLaunchingProperty, value);
+    }
+
     public static readonly DependencyProperty IsUninstallingProperty = DependencyProperty.Register(nameof(IsUninstalling), typeof(bool), typeof(GameCardComponent), new PropertyMetadata(false, OnIsUninstallingChanged));
 
     public bool IsUninstalling

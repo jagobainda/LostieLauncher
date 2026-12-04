@@ -1,4 +1,5 @@
 using LostieLauncher.Core;
+using LostieLauncher.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -6,6 +7,16 @@ namespace LostieLauncher.Tests.Core;
 
 public sealed class DependencyInjectionTests
 {
+    [Fact]
+    public async Task RegisterServices_RegistersFileInstalledGameManifestStore()
+    {
+        var services = DependencyInjection.RegisterServices(new ServiceCollection());
+        await using var provider = services.BuildServiceProvider();
+
+        var store = provider.GetRequiredService<IInstalledGameManifestStore>();
+
+        store.ShouldBeOfType<FileInstalledGameManifestStore>();
+    }
     [Theory]
     [InlineData("Content")]
     [InlineData("SecurityFlag")]

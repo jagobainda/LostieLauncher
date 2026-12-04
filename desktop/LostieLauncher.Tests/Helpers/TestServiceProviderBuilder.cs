@@ -22,6 +22,7 @@ public sealed class TestServiceProviderBuilder
         _services.AddSingleton<IHttpClientFactory>(_httpClientFactory);
         _services.AddSingleton(Substitute.For<ISettingsService>());
         _services.AddSingleton(Substitute.For<IWindowsStartupService>());
+        _services.AddSingleton(Substitute.For<IInstalledGameManifestStore>());
         _services.AddSingleton(Substitute.For<IContentService>());
         _services.AddSingleton(Substitute.For<IDownloadService>());
     }

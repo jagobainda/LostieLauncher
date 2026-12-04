@@ -1,18 +1,24 @@
+using LostieLauncher.Models;
 using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Readers;
 using System.IO;
+using System.Security.Cryptography;
 
 namespace LostieLauncher.Utils;
 
 public static class GameArchiveInstaller
 {
     private const long EntryProgressCostBytes = 64 * 1024;
-    private const int BufferSize = 81920;
+    internal const int BufferSize = 81920;
 
     public static FileStream OpenArchive(string zipPath) => new(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize);
 
-    public static async Task ExtractAsync(Stream archiveStream, string extractDir, IProgress<int>? progress = null, CancellationToken ct = default) => await Task.Run(() =>
+    public static async Task<IReadOnlyDictionary<string, InstalledGameFileDigest>> ExtractAsync(
+        Stream archiveStream,
+        string extractDir,
+        IProgress<int>? progress = null,
+        CancellationToken ct = default) => await Task.Run(() =>
     {
         var tempDir = extractDir + ".tmp";
         var backupDir = extractDir + ".old";
@@ -34,6 +40,7 @@ public static class GameArchiveInstaller
 
             var tempDirFull = Path.GetFullPath(tempDir) + Path.DirectorySeparatorChar;
             var entryCount = 0;
+            var digests = new Dictionary<string, InstalledGameFileDigest>(StringComparer.OrdinalIgnoreCase);
             archiveStream.Position = 0;
             using (var archive = ArchiveFactory.OpenArchive(archiveStream, readerOptions))
             {
@@ -58,15 +65,27 @@ public static class GameArchiveInstaller
                     if (!destPath.StartsWith(tempDirFull, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"Zip Slip attempt detected in entry: {entry.Key}");
                     Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-                    using var entryStream = entry.OpenEntryStream();
-                    using var outStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None);
-                    int read;
-                    while ((read = entryStream.Read(buffer)) > 0)
+                    var entrySize = 0L;
+                    using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    using (var entryStream = entry.OpenEntryStream())
+                    using (var outStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
                     {
-                        ct.ThrowIfCancellationRequested();
-                        outStream.Write(buffer, 0, read);
-                        Advance(read);
+                        int read;
+                        while ((read = entryStream.Read(buffer)) > 0)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            outStream.Write(buffer, 0, read);
+                            hasher.AppendData(buffer, 0, read);
+                            entrySize += read;
+                            Advance(read);
+                        }
                     }
+
+                    var relativePath = Path.GetRelativePath(tempDirFull, destPath).Replace('\\', '/');
+                    digests[relativePath] = new InstalledGameFileDigest(
+                        entrySize,
+                        Convert.ToHexStringLower(hasher.GetHashAndReset()),
+                        InstalledGameIntegrity.GetLastModifiedUtcTicks(destPath));
                     Advance(EntryProgressCostBytes);
                     entryCount++;
                 }
@@ -76,6 +95,7 @@ public static class GameArchiveInstaller
             ct.ThrowIfCancellationRequested();
             AtomicSwapDirectories(tempDir, backupDir, extractDir);
             Logs.DebugLogManager($"Extraction complete: {entryCount} files installed.");
+            return (IReadOnlyDictionary<string, InstalledGameFileDigest>)digests;
         }
         catch
         {
