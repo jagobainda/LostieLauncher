@@ -19,7 +19,7 @@ public class HomeViewModelTests
     {
         _settingsService.Load().Returns(new AppSettings { HasSeenWelcome = hasSeenWelcome });
         return new(_settingsService, _startupService, new GlobalViewModel(), Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), Substitute.For<IMessageDialog>(), Substitute.For<IFolderPicker>());
     }
 
     private static HomeContent SampleContent() => new()

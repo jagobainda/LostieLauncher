@@ -19,6 +19,7 @@ public class MainViewModelTests
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
     private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
     private readonly INetworkCostService _networkCostService = Substitute.For<INetworkCostService>();
+    private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
 
     public MainViewModelTests(WpfApplicationFixture _)
@@ -35,18 +36,18 @@ public class MainViewModelTests
             Path.Combine(Path.GetTempPath(), "LostieLauncherTests-nonexistent", ci.Arg<string>()!));
     }
 
-    private async Task<MainViewModel> CreateSutAsync(TimeSpan? backgroundRefreshInterval = null, Action<string, string>? showLibraryDialog = null)
+    private async Task<MainViewModel> CreateSutAsync(TimeSpan? backgroundRefreshInterval = null)
     {
         _settings = new SettingsViewModel(_settingsService, _startupService, _global, Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), Substitute.For<IMessageDialog>(), Substitute.For<IFolderPicker>());
         _library = new LibraryViewModel(_contentService, _settingsService, _downloadService, _global, _downloadOptions,
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), _manifestStore, showLibraryDialog);
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), _manifestStore, _messageDialog, Substitute.For<ILibraryDialogs>());
         await _library.LibraryLoadedTask;
         _home = backgroundRefreshInterval is { } interval
             ? new HomeViewModel(_contentService, _twitchLiveService, _settings, interval)
             : new HomeViewModel(_contentService, _twitchLiveService, _settings);
         await _home.RefreshAsync();
-        _games = new GamesViewModel(_contentService, _library, _global, _manifestStore, _networkCostService);
+        _games = new GamesViewModel(_contentService, _library, _global, _manifestStore, _networkCostService, _messageDialog);
         await _games.RefreshAsync();
         var faqs = new FaqsViewModel(_settings);
         return new MainViewModel(_global, _home, _games, _library, faqs, _settings);
@@ -152,13 +153,13 @@ public class MainViewModelTests
     {
         var global = new GlobalViewModel();
         var settings = new SettingsViewModel(_settingsService, _startupService, global, Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), Substitute.For<IMessageDialog>(), Substitute.For<IFolderPicker>());
         var library = new LibraryViewModel(_contentService, _settingsService, _downloadService, global, _downloadOptions,
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), _manifestStore);
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), _manifestStore, _messageDialog, Substitute.For<ILibraryDialogs>());
         await library.LibraryLoadedTask;
         var home = new HomeViewModel(_contentService, _twitchLiveService, settings);
         await home.RefreshAsync();
-        var games = new GamesViewModel(_contentService, library, global, _manifestStore, _networkCostService);
+        var games = new GamesViewModel(_contentService, library, global, _manifestStore, _networkCostService, _messageDialog);
         await games.RefreshAsync();
         var faqs = new FaqsViewModel(settings);
         var vm = new MainViewModel(global, home, games, library, faqs, settings);
@@ -355,8 +356,7 @@ public class MainViewModelTests
     public async Task LibraryBlockedAction_WhenMaintenanceStarts_SetsMainAndHomeOfflineModeImmediately()
     {
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha")]));
-        var dialogs = new List<(string Title, string Message)>();
-        var vm = await CreateSutAsync(showLibraryDialog: (t, m) => dialogs.Add((t, m)));
+        var vm = await CreateSutAsync();
         vm.IsOfflineMode.ShouldBeFalse();
 
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
@@ -365,7 +365,9 @@ public class MainViewModelTests
         vm.IsOfflineMode.ShouldBeTrue();
         _home.IsOfflineMode.ShouldBeTrue();
         _library.IsOfflineMode.ShouldBeTrue();
-        dialogs.ShouldHaveSingleItem();
+        _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+        _messageDialog.Received(1).Show(_settings.Strings.ServerActionsUnavailableTitle,
+            _settings.Strings.ServerActionsUnavailableMessage, MessageDialogIcon.Information);
     }
 
     [Fact]

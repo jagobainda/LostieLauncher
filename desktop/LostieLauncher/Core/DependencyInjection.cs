@@ -50,6 +50,9 @@ public static class DependencyInjection
         services.AddSingleton<IDownloadService, DownloadService>();
         services.AddSingleton<IDownloadLocationService, DownloadLocationService>();
         services.AddSingleton<IDownloadLocationNotifier, WpfDownloadLocationNotifier>();
+        services.AddSingleton<IMessageDialog, WpfMessageDialog>();
+        services.AddSingleton<ILibraryDialogs, WpfLibraryDialogs>();
+        services.AddSingleton<IFolderPicker, WpfFolderPicker>();
         services.AddSingleton<IUpdateGateway, VelopackUpdateGateway>();
         services.AddSingleton<IUpdateNotifier, WpfUpdateNotifier>();
         services.AddSingleton<IUpdateService, UpdateService>();

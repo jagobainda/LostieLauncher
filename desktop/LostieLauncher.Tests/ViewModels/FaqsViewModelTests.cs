@@ -17,7 +17,7 @@ public class FaqsViewModelTests
     private FaqsViewModel CreateSut(out SettingsViewModel settings)
     {
         settings = new SettingsViewModel(_settingsService, _startupService, new GlobalViewModel(), Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>());
+            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), Substitute.For<IMessageDialog>(), Substitute.For<IFolderPicker>());
         return new FaqsViewModel(settings);
     }
 

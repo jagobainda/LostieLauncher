@@ -2,7 +2,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
-using LostieLauncher.Views.Dialogs;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -18,8 +17,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private readonly GlobalViewModel _globalViewModel;
     private readonly IInstalledGameManifestStore _manifestStore;
     private readonly INetworkCostService _networkCostService;
-    private readonly Action<string, string>? _showMessageDialog;
-    private readonly Func<string, string, bool?>? _showConfirmDialog;
+    private readonly IMessageDialog _messageDialog;
     private readonly Func<string, Process?>? _launchProcess;
     private readonly Func<GameDownloadArgs, Task>? _requestReinstall;
 
@@ -55,8 +53,9 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         LibraryViewModel libraryViewModel,
         GlobalViewModel globalViewModel,
         IInstalledGameManifestStore manifestStore,
-        INetworkCostService networkCostService)
-        : this(contentService, libraryViewModel, globalViewModel, manifestStore, networkCostService, DefaultUninstallDeparture)
+        INetworkCostService networkCostService,
+        IMessageDialog messageDialog)
+        : this(contentService, libraryViewModel, globalViewModel, manifestStore, networkCostService, messageDialog, DefaultUninstallDeparture)
     {
     }
 
@@ -66,13 +65,14 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         GlobalViewModel globalViewModel,
         IInstalledGameManifestStore manifestStore,
         INetworkCostService networkCostService,
+        IMessageDialog messageDialog,
         TimeSpan uninstallDeparture,
-        Action<string, string>? showMessageDialog = null,
-        Func<string, string, bool?>? showConfirmDialog = null,
         Func<string, Process?>? launchProcess = null,
         Func<GameDownloadArgs, Task>? requestReinstall = null,
         TimeSpan? launchStatusDelay = null)
     {
+        ArgumentNullException.ThrowIfNull(messageDialog);
+
         _contentService = contentService;
         _libraryViewModel = libraryViewModel;
         _globalViewModel = globalViewModel;
@@ -80,8 +80,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         _networkCostService = networkCostService;
         _uninstallDeparture = uninstallDeparture;
         _launchStatusDelay = launchStatusDelay ?? DefaultLaunchStatusDelay;
-        _showMessageDialog = showMessageDialog;
-        _showConfirmDialog = showConfirmDialog;
+        _messageDialog = messageDialog;
         _launchProcess = launchProcess;
         _requestReinstall = requestReinstall;
         _libraryViewModel.GameInstalled += OnGameInstalled;
@@ -369,19 +368,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             _contentService,
             isSpecialVersionSwitch,
             confirmExecutableLock: true,
-            (title, message) => ShowMessageDialog(title, message, CustomMessageBoxIcon.Error),
-            (title, message) => ShowConfirmDialog(title, message, CustomMessageBoxIcon.Error));
-
-    private void ShowMessageDialog(string title, string message, CustomMessageBoxIcon icon)
-    {
-        if (_showMessageDialog is not null) _showMessageDialog(title, message);
-        else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, icon);
-    }
-
-    private bool? ShowConfirmDialog(string title, string message, CustomMessageBoxIcon icon) =>
-        _showConfirmDialog is not null
-            ? _showConfirmDialog(title, message)
-            : CustomMessageBox.Show(title, message, CustomMessageBoxButton.YesNo, icon);
+            (title, message) => _messageDialog.Show(title, message, MessageDialogIcon.Error),
+            (title, message) => _messageDialog.Confirm(title, message, MessageDialogIcon.Error));
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task PlayAsync(string gameName)
@@ -477,7 +465,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private void ShowGameExeNotFound()
     {
         var strings = SettingsViewModel.Instance.Strings;
-        ShowMessageDialog(strings.GameExeNotFoundTitle, strings.GameExeNotFoundMessage, CustomMessageBoxIcon.Error);
+        _messageDialog.Show(strings.GameExeNotFoundTitle, strings.GameExeNotFoundMessage, MessageDialogIcon.Error);
     }
 
     private async Task<bool> VerifyInstalledGameIntegrityAsync(string gameName, string gameDir)
@@ -530,11 +518,11 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         var libraryGame = FindLibraryGame(gameGuid, gameName);
         if (libraryGame is null)
         {
-            ShowMessageDialog(strings.HashMismatchTitle, string.Format(strings.GameIntegrityMismatchMessage, gameName), CustomMessageBoxIcon.Error);
+            _messageDialog.Show(strings.HashMismatchTitle, string.Format(strings.GameIntegrityMismatchMessage, gameName), MessageDialogIcon.Error);
             return;
         }
 
-        var confirm = ShowConfirmDialog(strings.HashMismatchTitle, string.Format(strings.GameIntegrityMismatchReinstallMessage, gameName), CustomMessageBoxIcon.Error);
+        var confirm = _messageDialog.Confirm(strings.HashMismatchTitle, string.Format(strings.GameIntegrityMismatchReinstallMessage, gameName), MessageDialogIcon.Error);
         if (confirm != true) return;
         if (!CanModifyInstalledGame(gameName, isSpecialVersionSwitch: false)) return;
 
@@ -657,7 +645,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         if (!Directory.Exists(path))
         {
             Logs.InfoLogManager($"Game folder not found for '{gameName}', offering to download.");
-            var result = CustomMessageBox.Show(SettingsViewModel.Instance.Strings.FolderNotFoundTitle, SettingsViewModel.Instance.Strings.FolderNotFoundMessage, CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Information);
+            var strings = SettingsViewModel.Instance.Strings;
+            var result = _messageDialog.Confirm(strings.FolderNotFoundTitle, strings.FolderNotFoundMessage, MessageDialogIcon.Information);
 
             if (result == true)
             {
@@ -709,7 +698,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
         var strings = SettingsViewModel.Instance.Strings;
 
-        void ShowGameRunning() => ShowMessageDialog(strings.UninstallGameRunningTitle, string.Format(strings.UninstallGameRunningMessage, gameName), CustomMessageBoxIcon.Error);
+        void ShowGameRunning() => _messageDialog.Show(strings.UninstallGameRunningTitle, string.Format(strings.UninstallGameRunningMessage, gameName), MessageDialogIcon.Error);
 
         var signal = GetRunningSignal(gameName);
 
@@ -723,11 +712,10 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         var executableLocked = signal == GameRunningSignal.ExecutableLocked;
         if (executableLocked) Logs.InfoLogManager($"The executable of '{gameName}' is held open by another process; warning the user instead of refusing the uninstall.");
 
-        var confirm = CustomMessageBox.Show(
+        var confirm = _messageDialog.Confirm(
             executableLocked ? strings.UninstallGameRunningTitle : strings.UninstallConfirmTitle,
             string.Format(executableLocked ? strings.UninstallMaybeRunningMessage : strings.UninstallConfirmMessage, gameName),
-            CustomMessageBoxButton.YesNo,
-            executableLocked ? CustomMessageBoxIcon.Error : CustomMessageBoxIcon.Information);
+            executableLocked ? MessageDialogIcon.Error : MessageDialogIcon.Information);
 
         if (confirm != true)
         {
@@ -744,21 +732,21 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 break;
 
             case UninstallOutcome.FilesNotFound:
-                CustomMessageBox.Show(strings.UninstallNotFoundTitle, strings.UninstallNotFoundMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Information);
+                _messageDialog.Show(strings.UninstallNotFoundTitle, strings.UninstallNotFoundMessage, MessageDialogIcon.Information);
                 break;
 
             case UninstallOutcome.FilesLeftBehind:
-                var openFolder = CustomMessageBox.Show(strings.UninstallErrorTitle, string.Format(strings.UninstallErrorMessage, gameName, result.BlockingPath), CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Error);
+                var openFolder = _messageDialog.Confirm(strings.UninstallErrorTitle, string.Format(strings.UninstallErrorMessage, gameName, result.BlockingPath), MessageDialogIcon.Error);
                 if (openFolder == true) OpenLeftoverLocation(result.BlockingPath);
                 break;
 
             case UninstallOutcome.NothingDeleted:
-                var openBlocker = CustomMessageBox.Show(strings.UninstallBlockedTitle, string.Format(strings.UninstallBlockedMessage, gameName, result.BlockingPath), CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Error);
+                var openBlocker = _messageDialog.Confirm(strings.UninstallBlockedTitle, string.Format(strings.UninstallBlockedMessage, gameName, result.BlockingPath), MessageDialogIcon.Error);
                 if (openBlocker == true) OpenLeftoverLocation(result.BlockingPath);
                 break;
 
             case UninstallOutcome.RegistryUpdateFailed:
-                CustomMessageBox.Show(strings.UninstallErrorTitle, string.Format(strings.UninstallRegistryErrorMessage, gameName), CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+                _messageDialog.Show(strings.UninstallErrorTitle, string.Format(strings.UninstallRegistryErrorMessage, gameName), MessageDialogIcon.Error);
                 break;
         }
     }
