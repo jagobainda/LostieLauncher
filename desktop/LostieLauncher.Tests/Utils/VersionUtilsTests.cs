@@ -36,15 +36,14 @@ public class VersionUtilsTests
         result.ShouldBeTrue();
     }
 
-    [Fact]
-    public void IsNewerVersion_WhenBaseVersionsEqualButPreReleaseSuffixDiffers_ComparesByBaseAndReturnsFalse()
+    [Theory]
+    [InlineData("v1.0.0", "V1.0.0-beta8", true)]
+    [InlineData("1.0.0-beta8", "1.0.0", false)]
+    public void IsNewerVersion_WhenBaseVersionsEqual_PrefersStable(string remote, string local, bool expected)
     {
-        var remote = "1.0.0-beta";
-        var local = "1.0.0";
-
         var result = VersionUtils.IsNewerVersion(remote, local);
 
-        result.ShouldBeFalse();
+        result.ShouldBe(expected);
     }
 
     [Theory]

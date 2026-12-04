@@ -16,6 +16,7 @@ public class GamesViewModelTests
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
     private readonly IDownloadLocationService _downloadLocationService = Substitute.For<IDownloadLocationService>();
     private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
+    private readonly INetworkCostService _networkCostService = Substitute.For<INetworkCostService>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
     private readonly GlobalViewModel _globalViewModel = new();
 
@@ -28,6 +29,7 @@ public class GamesViewModelTests
         _downloadLocationService.Probe(Arg.Any<string>()).Returns(ci => DirectoryProbeResult.Usable(ci.Arg<string>()));
         _manifestStore.ReadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(InstalledGameManifestLookup.NotFound());
         _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<InstalledGameManifest>());
+        _networkCostService.GetInternetConnectionCost().Returns(NetworkCost.Unmetered);
     }
 
     private LibraryViewModel CreateLibrary(Action<string, string>? showMessageDialog = null, Func<string, string, bool?>? showConfirmDialog = null) =>
@@ -57,7 +59,7 @@ public class GamesViewModelTests
     {
         var library = CreateLibrary(showMessageDialog, showConfirmDialog);
         await library.LibraryLoadedTask;
-        var sut = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, uninstallDeparture ?? TimeSpan.Zero, showMessageDialog, showConfirmDialog, launchProcess, requestReinstall, launchStatusDelay);
+        var sut = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, uninstallDeparture ?? TimeSpan.Zero, showMessageDialog, showConfirmDialog, launchProcess, requestReinstall, launchStatusDelay);
         await sut.RefreshAsync();
         return sut;
     }
@@ -256,7 +258,7 @@ public class GamesViewModelTests
     {
         var library = CreateLibrary();
         await library.LibraryLoadedTask;
-        var sut = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore);
+        var sut = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService);
         await sut.RefreshAsync();
         GetGameInstalledSubscriberCount(library).ShouldBe(1);
 
@@ -573,7 +575,7 @@ public class GamesViewModelTests
         await library.LibraryLoadedTask;
         library.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
 
-        var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, TimeSpan.Zero);
+        var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero);
         await vm.RefreshAsync();
 
         var result = await vm.UninstallCoreAsync("Demo");
@@ -595,7 +597,7 @@ public class GamesViewModelTests
 
         var library = CreateLibrary();
         await library.LibraryLoadedTask;
-        var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, TimeSpan.Zero);
+        var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero);
         await vm.RefreshAsync();
 
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Failed());
@@ -668,7 +670,7 @@ public class GamesViewModelTests
         var library = CreateLibrary((t, m) => dialogs.Add((t, m)));
         await library.LibraryLoadedTask;
 
-        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, TimeSpan.Zero);
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero);
         await vm.RefreshAsync();
 
         var navigated = false;
@@ -714,7 +716,7 @@ public class GamesViewModelTests
 
         var library = CreateLibrary();
         await library.LibraryLoadedTask;
-        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, TimeSpan.Zero);
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero);
         await vm.RefreshAsync();
 
         library.Games.Single().DownloadStatus = GameDownloadStatus.Paused;
@@ -946,6 +948,100 @@ public class GamesViewModelTests
         confirms[0].Message.ShouldBe(string.Format(settings.Strings.SwitchSpecialVersionMaybeRunningMessage, "Demo"));
     }
 
+    [Theory]
+    [InlineData(NetworkCost.Metered, 0)]
+    [InlineData(NetworkCost.Unknown, 0)]
+    [InlineData(NetworkCost.Unmetered, 1)]
+    public async Task AutoUpdateOnStartup_WithAvailableUpdate_OnlyDownloadsOnUnmeteredNetwork(NetworkCost cost, int expectedDownloads)
+    {
+        InitEnglishStrings(autoUpdate: true);
+        using var temp = new TempDirectoryFixture("autoupdate-network-cost");
+        _networkCostService.GetInternetConnectionCost().Returns(cost);
+        ArrangeAvailableUpdate(temp.Path);
+        var library = CreateLibrary();
+
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero);
+        await vm.InitialLoadTask;
+
+        vm.InstalledGames.Single().HasUpdate.ShouldBeTrue();
+        await _downloadService.Received(expectedDownloads).DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AutoUpdateOnStartup_WhenQueuedGameIsUninstalled_SkipsItsDownload()
+    {
+        InitEnglishStrings(autoUpdate: true);
+        using var temp = new TempDirectoryFixture("autoupdate-uninstalled");
+        var first = TestData.Game(name: "First", version: "2.0.0");
+        var second = TestData.Game(name: "Second", version: "2.0.0");
+        Directory.CreateDirectory(temp.Combine(second.Nombre));
+        _settingsService.GetGamesRootDirectory().Returns(temp.Path);
+        _contentService.GetGameDirectory(Arg.Any<string>()).Returns(call => temp.Combine(call.Arg<string>()));
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([first, second]));
+        _contentService.GetLocalGamesAsync().Returns([
+            TestData.LocalGame(name: first.Nombre, id: first.Id),
+            TestData.LocalGame(name: second.Nombre, id: second.Id)
+        ]);
+        var firstDownload = new TaskCompletionSource<DownloadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _downloadService.DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(firstDownload.Task, Task.FromResult(DownloadResult.Cancelled()));
+        var library = CreateLibrary();
+        await library.LibraryLoadedTask;
+
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero);
+        vm.InstalledGames[0].IsUpdating.ShouldBeTrue();
+        var uninstall = await vm.UninstallCoreAsync(second.Nombre);
+        firstDownload.SetResult(DownloadResult.Cancelled());
+        await vm.InitialLoadTask;
+
+        uninstall.Outcome.ShouldBe(UninstallOutcome.Completed);
+        vm.InstalledGames.Single().Nombre.ShouldBe(first.Nombre);
+        await _downloadService.Received(1).DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateCommand_OnMeteredNetwork_StartsDownloadWithoutConfirmation()
+    {
+        InitEnglishStrings(autoUpdate: true);
+        using var temp = new TempDirectoryFixture("manual-update-network-cost");
+        _networkCostService.GetInternetConnectionCost().Returns(NetworkCost.Metered);
+        ArrangeAvailableUpdate(temp.Path);
+        var confirmations = new List<string>();
+        bool? DeclineConfirmation(string title, string message)
+        {
+            confirmations.Add(title);
+            return false;
+        }
+
+        var library = CreateLibrary(showConfirmDialog: DeclineConfirmation);
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero, showConfirmDialog: DeclineConfirmation);
+        await vm.InitialLoadTask;
+        await _downloadService.DidNotReceive().DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+
+        await vm.UpdateCommand.ExecuteAsync("Demo");
+
+        confirmations.ShouldBeEmpty();
+        await _downloadService.Received(1).DownloadAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
+    }
+
+    private void ArrangeAvailableUpdate(string gamesRoot)
+    {
+        var id = Guid.NewGuid();
+        _settingsService.GetGamesRootDirectory().Returns(gamesRoot);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
+            TestData.Game(name: "Demo", version: "2.0.0", id: id)
+        ]));
+        _contentService.GetLocalGamesAsync().Returns([
+            TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)
+        ]);
+        _downloadService.DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(DownloadResult.Cancelled());
+    }
+
     [Fact]
     public async Task AutoUpdateOnStartup_WhenExecutableIsLocked_SkipsSilentlyWithoutDialogOrDownload()
     {
@@ -971,8 +1067,8 @@ public class GamesViewModelTests
         await library.LibraryLoadedTask;
 
         using var handle = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, TimeSpan.Zero, (t, m) => dialogs.Add((t, m)), (t, m) => { dialogs.Add((t, m)); return false; });
-        await WaitUntilAsync(() => !vm.IsLoading && vm.InstalledGames.Count == 1);
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero, (t, m) => dialogs.Add((t, m)), (t, m) => { dialogs.Add((t, m)); return false; });
+        await vm.InitialLoadTask;
 
         dialogs.ShouldBeEmpty();
         vm.InstalledGames.Single().IsUpdating.ShouldBeFalse();
@@ -990,7 +1086,7 @@ public class GamesViewModelTests
 
         var library = CreateLibrary();
         await library.LibraryLoadedTask;
-        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, TimeSpan.Zero);
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero);
         await vm.RefreshAsync();
 
         var installed = vm.InstalledGames.Single();
@@ -1049,7 +1145,7 @@ public class GamesViewModelTests
 
         var library = CreateLibrary();
         await library.LibraryLoadedTask;
-        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, TimeSpan.Zero);
+        using var vm = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, TimeSpan.Zero);
         await vm.RefreshAsync();
 
         await vm.UpdateCommand.ExecuteAsync("Demo");

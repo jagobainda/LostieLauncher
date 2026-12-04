@@ -17,6 +17,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private readonly LibraryViewModel _libraryViewModel;
     private readonly GlobalViewModel _globalViewModel;
     private readonly IInstalledGameManifestStore _manifestStore;
+    private readonly INetworkCostService _networkCostService;
     private readonly Action<string, string>? _showMessageDialog;
     private readonly Func<string, string, bool?>? _showConfirmDialog;
     private readonly Func<string, Process?>? _launchProcess;
@@ -47,13 +48,15 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
     public bool IsEmpty => !IsLoading && InstalledGames.Count == 0;
     public bool IsListVisible => !IsLoading && InstalledGames.Count > 0;
+    internal Task InitialLoadTask { get; }
 
     public GamesViewModel(
         IContentService contentService,
         LibraryViewModel libraryViewModel,
         GlobalViewModel globalViewModel,
-        IInstalledGameManifestStore manifestStore)
-        : this(contentService, libraryViewModel, globalViewModel, manifestStore, DefaultUninstallDeparture)
+        IInstalledGameManifestStore manifestStore,
+        INetworkCostService networkCostService)
+        : this(contentService, libraryViewModel, globalViewModel, manifestStore, networkCostService, DefaultUninstallDeparture)
     {
     }
 
@@ -62,6 +65,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         LibraryViewModel libraryViewModel,
         GlobalViewModel globalViewModel,
         IInstalledGameManifestStore manifestStore,
+        INetworkCostService networkCostService,
         TimeSpan uninstallDeparture,
         Action<string, string>? showMessageDialog = null,
         Func<string, string, bool?>? showConfirmDialog = null,
@@ -73,6 +77,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         _libraryViewModel = libraryViewModel;
         _globalViewModel = globalViewModel;
         _manifestStore = manifestStore;
+        _networkCostService = networkCostService;
         _uninstallDeparture = uninstallDeparture;
         _launchStatusDelay = launchStatusDelay ?? DefaultLaunchStatusDelay;
         _showMessageDialog = showMessageDialog;
@@ -81,7 +86,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         _requestReinstall = requestReinstall;
         _libraryViewModel.GameInstalled += OnGameInstalled;
         _libraryViewModel.PropertyChanged += OnLibraryPropertyChanged;
-        _ = LoadInstalledGamesAsync(waitForLibrary: true);
+        InitialLoadTask = LoadInstalledGamesAsync(waitForLibrary: true);
     }
 
     public async Task RefreshAsync() => await LoadInstalledGamesAsync(waitForLibrary: false);
@@ -167,11 +172,27 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         }
 
         if (!waitForLibrary || !SettingsViewModel.Instance.AutoUpdate) return;
-        foreach (var game in InstalledGames.Where(g => g.HasUpdate && !g.IsSpecialVersion).ToList()) await UpdateCoreAsync(game.Nombre, navigateToLibrary: false);
+        foreach (var game in InstalledGames.Where(g => g.HasUpdate && !g.IsSpecialVersion).ToList())
+        {
+            if (!InstalledGames.Contains(game)) continue;
+
+            var cost = _networkCostService.GetInternetConnectionCost();
+            if (cost != NetworkCost.Unmetered)
+            {
+                Logs.InfoLogManager($"Automatic game updates skipped at startup: internet connection cost is {cost}.");
+                break;
+            }
+
+            await UpdateCoreAsync(game, navigateToLibrary: false);
+        }
     }
 
     [RelayCommand]
-    private Task UpdateAsync(string gameName) => UpdateCoreAsync(gameName, navigateToLibrary: true);
+    private Task UpdateAsync(string gameName)
+    {
+        var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        return installedGame is null ? Task.CompletedTask : UpdateCoreAsync(installedGame, navigateToLibrary: true);
+    }
 
     internal InstalledGameInfo BuildInstalledGameInfo(LocalGameInfo local, IReadOnlyDictionary<Guid, int> playtimes)
     {
@@ -285,8 +306,9 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             .Any(d => string.Equals(Path.GetFileName(d), HelpFolderName, StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task UpdateCoreAsync(string gameName, bool navigateToLibrary)
+    private async Task UpdateCoreAsync(InstalledGameInfo installedGame, bool navigateToLibrary)
     {
+        var gameName = installedGame.Nombre;
         Logs.DebugLogManager($"Starting update: {gameName}.");
         var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
         if (libraryGame is null) return;
@@ -302,8 +324,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         }
         else if (!CanModifyInstalledGame(gameName, isSpecialVersionSwitch: false)) return;
 
-        var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
-        installedGame?.IsUpdating = true;
+        installedGame.IsUpdating = true;
 
         if (navigateToLibrary) NavigateToLibraryRequested?.Invoke();
 
@@ -314,8 +335,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            var currentRemote = FindLibraryGame(installedGame?.Id ?? Guid.Empty, gameName);
-            installedGame?.IsUpdating = currentRemote is not null && IsActiveTransferStatus(currentRemote.DownloadStatus);
+            var currentRemote = FindLibraryGame(installedGame.Id, gameName);
+            installedGame.IsUpdating = currentRemote is not null && IsActiveTransferStatus(currentRemote.DownloadStatus);
         }
 
         Logs.DebugLogManager($"Update completed: {gameName}.");
