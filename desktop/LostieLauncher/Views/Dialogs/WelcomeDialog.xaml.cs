@@ -24,7 +24,7 @@ public partial class WelcomeDialog : Window
         var candidateOwner = owner ?? Application.Current.MainWindow;
         if (candidateOwner?.IsLoaded == true) dialog.Owner = candidateOwner;
 
-        dialog.ShowDialog();
+        dialog.ShowWithinWorkArea();
     }
 
     private void ContinueButton_Click(object sender, RoutedEventArgs e) => Close();

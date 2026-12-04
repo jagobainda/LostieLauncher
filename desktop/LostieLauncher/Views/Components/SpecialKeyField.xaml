@@ -18,13 +18,13 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <PasswordBox x:Name="MaskedKeyBox"
-                         Style="{StaticResource KeyBoxStyle}"
+                         Style="{StaticResource DialogTextInputStyle}"
                          CaretBrush="{DynamicResource SecondaryFgBrush}"
                          AutomationProperties.LabeledBy="{Binding ElementName=KeyLabel}"
                          InputMethod.InputScope="Password"
                          PasswordChanged="KeyBox_Changed" />
             <TextBox x:Name="VisibleKeyBox"
-                     Style="{StaticResource KeyBoxStyle}"
+                     Style="{StaticResource DialogTextInputStyle}"
                      CaretBrush="{DynamicResource SecondaryFgBrush}"
                      AutomationProperties.LabeledBy="{Binding ElementName=KeyLabel}"
                      InputMethod.InputScope="Password"

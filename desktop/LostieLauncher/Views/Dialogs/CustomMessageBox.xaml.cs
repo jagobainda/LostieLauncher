@@ -78,7 +78,7 @@ public partial class CustomMessageBox : Window
         {
             if (dialog.IsVisible) dialog.Close();
         }));
-        return dialog.ShowDialog();
+        return dialog.ShowWithinWorkArea();
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

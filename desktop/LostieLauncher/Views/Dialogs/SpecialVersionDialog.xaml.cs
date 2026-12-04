@@ -41,7 +41,7 @@ public partial class SpecialVersionDialog : Window
         var candidateOwner = owner ?? Application.Current.MainWindow;
         if (candidateOwner?.IsLoaded == true) dialog.Owner = candidateOwner;
 
-        return dialog.ShowDialog() == true ? dialog._resultKey : null;
+        return dialog.ShowWithinWorkArea() == true ? dialog._resultKey : null;
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

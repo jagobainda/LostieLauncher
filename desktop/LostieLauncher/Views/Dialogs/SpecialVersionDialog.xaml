@@ -45,15 +45,17 @@
             </Button>
         </Grid>
 
-        <StackPanel Grid.Row="1" Margin="20,0,20,0" VerticalAlignment="Center">
-            <TextBlock x:Name="DescriptionText"
-                       Foreground="{DynamicResource SecondaryFgDimBrush}"
-                       FontSize="12"
-                       TextWrapping="Wrap"
-                       Margin="0,0,0,20" />
+        <ScrollViewer Grid.Row="1" Margin="20,0,20,0" VerticalAlignment="Center" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock x:Name="DescriptionText"
+                           Foreground="{DynamicResource SecondaryFgDimBrush}"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,20" />
 
-            <components:SpecialKeyField x:Name="KeyField" Margin="0,0,0,4" />
-        </StackPanel>
+                <components:SpecialKeyField x:Name="KeyField" Margin="0,0,0,4" />
+            </StackPanel>
+        </ScrollViewer>
 
         <Grid Grid.Row="2" Margin="20,0,20,20" VerticalAlignment="Bottom">
             <StackPanel Orientation="Horizontal"
