@@ -2,8 +2,11 @@ namespace LostieLauncher.Models;
 
 public class AppSettings
 {
-    public AppLanguage Language { get; set; } = AppLanguage.Esp;
-    public AppTheme Theme { get; set; } = AppTheme.Volcarona;
+    internal const AppLanguage DefaultLanguage = AppLanguage.Esp;
+    internal const AppTheme DefaultTheme = AppTheme.Volcarona;
+
+    public AppLanguage Language { get; set; } = DefaultLanguage;
+    public AppTheme Theme { get; set; } = DefaultTheme;
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
     public bool AutoUpdate { get; set; } = false;

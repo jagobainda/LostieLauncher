@@ -84,14 +84,14 @@ public class SettingsService : ISettingsService, IDisposable
     {
         if (!Enum.IsDefined(settings.Language))
         {
-            Logs.ErrorLogManager($"Invalid Language value '{(int)settings.Language}' in settings; falling back to default '{AppLanguage.Esp}'.");
-            settings.Language = AppLanguage.Esp;
+            Logs.ErrorLogManager($"Invalid Language value '{(int)settings.Language}' in settings; falling back to default '{AppSettings.DefaultLanguage}'.");
+            settings.Language = AppSettings.DefaultLanguage;
         }
 
         if (!Enum.IsDefined(settings.Theme))
         {
-            Logs.ErrorLogManager($"Invalid Theme value '{(int)settings.Theme}' in settings; falling back to default '{AppTheme.Volcarona}'.");
-            settings.Theme = AppTheme.Volcarona;
+            Logs.ErrorLogManager($"Invalid Theme value '{(int)settings.Theme}' in settings; falling back to default '{AppSettings.DefaultTheme}'.");
+            settings.Theme = AppSettings.DefaultTheme;
         }
 
         settings.DownloadDirectory = NormalizeDownloadDirectory(settings.DownloadDirectory);

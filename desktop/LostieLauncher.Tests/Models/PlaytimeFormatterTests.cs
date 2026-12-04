@@ -1,6 +1,6 @@
-using LostieLauncher.Utils;
+using LostieLauncher.Models;
 
-namespace LostieLauncher.Tests.Utils;
+namespace LostieLauncher.Tests.Models;
 
 public class PlaytimeFormatterTests
 {

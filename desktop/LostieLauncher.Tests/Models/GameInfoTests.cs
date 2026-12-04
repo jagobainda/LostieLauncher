@@ -25,14 +25,25 @@ public class GameInfoTests
         formatted.ShouldBe("256 MB");
     }
 
-    [Fact]
-    public void PesoFormateado_UsesInvariantCulture_NotThousandsOrCommaSeparator()
+    [Theory]
+    [InlineData(1.0, "1 GB")]
+    [InlineData(1.5, "1.5 GB")]
+    public void PesoFormateado_WhenCurrentCultureUsesComma_UsesInvariantFormat(double gigabytes, string expected)
     {
-        var game = TestData.Game(pesoGB: 1.0);
+        var game = TestData.Game(pesoGB: gigabytes);
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("es-ES");
 
-        var formatted = game.PesoFormateado;
+        try
+        {
+            var formatted = game.PesoFormateado;
 
-        formatted.ShouldBe("1 GB");
+            formatted.ShouldBe(expected);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [Fact]
@@ -76,49 +87,6 @@ public class GameInfoTests
         var id = game.GameId;
 
         id.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void LogoUrl_WhenLogoIsEmpty_ReturnsNull()
-    {
-        var game = new GameInfo { Logo = string.Empty };
-
-        var url = game.LogoUrl;
-
-        url.ShouldBeNull();
-    }
-
-    [Fact]
-    public void LogoUrl_WhenLogoIsRelativePath_PrependsCdnHost()
-    {
-        var game = new GameInfo { Logo = "/logos/x.png" };
-
-        var url = game.LogoUrl;
-
-        url.ShouldBe("https://ericlostie-launcher.jagoba.dev/logos/x.png");
-    }
-
-    [Theory]
-    [InlineData("@evil.example/x.png")]
-    [InlineData(".evil.example/x.png")]
-    [InlineData(":8443/x.png")]
-    [InlineData("//evil.example/x.png")]
-    [InlineData("https://evil.example/x.png")]
-    [InlineData("/\\evil.example/x.png")]
-    [InlineData("/logos/../x.png")]
-    [InlineData("/logos/./x.png")]
-    [InlineData("/logos/x.png?extra=1")]
-    [InlineData("/logos/x.png#frag")]
-    [InlineData("/")]
-    [InlineData("///")]
-    [InlineData("   ")]
-    public void LogoUrl_WhenLogoIsHostileOrInvalid_ReturnsNull(string logo)
-    {
-        var game = new GameInfo { Logo = logo };
-
-        var url = game.LogoUrl;
-
-        url.ShouldBeNull();
     }
 
     [Fact]

@@ -1,6 +1,6 @@
-namespace LostieLauncher.Utils;
+namespace LostieLauncher.Models;
 
-public static class PlaytimeFormatter
+internal static class PlaytimeFormatter
 {
     public static string Format(int minutes)
     {

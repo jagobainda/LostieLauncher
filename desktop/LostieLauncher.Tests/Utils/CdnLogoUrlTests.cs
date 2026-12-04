@@ -11,8 +11,12 @@ public sealed class CdnLogoUrlTests
     [InlineData("/logos/x.png", "https://ericlostie-launcher.jagoba.dev/logos/x.png")]
     [InlineData("/logos/my logo.png", "https://ericlostie-launcher.jagoba.dev/logos/my%20logo.png")]
     [InlineData("/logos//x.png", "https://ericlostie-launcher.jagoba.dev/logos/x.png")]
-    public void Resolve_WhenLogoIsValidRootedPath_ReturnsCanonicalCdnHttpsUrl(string logo, string expected) =>
-        CdnLogoUrl.Resolve(CdnBase, logo).ShouldBe(expected);
+    public void Resolve_WhenLogoIsValidRootedPath_ReturnsCanonicalCdnHttpsUrl(string logo, string expected)
+    {
+        var absoluteUri = CdnLogoUrl.Resolve(CdnBase, logo)?.AbsoluteUri;
+
+        absoluteUri.ShouldBe(expected);
+    }
 
     [Theory]
     [InlineData(null)]

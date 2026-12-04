@@ -6,10 +6,11 @@ namespace LostieLauncher.Utils;
 
 public static class DownloadPathUtils
 {
-    private const string PartExtension = ".part";
-    private const string MetaExtension = ".meta";
+    internal const string ZipExtension = ".zip";
+    internal const string PartExtension = ".part";
+    internal const string MetaExtension = ".meta";
 
-    public static string GetZipFileName(GameDownloadArgs args) => $"{args.GameId}.{ComputeToken(args.Version, args.Key)}.zip";
+    public static string GetZipFileName(GameDownloadArgs args) => $"{args.GameId}.{ComputeToken(args.Version, args.Key)}{ZipExtension}";
 
     public static string GetPartFilePath(string finalPath) => finalPath + PartExtension;
 

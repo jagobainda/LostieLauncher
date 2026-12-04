@@ -1,6 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using LostieLauncher.Core;
-using System.Globalization;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
@@ -36,16 +34,13 @@ public partial class GameInfo : ObservableObject
     public string Sha256 { get; init; } = string.Empty;
 
     [JsonIgnore]
-    public string? LogoUrl => CdnLogoUrl.Resolve(Endpoints.CdnBaseUri, Logo);
-
-    [JsonIgnore]
     public string GameId => CreateGameId(Nombre);
 
     public static string CreateGameId(string? name) =>
         SlugRegex().Replace((name ?? string.Empty).ToLowerInvariant(), "-").Trim('-');
 
     [JsonIgnore]
-    public string PesoFormateado => PesoGB >= 1 ? $"{PesoGB.ToString("0.#", CultureInfo.InvariantCulture)} GB" : $"{(PesoGB * 1024).ToString("0", CultureInfo.InvariantCulture)} MB";
+    public string PesoFormateado => DownloadSizeFormatter.FormatGigabytes(PesoGB);
 
     [ObservableProperty]
     [JsonIgnore]

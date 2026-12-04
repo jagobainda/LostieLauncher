@@ -1,7 +1,6 @@
 using LostieLauncher.Content;
 using LostieLauncher.Core;
 using LostieLauncher.Models;
-using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -45,7 +44,7 @@ public partial class DownloadConfirmDialog : Window
         DownloadButton.Content = strings.BtnDownload;
         CancelButton.Content = strings.BtnCancel;
 
-        if (CdnLogoUrl.TryCreateAllowedUri(game.LogoUrl, Endpoints.CdnBaseUri, out var logoUri))
+        if (CdnLogoUrl.Resolve(Endpoints.CdnBaseUri, game.Logo) is { } logoUri)
         {
             try
             {
@@ -94,7 +93,7 @@ public partial class DownloadConfirmDialog : Window
             var drive = new DriveInfo(root);
             var freeGB = drive.AvailableFreeSpace / (1024.0 * 1024.0 * 1024.0);
 
-            return freeGB >= 1 ? $"{freeGB.ToString("0.#", CultureInfo.InvariantCulture)} GB" : $"{(freeGB * 1024).ToString("0", CultureInfo.InvariantCulture)} MB";
+            return DownloadSizeFormatter.FormatGigabytes(freeGB);
         }
         catch (Exception ex)
         {

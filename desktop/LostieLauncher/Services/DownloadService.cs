@@ -69,7 +69,7 @@ public class DownloadService : IDownloadService
 
             await response.Content.LoadIntoBufferAsync(_downloadOptions.MaxSpecialConfigBytes, timeout.Token).ConfigureAwait(false);
             var content = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            var config = SpecialVersionConfig.Parse(content);
+            var config = SpecialVersionConfigParser.Parse(content);
 
             if (config is null)
             {

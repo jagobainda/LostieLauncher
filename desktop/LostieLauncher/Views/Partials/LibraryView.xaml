@@ -63,7 +63,7 @@
                                 CardMode="Library"
                                 GameId="{Binding GameId}"
                                 GameTitle="{Binding Nombre}"
-                                GameLogo="{Binding LogoUrl, Converter={StaticResource UriStringToImageSourceConverter}}"
+                                GameLogo="{Binding Logo, Converter={StaticResource CdnLogoToImageSourceConverter}}"
                                 GameSize="{Binding PesoFormateado}"
                                 LatestVersion="{Binding Version}"
                                 RutaRelativa="{Binding RutaRelativa}"
