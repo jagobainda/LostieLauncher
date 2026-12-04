@@ -35,19 +35,23 @@
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           Margin="10,0,30,0"
                                           VerticalAlignment="Center" />
-                        <Popup IsOpen="{TemplateBinding IsDropDownOpen}"
+                        <Popup x:Name="PART_Popup"
+                               IsOpen="{TemplateBinding IsDropDownOpen}"
                                Placement="Bottom"
                                AllowsTransparency="True"
                                PopupAnimation="Slide"
                                Focusable="False">
                             <Border Background="{DynamicResource SecondaryBgBrush}"
                                     CornerRadius="4" Margin="0,2,0,0" Padding="4"
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                     MinWidth="{TemplateBinding ActualWidth}"
                                     SnapsToDevicePixels="True">
                                 <Border.Effect>
                                     <DropShadowEffect BlurRadius="8" Opacity="0.3" ShadowDepth="2" />
                                 </Border.Effect>
-                                <StackPanel IsItemsHost="True" />
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter />
+                                </ScrollViewer>
                             </Border>
                         </Popup>
                     </Grid>

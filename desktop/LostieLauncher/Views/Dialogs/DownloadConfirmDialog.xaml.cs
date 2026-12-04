@@ -79,7 +79,7 @@ public partial class DownloadConfirmDialog : Window
         var candidateOwner = owner ?? Application.Current.MainWindow;
         if (candidateOwner?.IsLoaded == true) dialog.Owner = candidateOwner;
 
-        return dialog.ShowDialog() == true
+        return dialog.ShowWithinWorkArea() == true
             ? args with { Key = dialog._resultKey }
             : null;
     }

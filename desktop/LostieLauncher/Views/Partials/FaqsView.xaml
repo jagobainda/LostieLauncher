@@ -95,6 +95,8 @@
 
                 <Button Grid.Column="2"
                         Style="{StaticResource FaqsClearButtonStyle}"
+                        ToolTip="{Binding Strings.TooltipClearFaqSearch, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                        AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
                         Command="{Binding ClearSearchCommand}"
                         VerticalAlignment="Center"
                         Visibility="{Binding SearchText, Converter={StaticResource StringToVisibilityConverter}}">

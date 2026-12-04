@@ -79,16 +79,12 @@
 
                     <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Top">
                         <TextBlock x:Name="GameTitleText"
-                                   Foreground="{DynamicResource SecondaryFgBrush}"
-                                   FontSize="16"
-                                   FontWeight="Bold"
-                                   TextTrimming="CharacterEllipsis" />
+                                   Style="{StaticResource GameTitleTextStyle}" />
                         <TextBlock x:Name="DescriptionText"
                                    Foreground="{DynamicResource SecondaryFgDimBrush}"
                                    FontSize="12"
                                    TextWrapping="Wrap"
-                                   Margin="0,4,0,0"
-                                   MaxHeight="100" />
+                                   Margin="0,4,0,0" />
                         <Button x:Name="ViewPageButton"
                                 Margin="0,6,0,0"
                                 HorizontalAlignment="Left"
@@ -112,15 +108,11 @@
                                Foreground="{DynamicResource SecondaryFgDimBrush}"
                                FontSize="12"
                                Margin="0,0,0,4" />
-                    <Border Background="{DynamicResource TertiaryBgBrush}"
-                            CornerRadius="4"
-                            Padding="10,8">
-                        <TextBlock x:Name="DownloadPathText"
-                                   Foreground="{DynamicResource SecondaryFgBrush}"
-                                   FontSize="12"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                    </Border>
+                    <TextBox x:Name="DownloadPathText"
+                             Style="{StaticResource DialogTextInputStyle}"
+                             IsReadOnly="True"
+                             TextWrapping="Wrap"
+                             AutomationProperties.LabeledBy="{Binding ElementName=PathLabel}" />
                 </StackPanel>
 
                 <Grid>

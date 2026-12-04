@@ -13,6 +13,25 @@ public class StringsTests
     [InlineData(typeof(Por))]
     [InlineData(typeof(Val))]
     [InlineData(typeof(Fra))]
+    public void IconOnlyButtonLabels_InEveryLanguage_DescribeDistinctActions(Type stringsType)
+    {
+        var strings = (IStrings)Activator.CreateInstance(stringsType)!;
+
+        var labels = new[] { strings.TooltipClose, strings.TooltipMinimize, strings.TooltipClearFaqSearch };
+
+        labels.ShouldAllBe(label => !string.IsNullOrWhiteSpace(label));
+        labels.Distinct().Count().ShouldBe(labels.Length);
+    }
+
+    [Theory]
+    [InlineData(typeof(Esp))]
+    [InlineData(typeof(Eng))]
+    [InlineData(typeof(Cat))]
+    [InlineData(typeof(Eus))]
+    [InlineData(typeof(Gal))]
+    [InlineData(typeof(Por))]
+    [InlineData(typeof(Val))]
+    [InlineData(typeof(Fra))]
     public void WelcomeDialogDescription_InEveryLanguage_DisclosesNetworkRequestsAndLocalLogs(Type stringsType)
     {
         var strings = (IStrings)Activator.CreateInstance(stringsType)!;

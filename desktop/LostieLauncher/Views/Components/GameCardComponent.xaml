@@ -18,6 +18,11 @@
         <converters:EnumToVisibilityConverter x:Key="UpdateAvailableVisibility" TargetValue="UpdateAvailable" />
         <converters:EnumToVisibilityConverter x:Key="ExtractingVisibility" TargetValue="Extracting" />
 
+        <Style x:Key="CardButtonLabelStyle" TargetType="TextBlock">
+            <Setter Property="Text" Value="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
         <Style x:Key="CardAccentButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource PrimaryFgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryFgBrush}" />
@@ -77,9 +82,22 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="CardIconButtonStyle" TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+        </Style>
+
         <Style x:Key="CardDisabledButtonStyle" TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
             <Setter Property="IsEnabled" Value="False" />
-            <Setter Property="Opacity" Value="0.6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid SnapsToDevicePixels="True">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="4" Opacity="0.6" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="CardSuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource CardAccentButtonStyle}">
@@ -179,10 +197,7 @@
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,16,0">
                 <TextBlock Text="{Binding GameTitle, ElementName=Root}"
-                           Foreground="{DynamicResource SecondaryFgBrush}"
-                           FontSize="16"
-                           FontWeight="Bold"
-                           TextTrimming="CharacterEllipsis" />
+                           Style="{StaticResource GameTitleTextStyle}" />
 
                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                     <StackPanel.Style>
@@ -390,12 +405,13 @@
 
                     <Button Command="{Binding DownloadCommand, ElementName=Root}"
                             CommandParameter="{Binding DownloadArgs, ElementName=Root}"
+                            AutomationProperties.Name="{Binding Strings.BtnDownload, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                             Style="{StaticResource CardAccentButtonStyle}"
                             Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource AvailableVisibility}}">
                         <StackPanel Orientation="Horizontal">
                             <iconPacks:PackIconMaterial Kind="Download" Width="13" Height="13"
                                                        VerticalAlignment="Center" Margin="0,0,6,0" />
-                            <TextBlock Text="{Binding Strings.BtnDownload, Source={x:Static viewmodels:SettingsViewModel.Instance}}" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource CardButtonLabelStyle}" />
                         </StackPanel>
                     </Button>
 
@@ -403,17 +419,18 @@
                                 Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource DownloadingVisibility}}">
                         <Button Command="{Binding PauseDownloadCommand, ElementName=Root}"
                                 CommandParameter="{Binding GameId, ElementName=Root}"
+                                AutomationProperties.Name="{Binding Strings.BtnPause, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                                 Style="{StaticResource CardAccentButtonStyle}"
                                 Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
                                 <iconPacks:PackIconMaterial Kind="Pause" Width="13" Height="13"
                                                             VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBlock Text="{Binding Strings.BtnPause, Source={x:Static viewmodels:SettingsViewModel.Instance}}" VerticalAlignment="Center" />
+                                <TextBlock Style="{StaticResource CardButtonLabelStyle}" />
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding CancelDownloadCommand, ElementName=Root}"
                                 CommandParameter="{Binding GameId, ElementName=Root}"
-                                Style="{StaticResource CardSecondaryButtonStyle}"
+                                Style="{StaticResource CardIconButtonStyle}"
                                 ToolTip="{Binding Strings.BtnCancel, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
                             <iconPacks:PackIconMaterial Kind="Close" Width="13" Height="13" VerticalAlignment="Center" />
                         </Button>
@@ -423,17 +440,18 @@
                                 Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource PausedVisibility}}">
                         <Button Command="{Binding DownloadCommand, ElementName=Root}"
                                 CommandParameter="{Binding DownloadArgs, ElementName=Root}"
+                                AutomationProperties.Name="{Binding Strings.BtnResume, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                                 Style="{StaticResource CardAccentButtonStyle}"
                                 Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
                                 <iconPacks:PackIconMaterial Kind="Play" Width="13" Height="13"
                                                             VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBlock Text="{Binding Strings.BtnResume, Source={x:Static viewmodels:SettingsViewModel.Instance}}" VerticalAlignment="Center" />
+                                <TextBlock Style="{StaticResource CardButtonLabelStyle}" />
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding CancelDownloadCommand, ElementName=Root}"
                                 CommandParameter="{Binding GameId, ElementName=Root}"
-                                Style="{StaticResource CardSecondaryButtonStyle}"
+                                Style="{StaticResource CardIconButtonStyle}"
                                 ToolTip="{Binding Strings.BtnCancel, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
                             <iconPacks:PackIconMaterial Kind="Close" Width="13" Height="13" VerticalAlignment="Center" />
                         </Button>
@@ -455,31 +473,32 @@
                         </StackPanel.Style>
                         <Button Command="{Binding CancelDownloadCommand, ElementName=Root}"
                                 CommandParameter="{Binding GameId, ElementName=Root}"
-                                Style="{StaticResource CardSecondaryButtonStyle}"
+                                Style="{StaticResource CardIconButtonStyle}"
                                 ToolTip="{Binding Strings.BtnCancel, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
                             <iconPacks:PackIconMaterial Kind="Close" Width="13" Height="13" VerticalAlignment="Center" />
                         </Button>
                     </StackPanel>
 
                     <Button Style="{StaticResource CardDisabledButtonStyle}"
+                            AutomationProperties.Name="{Binding Strings.BtnDownloaded, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                             Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource DownloadedVisibility}}">
                         <StackPanel Orientation="Horizontal">
                             <iconPacks:PackIconMaterial Kind="Check" Width="13" Height="13"
-                                                       Foreground="{DynamicResource SuccessBrush}"
+                                                       Foreground="{DynamicResource SecondaryFgBrush}"
                                                        VerticalAlignment="Center" Margin="0,0,6,0" />
-                            <TextBlock Text="{Binding Strings.BtnDownloaded, Source={x:Static viewmodels:SettingsViewModel.Instance}}" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource CardButtonLabelStyle}" Opacity="0.6" />
                         </StackPanel>
                     </Button>
 
                     <Button Command="{Binding LibraryUpdateCommand, ElementName=Root}"
                             CommandParameter="{Binding DownloadArgs, ElementName=Root}"
+                            AutomationProperties.Name="{Binding Strings.BtnUpdate, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                             Style="{StaticResource CardSuccessButtonStyle}"
                             Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource UpdateAvailableVisibility}}">
                         <StackPanel Orientation="Horizontal">
                             <iconPacks:PackIconMaterial Kind="Update" Width="13" Height="13"
                                                        VerticalAlignment="Center" Margin="0,0,6,0" />
-                            <TextBlock Text="{Binding Strings.BtnUpdate, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
-                                       VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource CardButtonLabelStyle}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -499,6 +518,7 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Command="{Binding PlayCommand, ElementName=Root}"
                                 CommandParameter="{Binding GameTitle, ElementName=Root}"
+                                AutomationProperties.Name="{Binding Strings.BtnPlay, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                                 Margin="0,0,6,0">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource CardAccentButtonStyle}">
@@ -522,12 +542,13 @@
                             <StackPanel Orientation="Horizontal">
                                 <iconPacks:PackIconMaterial Kind="Play" Width="13" Height="13"
                                                            VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBlock Text="{Binding Strings.BtnPlay, Source={x:Static viewmodels:SettingsViewModel.Instance}}" VerticalAlignment="Center" />
+                                <TextBlock Style="{StaticResource CardButtonLabelStyle}" />
                             </StackPanel>
                         </Button>
 
                         <Button Command="{Binding UpdateCommand, ElementName=Root}"
                                 CommandParameter="{Binding GameTitle, ElementName=Root}"
+                                AutomationProperties.Name="{Binding Strings.BtnUpdate, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                                 Margin="0,0,6,0">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource CardSuccessButtonStyle}">
@@ -545,8 +566,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <iconPacks:PackIconMaterial Kind="Update" Width="13" Height="13"
                                                            VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBlock Text="{Binding Strings.BtnUpdate, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
-                                           VerticalAlignment="Center" />
+                                <TextBlock Style="{StaticResource CardButtonLabelStyle}" />
                             </StackPanel>
                         </Button>
 
@@ -555,7 +575,7 @@
                                 Margin="0,0,6,0"
                                 ToolTip="{Binding Strings.TooltipOpenHelp, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
                             <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
+                                <Style TargetType="Button" BasedOn="{StaticResource CardIconButtonStyle}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasHelpFolder, ElementName=Root}" Value="True">
@@ -573,7 +593,7 @@
                                 Margin="0,0,6,0"
                                 ToolTip="{Binding Strings.TooltipSwitchSpecialVersion, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
                             <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
+                                <Style TargetType="Button" BasedOn="{StaticResource CardIconButtonStyle}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding CanSwitchSpecialVersion, ElementName=Root}" Value="False">
                                             <Setter Property="IsEnabled" Value="False" />
@@ -591,7 +611,7 @@
                                 Margin="0,0,6,0"
                                 ToolTip="{Binding Strings.TooltipOpenFolder, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
                             <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
+                                <Style TargetType="Button" BasedOn="{StaticResource CardIconButtonStyle}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsUpdating, ElementName=Root}" Value="True">
                                             <Setter Property="IsEnabled" Value="False" />
@@ -607,7 +627,7 @@
                                 CommandParameter="{Binding GameTitle, ElementName=Root}"
                                 ToolTip="{Binding Strings.TooltipUninstall, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
                             <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
+                                <Style TargetType="Button" BasedOn="{StaticResource CardIconButtonStyle}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsUpdating, ElementName=Root}" Value="True">
                                             <Setter Property="IsEnabled" Value="False" />
