@@ -4,8 +4,6 @@ using LostieLauncher.Content;
 using LostieLauncher.Core;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
-using LostieLauncher.Views.Dialogs;
-using Microsoft.Win32;
 using System.Windows;
 
 namespace LostieLauncher.ViewModels;
@@ -60,12 +58,18 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IUpdateService _updateService;
     private readonly IDownloadLocationService _downloadLocationService;
     private readonly IDownloadLocationNotifier _downloadLocationNotifier;
+    private readonly IMessageDialog _messageDialog;
+    private readonly IFolderPicker _folderPicker;
     private bool _hasSeenWelcome;
     private bool _isLoading;
 
     public SettingsViewModel(ISettingsService settingsService, IWindowsStartupService windowsStartupService, GlobalViewModel globalViewModel,
-        IUpdateService updateService, IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier)
+        IUpdateService updateService, IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
+        IMessageDialog messageDialog, IFolderPicker folderPicker)
     {
+        ArgumentNullException.ThrowIfNull(messageDialog);
+        ArgumentNullException.ThrowIfNull(folderPicker);
+
         _instance = this;
         _settingsService = settingsService;
         _windowsStartupService = windowsStartupService;
@@ -73,6 +77,8 @@ public partial class SettingsViewModel : ObservableObject
         _updateService = updateService;
         _downloadLocationService = downloadLocationService;
         _downloadLocationNotifier = downloadLocationNotifier;
+        _messageDialog = messageDialog;
+        _folderPicker = folderPicker;
 
         try
         {
@@ -273,19 +279,14 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var result = CustomMessageBox.Show(Strings.ChangeDownloadDirTitle, Strings.ChangeDownloadDirMessage, CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Information);
+        var result = _messageDialog.Confirm(Strings.ChangeDownloadDirTitle, Strings.ChangeDownloadDirMessage, MessageDialogIcon.Information);
         if (result != true) return;
 
-        var dialog = new OpenFolderDialog();
+        var directory = _folderPicker.PickFolder(DownloadDirectory);
+        if (directory is null || !AcceptDownloadDirectory(directory)) return;
 
-        if (!string.IsNullOrEmpty(DownloadDirectory)) dialog.InitialDirectory = DownloadDirectory;
-
-        if (dialog.ShowDialog() != true) return;
-
-        if (!AcceptDownloadDirectory(dialog.FolderName)) return;
-
-        Logs.InfoLogManager($"Download directory changed to: {dialog.FolderName}.");
-        DownloadDirectory = dialog.FolderName;
+        Logs.InfoLogManager($"Download directory changed to: {directory}.");
+        DownloadDirectory = directory;
     }
 
     private bool AcceptDownloadDirectory(string directory)

@@ -17,6 +17,8 @@ public class LibraryViewModelTests
     private readonly GlobalViewModel _globalViewModel = new();
     private readonly IDownloadLocationService _downloadLocation = Substitute.For<IDownloadLocationService>();
     private readonly IDownloadLocationNotifier _downloadLocationNotifier = Substitute.For<IDownloadLocationNotifier>();
+    private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
+    private readonly ILibraryDialogs _libraryDialogs = Substitute.For<ILibraryDialogs>();
     private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
 
     public LibraryViewModelTests(WpfApplicationFixture _)
@@ -29,10 +31,73 @@ public class LibraryViewModelTests
             .Returns(ci => DirectoryProbeResult.Usable(ci.Arg<string>()));
     }
 
-    private LibraryViewModel CreateSut(Action<string, string>? showErrorDialog = null, Func<string, string, bool?>? showConfirmDialog = null) => new(
+    private LibraryViewModel CreateSut() => new(
         _contentService, _settingsService,
         _downloadService, _globalViewModel, _downloadOptions,
-        _downloadLocation, _downloadLocationNotifier, _manifestStore, showErrorDialog, showConfirmDialog);
+        _downloadLocation, _downloadLocationNotifier, _manifestStore, _messageDialog, _libraryDialogs);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartDownloadCommand_WhenConfirmationCloses_OnlyLooksUpKeyIfConfirmed(bool confirm)
+    {
+        const string key = "TEST-1234-ABCD-5678-WXYZ";
+        using var root = new TempDirectoryFixture("download-key-dialog");
+        var downloadPath = root.Combine("Alpha");
+        var strings = InitEnglishStrings();
+        var game = TestData.Game(name: "Alpha", version: "1.0.0");
+        var args = new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
+        _contentService.GetGameDirectory(game.Nombre).Returns(downloadPath);
+        _libraryDialogs.ConfirmDownload(game, args, downloadPath, strings).Returns(confirm ? args with { Key = key } : null);
+        _downloadService.FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>()).Returns(SpecialVersionConfigResult.NotFound());
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        await vm.StartDownloadCommand.ExecuteAsync(args);
+
+        _libraryDialogs.ReceivedCalls().ShouldHaveSingleItem();
+        _libraryDialogs.Received(1).ConfirmDownload(game, args, downloadPath, strings);
+        await AssertKeyLookupAsync(confirm, key, strings);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SwitchToSpecialVersionAsync_WhenPromptCloses_OnlyLooksUpKeyIfConfirmed(bool confirm)
+    {
+        const string key = "TEST-1234-ABCD-5678-WXYZ";
+        using var root = new TempDirectoryFixture("switch-key-dialog");
+        var strings = InitEnglishStrings();
+        var game = TestData.Game(name: "Alpha", version: "1.0.0");
+        var args = new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
+        _contentService.GetGameDirectory(game.Nombre).Returns(root.Combine("Alpha"));
+        _libraryDialogs.PromptSpecialVersionKey(strings).Returns(confirm ? key : null);
+        _downloadService.FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>()).Returns(SpecialVersionConfigResult.NotFound());
+        var vm = CreateSut();
+        await vm.LibraryLoadedTask;
+
+        await vm.SwitchToSpecialVersionAsync(args, CancellationToken.None, confirmExecutableLock: true);
+
+        _libraryDialogs.ReceivedCalls().ShouldHaveSingleItem();
+        _libraryDialogs.Received(1).PromptSpecialVersionKey(strings);
+        await AssertKeyLookupAsync(confirm, key, strings);
+    }
+
+    private async Task AssertKeyLookupAsync(bool confirmed, string key, IStrings strings)
+    {
+        if (confirmed)
+        {
+            await _downloadService.Received(1).FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>());
+            _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+            _messageDialog.Received(1).Show(strings.DownloadKeyNotFoundTitle, strings.DownloadKeyNotFoundMessage, MessageDialogIcon.Error);
+            return;
+        }
+
+        await _downloadService.DidNotReceive().FetchSpecialVersionConfigAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        _messageDialog.ReceivedCalls().ShouldBeEmpty();
+    }
 
     [Theory]
     [InlineData(GameDownloadStatus.Downloading, false)]
@@ -805,7 +870,9 @@ public class LibraryViewModelTests
             new GlobalViewModel(),
             Substitute.For<IUpdateService>(),
             Substitute.For<IDownloadLocationService>(),
-            Substitute.For<IDownloadLocationNotifier>());
+            Substitute.For<IDownloadLocationNotifier>(),
+            Substitute.For<IMessageDialog>(),
+            Substitute.For<IFolderPicker>());
         return settings.Strings;
     }
 
@@ -814,8 +881,7 @@ public class LibraryViewModelTests
         string extractDir,
         string version,
         byte[] payload,
-        Action? onDownload = null,
-        Func<string, string, bool?>? showConfirmDialog = null)
+        Action? onDownload = null)
     {
         var strings = InitEnglishStrings();
         var sha256 = Convert.ToHexString(SHA256.HashData(payload));
@@ -836,7 +902,9 @@ public class LibraryViewModelTests
             });
 
         var dialogs = new List<(string Title, string Message)>();
-        var vm = CreateSut((title, msg) => dialogs.Add((title, msg)), showConfirmDialog);
+        _messageDialog.When(dialog => dialog.Show(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<MessageDialogIcon>()))
+            .Do(call => dialogs.Add((call.ArgAt<string>(0), call.ArgAt<string>(1))));
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
         return (vm, dialogs, strings);
     }
@@ -1017,8 +1085,10 @@ public class LibraryViewModelTests
         using var root = new TempDirectoryFixture("install-cancel");
         var extractDir = Directory.CreateDirectory(root.Combine("Alpha")).FullName;
         await File.WriteAllTextAsync(Path.Combine(extractDir, "Game.exe"), "v1-binary");
-        var (vm, dialogs, _) = await SetupInstallTestAsync(
-            root.Path, extractDir, "2.0.0", TestData.ZipWithSingleEntry("Game.exe", "v2-binary"), showConfirmDialog: (_, _) => true);
+        var (vm, dialogs, strings) = await SetupInstallTestAsync(
+            root.Path, extractDir, "2.0.0", TestData.ZipWithSingleEntry("Game.exe", "v2-binary"));
+        _messageDialog.Confirm(strings.CancelDownloadConfirmTitle, strings.CancelDownloadConfirmMessage,
+            MessageDialogIcon.Information, Arg.Is<CancellationToken>(token => token.CanBeCanceled)).Returns(true);
         var game = vm.Games.Single();
         game.PropertyChanged += (_, e) =>
         {
@@ -1027,6 +1097,9 @@ public class LibraryViewModelTests
 
         await vm.StartSessionAsync(game, new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip"), "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: true);
 
+        _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+        _messageDialog.Received(1).Confirm(strings.CancelDownloadConfirmTitle, strings.CancelDownloadConfirmMessage,
+            MessageDialogIcon.Information, Arg.Is<CancellationToken>(token => token.CanBeCanceled));
         game.DownloadStatus.ShouldBe(GameDownloadStatus.UpdateAvailable);
         game.DownloadProgressValue.ShouldBe(0);
         (await File.ReadAllTextAsync(Path.Combine(extractDir, "Game.exe"))).ShouldBe("v1-binary");
@@ -1287,8 +1360,7 @@ public class LibraryViewModelTests
             TestData.Game(name: "Alpha", version: "1.0.0")
         ]));
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
-        var dialogs = new List<(string Title, string Message)>();
-        var vm = CreateSut((title, message) => dialogs.Add((title, message)));
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
 
         var args = new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip");
@@ -1302,8 +1374,8 @@ public class LibraryViewModelTests
         await invoke();
         await invoke();
 
-        dialogs.Count.ShouldBe(2);
-        dialogs.ShouldAllBe(d => d.Title == strings.ServerActionsUnavailableTitle && d.Message == strings.ServerActionsUnavailableMessage);
+        _messageDialog.ReceivedCalls().Count().ShouldBe(2);
+        _messageDialog.Received(2).Show(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage, MessageDialogIcon.Information);
         vm.IsOfflineMode.ShouldBeTrue();
     }
 
@@ -1502,16 +1574,15 @@ public class LibraryViewModelTests
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Alpha", version: "1.0.0")
         ]));
-        var dialogs = new List<(string Title, string Message)>();
-        var vm = CreateSut((title, message) => dialogs.Add((title, message)));
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
         _globalViewModel.IsDownloading = true;
 
         await vm.SwitchToSpecialVersionAsync(new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip"), CancellationToken.None, confirmExecutableLock: true);
 
-        dialogs.ShouldHaveSingleItem();
-        dialogs[0].Title.ShouldBe(strings.UpdateCheckBusyTitle);
-        dialogs[0].Message.ShouldBe(strings.SpecialVersionBusyMessage);
+        _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+        _messageDialog.Received(1).Show(strings.UpdateCheckBusyTitle,
+            strings.SpecialVersionBusyMessage, MessageDialogIcon.Information);
         await _contentService.DidNotReceive().IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
@@ -1641,8 +1712,7 @@ public class LibraryViewModelTests
         _contentService.GetGameDirectory("Alpha").Returns(root.Combine("Alpha"));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
 
-        var dialogs = new List<(string Title, string Message)>();
-        var vm = CreateSut((t, m) => dialogs.Add((t, m)));
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
 
         using var process = TestProcess.StartBlocking();
@@ -1652,9 +1722,9 @@ public class LibraryViewModelTests
         {
             await vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip"));
 
-            dialogs.ShouldHaveSingleItem();
-            dialogs[0].Title.ShouldBe(strings.UninstallGameRunningTitle);
-            dialogs[0].Message.ShouldBe(string.Format(strings.UpdateGameRunningMessage, "Alpha"));
+            _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+            _messageDialog.Received(1).Show(strings.UninstallGameRunningTitle,
+                string.Format(strings.UpdateGameRunningMessage, "Alpha"), MessageDialogIcon.Error);
             await _downloadService.DidNotReceive().DownloadAsync(
                 Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
         }
@@ -1680,17 +1750,17 @@ public class LibraryViewModelTests
         _contentService.GetGameDirectory("Alpha").Returns(gameDir);
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
 
-        var confirms = new List<(string Title, string Message)>();
-        var vm = CreateSut(showConfirmDialog: (t, m) => { confirms.Add((t, m)); return false; });
+        _messageDialog.Confirm(strings.UninstallGameRunningTitle, string.Format(strings.UpdateMaybeRunningMessage, "Alpha"), MessageDialogIcon.Error)
+            .Returns(false);
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
 
         using var handle = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
 
         await vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip"));
 
-        confirms.ShouldHaveSingleItem();
-        confirms[0].Title.ShouldBe(strings.UninstallGameRunningTitle);
-        confirms[0].Message.ShouldBe(string.Format(strings.UpdateMaybeRunningMessage, "Alpha"));
+        _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+        _messageDialog.Received(1).Confirm(strings.UninstallGameRunningTitle, string.Format(strings.UpdateMaybeRunningMessage, "Alpha"), MessageDialogIcon.Error);
         await _downloadService.DidNotReceive().DownloadAsync(
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
     }
@@ -1704,8 +1774,7 @@ public class LibraryViewModelTests
         _contentService.GetGameDirectory("Alpha").Returns(root.Combine("Alpha"));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
 
-        var dialogs = new List<(string Title, string Message)>();
-        var vm = CreateSut((t, m) => dialogs.Add((t, m)));
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
 
         using var process = TestProcess.StartBlocking();
@@ -1715,9 +1784,9 @@ public class LibraryViewModelTests
         {
             await vm.SwitchToSpecialVersionAsync(new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip"), CancellationToken.None, confirmExecutableLock: true);
 
-            dialogs.ShouldHaveSingleItem();
-            dialogs[0].Title.ShouldBe(strings.UninstallGameRunningTitle);
-            dialogs[0].Message.ShouldBe(string.Format(strings.SwitchSpecialVersionGameRunningMessage, "Alpha"));
+            _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+            _messageDialog.Received(1).Show(strings.UninstallGameRunningTitle,
+                string.Format(strings.SwitchSpecialVersionGameRunningMessage, "Alpha"), MessageDialogIcon.Error);
             await _downloadService.DidNotReceive().FetchSpecialVersionConfigAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         }
         finally
@@ -1740,8 +1809,7 @@ public class LibraryViewModelTests
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DownloadResult.Cancelled()));
 
-        var dialogs = new List<(string Title, string Message)>();
-        var vm = CreateSut((t, m) => dialogs.Add((t, m)));
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
 
         var args = new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip");
@@ -1755,9 +1823,9 @@ public class LibraryViewModelTests
         {
             await vm.StartDownloadCommand.ExecuteAsync(args);
 
-            dialogs.ShouldHaveSingleItem();
-            dialogs[0].Title.ShouldBe(strings.UninstallGameRunningTitle);
-            dialogs[0].Message.ShouldBe(string.Format(strings.UpdateGameRunningMessage, "Alpha"));
+            _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+            _messageDialog.Received(1).Show(strings.UninstallGameRunningTitle,
+                string.Format(strings.UpdateGameRunningMessage, "Alpha"), MessageDialogIcon.Error);
             await _downloadService.Received(1).DownloadAsync(
                 Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>());
         }
@@ -1836,16 +1904,15 @@ public class LibraryViewModelTests
         _manifestStore.WriteAsync(Arg.Any<InstalledGameManifest>(), Arg.Any<CancellationToken>())
             .Returns<Task>(_ => throw new IOException("Disk full"));
 
-        var dialogs = new List<(string Title, string Message)>();
-        var vm = CreateSut((t, m) => dialogs.Add((t, m)));
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
 
         await vm.StartSessionAsync(game, new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa), "https://download.test/a.zip", specialConfig: null, isUpdate: false);
 
         Directory.Exists(extractDir).ShouldBeFalse();
         await _contentService.DidNotReceive().RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>());
-        dialogs.ShouldHaveSingleItem();
-        dialogs[0].Title.ShouldBe(strings.InstallationErrorTitle);
+        _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
+        _messageDialog.Received(1).Show(strings.InstallationErrorTitle, strings.InstallationErrorMessage, MessageDialogIcon.Error);
     }
 
     [Fact]
@@ -1873,7 +1940,7 @@ public class LibraryViewModelTests
         _contentService.RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>())
             .Returns<Task>(_ => throw new IOException("Registry locked"));
 
-        var vm = CreateSut((_, _) => { });
+        var vm = CreateSut();
         await vm.LibraryLoadedTask;
 
         await vm.StartSessionAsync(game, new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa), "https://download.test/a.zip", specialConfig: null, isUpdate: false);

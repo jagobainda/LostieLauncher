@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.Input;
 using LostieLauncher.Content;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
-using LostieLauncher.Views.Dialogs;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -22,8 +21,8 @@ public partial class LibraryViewModel : ObservableObject
     private readonly IDownloadLocationService _downloadLocationService;
     private readonly IDownloadLocationNotifier _downloadLocationNotifier;
     private readonly IInstalledGameManifestStore _manifestStore;
-    private readonly Action<string, string>? _showMessageDialog;
-    private readonly Func<string, string, bool?>? _showConfirmDialog;
+    private readonly IMessageDialog _messageDialog;
+    private readonly ILibraryDialogs _libraryDialogs;
     private readonly TaskCompletionSource _libraryLoadedTcs = new();
     private readonly SemaphoreSlim _loadGate = new(1, 1);
 
@@ -69,18 +68,11 @@ public partial class LibraryViewModel : ObservableObject
     public LibraryViewModel(IContentService contentService, ISettingsService settingsService,
         IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
         IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
-        IInstalledGameManifestStore manifestStore)
-        : this(contentService, settingsService, downloadService, globalViewModel, downloadOptions,
-            downloadLocationService, downloadLocationNotifier, manifestStore, showMessageDialog: null)
+        IInstalledGameManifestStore manifestStore, IMessageDialog messageDialog, ILibraryDialogs libraryDialogs)
     {
-    }
+        ArgumentNullException.ThrowIfNull(messageDialog);
+        ArgumentNullException.ThrowIfNull(libraryDialogs);
 
-    internal LibraryViewModel(IContentService contentService, ISettingsService settingsService,
-        IDownloadService downloadService, GlobalViewModel globalViewModel, DownloadOptions downloadOptions,
-        IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
-        IInstalledGameManifestStore manifestStore,
-        Action<string, string>? showMessageDialog, Func<string, string, bool?>? showConfirmDialog = null)
-    {
         _contentService = contentService;
         _settingsService = settingsService;
         _downloadService = downloadService;
@@ -89,8 +81,8 @@ public partial class LibraryViewModel : ObservableObject
         _downloadLocationService = downloadLocationService;
         _downloadLocationNotifier = downloadLocationNotifier;
         _manifestStore = manifestStore;
-        _showMessageDialog = showMessageDialog;
-        _showConfirmDialog = showConfirmDialog;
+        _messageDialog = messageDialog;
+        _libraryDialogs = libraryDialogs;
         _globalViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(GlobalViewModel.IsDownloading) or nameof(GlobalViewModel.IsRefreshing))
@@ -239,7 +231,7 @@ public partial class LibraryViewModel : ObservableObject
         var strings = SettingsViewModel.Instance.Strings;
         var downloadPath = _contentService.GetGameDirectory(game.Nombre);
 
-        var confirmed = DownloadConfirmDialog.Show(game, args, downloadPath, strings);
+        var confirmed = _libraryDialogs.ConfirmDownload(game, args, downloadPath, strings);
         if (confirmed is null) return;
 
         args = confirmed;
@@ -252,7 +244,7 @@ public partial class LibraryViewModel : ObservableObject
             if (config is null)
             {
                 if (error is not null)
-                    CustomMessageBox.Show(error.Value.Title, error.Value.Message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+                    _messageDialog.Show(error.Value.Title, error.Value.Message, MessageDialogIcon.Error);
                 return;
             }
 
@@ -316,7 +308,7 @@ public partial class LibraryViewModel : ObservableObject
         {
             Logs.InfoLogManager($"Special version request blocked for {args.GameId}: another download is active.");
             var busyStrings = SettingsViewModel.Instance.Strings;
-            ShowMessageDialog(busyStrings.UpdateCheckBusyTitle, busyStrings.SpecialVersionBusyMessage, CustomMessageBoxIcon.Information);
+            _messageDialog.Show(busyStrings.UpdateCheckBusyTitle, busyStrings.SpecialVersionBusyMessage, MessageDialogIcon.Information);
             return;
         }
 
@@ -327,7 +319,7 @@ public partial class LibraryViewModel : ObservableObject
         if (!await EnsureServerActionsAvailableAsync()) return;
 
         var strings = SettingsViewModel.Instance.Strings;
-        var key = SpecialVersionDialog.Show(strings);
+        var key = _libraryDialogs.PromptSpecialVersionKey(strings);
         if (key is null)
         {
             Logs.DebugLogManager($"Special version switch cancelled by user for {args.GameId}.");
@@ -338,7 +330,7 @@ public partial class LibraryViewModel : ObservableObject
         if (config is null)
         {
             if (error is not null)
-                CustomMessageBox.Show(error.Value.Title, error.Value.Message, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+                _messageDialog.Show(error.Value.Title, error.Value.Message, MessageDialogIcon.Error);
             return;
         }
 
@@ -534,20 +526,9 @@ public partial class LibraryViewModel : ObservableObject
 
         Logs.InfoLogManager("Server-backed action blocked by maintenance flag.");
         var strings = SettingsViewModel.Instance.Strings;
-        ShowMessageDialog(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage, CustomMessageBoxIcon.Information);
+        _messageDialog.Show(strings.ServerActionsUnavailableTitle, strings.ServerActionsUnavailableMessage, MessageDialogIcon.Information);
         return false;
     }
-
-    private void ShowMessageDialog(string title, string message, CustomMessageBoxIcon icon)
-    {
-        if (_showMessageDialog is not null) _showMessageDialog(title, message);
-        else CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, icon);
-    }
-
-    private bool? ShowConfirmDialog(string title, string message, CustomMessageBoxIcon icon, CancellationToken cancellationToken = default) =>
-        _showConfirmDialog is not null
-            ? _showConfirmDialog(title, message)
-            : CustomMessageBox.Show(title, message, CustomMessageBoxButton.YesNo, icon, cancellationToken: cancellationToken);
 
     private bool CanModifyInstalledGame(string gameName, bool isSpecialVersionSwitch, bool confirmExecutableLock) =>
         _globalViewModel.CanModifyInstalledGame(
@@ -555,8 +536,8 @@ public partial class LibraryViewModel : ObservableObject
             _contentService,
             isSpecialVersionSwitch,
             confirmExecutableLock,
-            (title, message) => ShowMessageDialog(title, message, CustomMessageBoxIcon.Error),
-            (title, message) => ShowConfirmDialog(title, message, CustomMessageBoxIcon.Error));
+            (title, message) => _messageDialog.Show(title, message, MessageDialogIcon.Error),
+            (title, message) => _messageDialog.Confirm(title, message, MessageDialogIcon.Error));
 
     private async Task HandleDownloadSuccessAsync(DownloadSession session, bool reusedArchive)
     {
@@ -598,7 +579,7 @@ public partial class LibraryViewModel : ObservableObject
                     : $"Integrity verification refused for {session.Args.GameId}: no valid SHA-256 available in catalog/config.");
                 ResetDownloadState(session);
                 var strings = SettingsViewModel.Instance.Strings;
-                ShowMessageDialog(strings.HashMismatchTitle, strings.HashMismatchMessage, CustomMessageBoxIcon.Error);
+                _messageDialog.Show(strings.HashMismatchTitle, strings.HashMismatchMessage, MessageDialogIcon.Error);
                 return;
             }
 
@@ -687,7 +668,7 @@ public partial class LibraryViewModel : ObservableObject
             var (title, message) = permissionDenied
                 ? (strings.DownloadPermissionDeniedTitle, strings.DownloadPermissionDeniedMessage)
                 : (strings.InstallationErrorTitle, strings.InstallationErrorMessage);
-            ShowMessageDialog(title, message, CustomMessageBoxIcon.Error);
+            _messageDialog.Show(title, message, MessageDialogIcon.Error);
         }
         catch (Exception ex)
         {
@@ -725,7 +706,7 @@ public partial class LibraryViewModel : ObservableObject
         var strings = SettingsViewModel.Instance.Strings;
         Logs.ErrorLogManager($"Download failed: {session.Args.GameId}: {errorMessage}");
         ResetDownloadState(session);
-        CustomMessageBox.Show(strings.DownloadErrorTitle, strings.DownloadErrorMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+        _messageDialog.Show(strings.DownloadErrorTitle, strings.DownloadErrorMessage, MessageDialogIcon.Error);
     }
 
     private void HandleDownloadPermissionDenied(DownloadSession session)
@@ -734,7 +715,7 @@ public partial class LibraryViewModel : ObservableObject
         Logs.ErrorLogManager($"Download failed due to insufficient permissions on the download path: {session.Args.GameId}.");
         CleanupDownloadFiles(session);
         ResetDownloadState(session);
-        CustomMessageBox.Show(strings.DownloadPermissionDeniedTitle, strings.DownloadPermissionDeniedMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
+        _messageDialog.Show(strings.DownloadPermissionDeniedTitle, strings.DownloadPermissionDeniedMessage, MessageDialogIcon.Error);
     }
 
     private void ResetDownloadState(DownloadSession session)
@@ -813,10 +794,10 @@ public partial class LibraryViewModel : ObservableObject
         if (game is null) return;
 
         var strings = SettingsViewModel.Instance.Strings;
-        var confirmed = ConfirmDownloadCancellation(game, cancellationToken => ShowConfirmDialog(
+        var confirmed = ConfirmDownloadCancellation(game, cancellationToken => _messageDialog.Confirm(
             strings.CancelDownloadConfirmTitle,
             strings.CancelDownloadConfirmMessage,
-            CustomMessageBoxIcon.Information,
+            MessageDialogIcon.Information,
             cancellationToken));
 
         if (confirmed != true)

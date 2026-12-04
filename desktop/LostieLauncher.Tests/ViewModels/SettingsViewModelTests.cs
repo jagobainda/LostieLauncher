@@ -14,6 +14,8 @@ public class SettingsViewModelTests
     private readonly IUpdateService _updateService = Substitute.For<IUpdateService>();
     private readonly IDownloadLocationService _downloadLocation = Substitute.For<IDownloadLocationService>();
     private readonly IDownloadLocationNotifier _downloadLocationNotifier = Substitute.For<IDownloadLocationNotifier>();
+    private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
+    private readonly IFolderPicker _folderPicker = Substitute.For<IFolderPicker>();
 
     public SettingsViewModelTests(WpfApplicationFixture _) { }
 
@@ -25,7 +27,7 @@ public class SettingsViewModelTests
         _startupService.Enable().Returns(true);
         _startupService.Disable().Returns(true);
         return new SettingsViewModel(_settingsService, _startupService, _globalViewModel, _updateService,
-            _downloadLocation, _downloadLocationNotifier);
+            _downloadLocation, _downloadLocationNotifier, _messageDialog, _folderPicker);
     }
 
     [Fact]
@@ -341,6 +343,53 @@ public class SettingsViewModelTests
         _downloadLocationNotifier.Received(1).NotifyDownloadInProgress();
         vm.DownloadDirectory.ShouldBe(@"C:\games");
         _settingsService.DidNotReceive().Save(Arg.Any<AppSettings>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void BrowseDownloadDirectory_WhenConfirmationIsDeclined_DoesNotOpenPicker(bool? confirmation)
+    {
+        var vm = CreateSut(new AppSettings { DownloadDirectory = @"C:\games" });
+        _messageDialog.Confirm(vm.Strings.ChangeDownloadDirTitle, vm.Strings.ChangeDownloadDirMessage, MessageDialogIcon.Information)
+            .Returns(confirmation);
+
+        vm.BrowseDownloadDirectoryCommand.Execute(null);
+
+        _messageDialog.Received(1).Confirm(vm.Strings.ChangeDownloadDirTitle, vm.Strings.ChangeDownloadDirMessage, MessageDialogIcon.Information);
+        _folderPicker.DidNotReceive().PickFolder(Arg.Any<string?>());
+        _settingsService.DidNotReceive().Save(Arg.Any<AppSettings>());
+    }
+
+    [Fact]
+    public void BrowseDownloadDirectory_WhenPickerIsCancelled_DoesNotProbeOrSave()
+    {
+        var vm = CreateSut(new AppSettings { DownloadDirectory = @"C:\games" });
+        _messageDialog.Confirm(vm.Strings.ChangeDownloadDirTitle, vm.Strings.ChangeDownloadDirMessage, MessageDialogIcon.Information)
+            .Returns(true);
+        _folderPicker.PickFolder(@"C:\games").Returns((string?)null);
+
+        vm.BrowseDownloadDirectoryCommand.Execute(null);
+
+        _folderPicker.Received(1).PickFolder(@"C:\games");
+        _downloadLocation.DidNotReceive().Probe(Arg.Any<string>());
+        _settingsService.DidNotReceive().Save(Arg.Any<AppSettings>());
+    }
+
+    [Fact]
+    public void BrowseDownloadDirectory_WhenPickedFolderIsUsable_SavesNewDirectory()
+    {
+        var vm = CreateSut(new AppSettings { DownloadDirectory = @"C:\games" });
+        const string picked = @"C:\new-games";
+        _messageDialog.Confirm(vm.Strings.ChangeDownloadDirTitle, vm.Strings.ChangeDownloadDirMessage, MessageDialogIcon.Information)
+            .Returns(true);
+        _folderPicker.PickFolder(@"C:\games").Returns(picked);
+        _downloadLocation.Probe(picked).Returns(DirectoryProbeResult.Usable(picked));
+
+        vm.BrowseDownloadDirectoryCommand.Execute(null);
+
+        vm.DownloadDirectory.ShouldBe(picked);
+        _settingsService.Received(1).Save(Arg.Is<AppSettings>(settings => settings.DownloadDirectory == picked));
     }
 
     [Theory]
