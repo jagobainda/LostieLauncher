@@ -9,6 +9,7 @@ platform documents relevant to the task. Paths are relative to this repository.
 | When | Read |
 | --- | --- |
 | Every task | [.agents/general.md](.agents/general.md) |
+| Writing or editing code, tests, build files, configuration or scripts | [.agents/no-comments-policy.md](.agents/no-comments-policy.md) |
 | Branching, committing or opening a PR | [.agents/workflow.md](.agents/workflow.md) |
 | Changing application code | [.agents/architecture.md](.agents/architecture.md) |
 | Changing behavior or tests | [.agents/testing.md](.agents/testing.md) |

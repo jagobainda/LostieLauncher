@@ -1,7 +1,7 @@
 # General rules
 
-- Write code, comments, documentation, commits, branch names and PR text in
-  English. Translate user-facing content into each supported language.
+- Write code, documentation, commits, branch names and PR text in English.
+  Translate user-facing content into each supported language.
 - Keep changes within the requested scope. Normally work on one application;
   changes to both need a reason, such as a shared documentation reorganization.
 - Follow [CONTRIBUTING.md](../CONTRIBUTING.md) for contribution policy and
