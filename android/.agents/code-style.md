@@ -32,10 +32,7 @@ Spotless overrides; keep the duplicated settings aligned. Use
 
 ## Comments and documentation
 
-- Keep comments and KDoc only when they explain a necessary constraint or
-  decision. Remove redundant narration when editing; preserve useful rationale
-  rather than deleting comments merely because the file changed.
-- Longer explanations belong in `docs/`. Short build-script explanations may
-  record constraints the configuration itself does not explain.
-- Do not leave commented-out code or obsolete runtime TODO markers behind.
-  Current limitations live in [game runtime](../docs/game-runtime-options.md).
+- No comments or KDoc in Kotlin, Gradle scripts, XML resources or tests.
+  Follow [the no-comments policy](../../.agents/no-comments-policy.md).
+- Record rationale in `docs/`. Current limitations live in
+  [game runtime](../docs/game-runtime-options.md).

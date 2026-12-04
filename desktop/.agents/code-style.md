@@ -25,7 +25,7 @@ will fail CI:
   ```csharp
   public interface IContentService
   {
-      public Task<List<GameInfo>> GetGamesAsync();   // yes, `public` on an interface member
+      public Task<List<GameInfo>> GetGamesAsync();
   }
   ```
 
@@ -54,11 +54,5 @@ will fail CI:
 
 ## Comments and docs
 
-- Comments explain **why**, not what. See the annotated
-  `LostieLauncher.Tests.csproj` and the test helpers in
-  `LostieLauncher.Tests/Helpers/` for the expected register: a comment earns its
-  place by recording a constraint or a decision that the code cannot show.
-- Put an XML doc on every new interface or seam stating what it exists to
-  isolate, and on anything whose correct use is not obvious from the signature.
-- Do not narrate obvious code, and do not leave commented-out code behind.
-- Comments and XML docs are written in English.
+No comments or XML docs in C#, XAML, project files or tests. Follow
+[the no-comments policy](../../.agents/no-comments-policy.md).

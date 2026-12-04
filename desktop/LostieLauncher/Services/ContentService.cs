@@ -2,6 +2,7 @@ using LostieLauncher.Models;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -87,7 +88,7 @@ public class ContentService(
             }
 
             Logs.DebugLogManager("Fetching games list from remote.");
-            var client = _httpClientFactory.CreateClient("Content");
+            using var client = CreateContentClient();
             using var response = await client.GetAsync(_contentOptions.ContentEndpoint).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
 
@@ -172,7 +173,7 @@ public class ContentService(
             }
 
             Logs.DebugLogManager("Fetching home content from remote.");
-            var client = _httpClientFactory.CreateClient("Content");
+            using var client = CreateContentClient();
             using var response = await client.GetAsync(_contentOptions.NotificationsEndpoint, ct).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
 
@@ -196,6 +197,13 @@ public class ContentService(
         {
             _homeContentGate.Release();
         }
+    }
+
+    private HttpClient CreateContentClient()
+    {
+        var client = _httpClientFactory.CreateClient("Content");
+        client.MaxResponseContentBufferSize = _contentOptions.MaxRemoteJsonBytes;
+        return client;
     }
 
     public Task<bool> IsServerActionBlockedAsync(bool forceRefresh = false, CancellationToken ct = default)
@@ -324,26 +332,10 @@ public class ContentService(
         return reconciled;
     }
 
-    private async Task<List<LocalGameInfo>> ReadLocalGamesRegistryAsync()
-    {
-        await LocalGamesFileLock.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            Logs.DebugLogManager("Reading local games registry.");
-            var gamesRoot = _settingsService.GetGamesRootDirectory();
-            var path = Path.Combine(gamesRoot, LocalGamesFileName);
-            if (!File.Exists(path)) return [];
-
-            var json = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<List<LocalGameInfo>>(json, JsonOptions) ?? [];
-        }
-        catch (Exception ex)
-        {
-            Logs.ErrorLogManager(ex);
-            return [];
-        }
-        finally { LocalGamesFileLock.Release(); }
-    }
+    private Task<List<LocalGameInfo>> ReadLocalGamesRegistryAsync() => WithLocalFileAsync(
+        LocalGamesFileLock, LocalGamesFileName,
+        async path => await ReadLocalListAsync<LocalGameInfo>(path).ConfigureAwait(false) ?? [],
+        static () => []);
 
     private bool SafeGameDirectoryExists(string gameName)
     {
@@ -370,68 +362,42 @@ public class ContentService(
         return resolved;
     }
 
-    public async Task RegisterGameAsync(Guid gameId, string gameName, string version, string? tipo = null)
-    {
-        await LocalGamesFileLock.WaitAsync().ConfigureAwait(false);
-        try
+    public Task RegisterGameAsync(Guid gameId, string gameName, string version, string? tipo = null) => WithLocalFileAsync(
+        LocalGamesFileLock, LocalGamesFileName, async path =>
         {
             Logs.DebugLogManager($"Registering game in local registry: {gameName} {VersionUtils.FormatDisplayVersion(version)}{(tipo is not null ? $" ({tipo})" : "")}.");
-            var gamesRoot = _settingsService.GetGamesRootDirectory();
-            Directory.CreateDirectory(gamesRoot);
-            var path = Path.Combine(gamesRoot, LocalGamesFileName);
-
-            List<LocalGameInfo> games = [];
-            if (File.Exists(path))
-            {
-                var existingJson = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-                games = JsonSerializer.Deserialize<List<LocalGameInfo>>(existingJson, JsonOptions) ?? [];
-            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var games = await ReadLocalListAsync<LocalGameInfo>(path).ConfigureAwait(false) ?? [];
 
             games.RemoveAll(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
             games.Add(new LocalGameInfo { Id = gameId, Nombre = gameName, Version = version, Tipo = tipo });
 
-            await AtomicFileWriter.WriteAllTextAsync(path, JsonSerializer.Serialize(games, JsonOptions)).ConfigureAwait(false);
+            await WriteLocalListAsync(path, games).ConfigureAwait(false);
             Logs.InfoLogManager($"Game registered in local registry: {gameName} {VersionUtils.FormatDisplayVersion(version)}{(tipo is not null ? $" ({tipo})" : "")}.");
-        }
-        finally { LocalGamesFileLock.Release(); }
-    }
+            return true;
+        });
 
-    public async Task RemoveGameRegistryAsync(string gameName)
-    {
-        await LocalGamesFileLock.WaitAsync().ConfigureAwait(false);
-        try
+    public Task RemoveGameRegistryAsync(string gameName) => WithLocalFileAsync(
+        LocalGamesFileLock, LocalGamesFileName, async path =>
         {
-            var gamesRoot = _settingsService.GetGamesRootDirectory();
-            var path = Path.Combine(gamesRoot, LocalGamesFileName);
-            if (!File.Exists(path)) return;
+            var games = await ReadLocalListAsync<LocalGameInfo>(path).ConfigureAwait(false);
+            if (games is null) return false;
 
             Logs.DebugLogManager($"Removing game from registry: {gameName}.");
-            var json = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-            var games = JsonSerializer.Deserialize<List<LocalGameInfo>>(json, JsonOptions) ?? [];
             List<LocalGameInfo> updated = [.. games.Where(g => !string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase))];
-            await AtomicFileWriter.WriteAllTextAsync(path, JsonSerializer.Serialize(updated, JsonOptions)).ConfigureAwait(false);
+            await WriteLocalListAsync(path, updated).ConfigureAwait(false);
             Logs.InfoLogManager($"Game removed from registry: {gameName}.");
-        }
-        finally { LocalGamesFileLock.Release(); }
-    }
+            return true;
+        });
 
     public async Task AddPlaytimeAsync(Guid gameId, int minutes)
     {
         if (gameId == Guid.Empty) return;
 
-        await PlaytimeFileLock.WaitAsync().ConfigureAwait(false);
-        try
+        await WithLocalFileAsync(PlaytimeFileLock, PlaytimeFileName, async path =>
         {
-            var gamesRoot = _settingsService.GetGamesRootDirectory();
-            var path = Path.Combine(gamesRoot, PlaytimeFileName);
-
             Logs.DebugLogManager($"Adding {minutes} playtime minutes for game id: {gameId}.");
-            List<PlaytimeRecord> records = [];
-            if (File.Exists(path))
-            {
-                var json = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-                records = JsonSerializer.Deserialize<List<PlaytimeRecord>>(json, JsonOptions) ?? [];
-            }
+            var records = await ReadLocalListAsync<PlaytimeRecord>(path).ConfigureAwait(false) ?? [];
 
             var existing = records.FirstOrDefault(r => r.Id == gameId);
             if (existing is not null)
@@ -441,35 +407,52 @@ public class ContentService(
             else
                 records.Add(new PlaytimeRecord { Id = gameId, PlaytimeMinutes = minutes });
 
-            Directory.CreateDirectory(gamesRoot);
-            await AtomicFileWriter.WriteAllTextAsync(path, JsonSerializer.Serialize(records, JsonOptions)).ConfigureAwait(false);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await WriteLocalListAsync(path, records).ConfigureAwait(false);
             Logs.DebugLogManager($"Playtime recorded: {minutes} min for game id {gameId}.");
-        }
-        catch (Exception ex) { Logs.ErrorLogManager(ex); }
-        finally { PlaytimeFileLock.Release(); }
+            return true;
+        }, static () => false).ConfigureAwait(false);
     }
 
-    public async Task<Dictionary<Guid, int>> GetAllPlaytimesAsync()
-    {
-        await PlaytimeFileLock.WaitAsync().ConfigureAwait(false);
-        try
+    public Task<Dictionary<Guid, int>> GetAllPlaytimesAsync() => WithLocalFileAsync(
+        PlaytimeFileLock, PlaytimeFileName, async path =>
         {
-            var gamesRoot = _settingsService.GetGamesRootDirectory();
-            var path = Path.Combine(gamesRoot, PlaytimeFileName);
-            if (!File.Exists(path)) return [];
+            var records = await ReadLocalListAsync<PlaytimeRecord>(path).ConfigureAwait(false);
+            if (records is null) return [];
 
-            var json = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-            var records = JsonSerializer.Deserialize<List<PlaytimeRecord>>(json, JsonOptions) ?? [];
             Logs.DebugLogManager($"Playtimes loaded: {records.Count} records.");
             return records
                 .Where(r => r.Id != Guid.Empty)
                 .ToDictionary(r => r.Id, r => r.PlaytimeMinutes);
+        }, static () => []);
+
+    private async Task<T> WithLocalFileAsync<T>(
+        SemaphoreSlim gate, string fileName, Func<string, Task<T>> operation, Func<T>? fallback = null)
+    {
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var path = Path.Combine(_settingsService.GetGamesRootDirectory(), fileName);
+            return await operation(path).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (fallback is not null)
         {
             Logs.ErrorLogManager(ex);
-            return [];
+            return fallback();
         }
-        finally { PlaytimeFileLock.Release(); }
+        finally { gate.Release(); }
+    }
+
+    private async Task<List<T>?> ReadLocalListAsync<T>(string path)
+    {
+        var json = await LocalJsonFile.ReadTextAsync(path, _contentOptions.MaxLocalJsonBytes).ConfigureAwait(false);
+        return json is null ? null : JsonSerializer.Deserialize<List<T>>(json, JsonOptions) ?? [];
+    }
+
+    private Task WriteLocalListAsync<T>(string path, List<T> records)
+    {
+        var json = JsonSerializer.Serialize(records, JsonOptions);
+        LocalJsonFile.EnsureWithinLimit(path, Encoding.UTF8.GetByteCount(json), _contentOptions.MaxLocalJsonBytes);
+        return AtomicFileWriter.WriteAllTextAsync(path, json);
     }
 }

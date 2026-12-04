@@ -52,9 +52,12 @@ public class DownloadService : IDownloadService
     {
         try
         {
-            var client = _httpClientFactory.CreateClient("Content");
+            using var client = _httpClientFactory.CreateClient("Content");
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(client.Timeout);
             var configUrl = $"{_downloadOptions.BaseUrl}/{key}/game.config";
-            using var response = await client.GetAsync(configUrl, ct).ConfigureAwait(false);
+            using var response = await client.GetAsync(configUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            timeout.Token.ThrowIfCancellationRequested();
 
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
@@ -64,7 +67,8 @@ public class DownloadService : IDownloadService
 
             response.EnsureSuccessStatusCode();
 
-            var content = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            await response.Content.LoadIntoBufferAsync(_downloadOptions.MaxSpecialConfigBytes, timeout.Token).ConfigureAwait(false);
+            var content = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             var config = SpecialVersionConfig.Parse(content);
 
             if (config is null)
@@ -80,6 +84,11 @@ public class DownloadService : IDownloadService
         {
             Logs.InfoLogManager("Special version config fetch cancelled.");
             return SpecialVersionConfigResult.Cancelled();
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
+        {
+            Logs.InfoLogManager($"Special version config exceeded the {_downloadOptions.MaxSpecialConfigBytes}-byte response limit.");
+            return SpecialVersionConfigResult.InvalidResponse();
         }
         catch (Exception ex)
         {
@@ -162,7 +171,7 @@ public class DownloadService : IDownloadService
         if (File.Exists(partPath))
         {
             existingBytes = new FileInfo(partPath).Length;
-            meta = ReadResumeMetadata(metaPath);
+            meta = await ReadResumeMetadataAsync(metaPath, ct).ConfigureAwait(false);
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -343,14 +352,14 @@ public class DownloadService : IDownloadService
         return false;
     }
 
-    private static DownloadResumeMetadata? ReadResumeMetadata(string metaPath)
+    private async Task<DownloadResumeMetadata?> ReadResumeMetadataAsync(string metaPath, CancellationToken ct)
     {
         try
         {
-            if (!File.Exists(metaPath)) return null;
-            return JsonSerializer.Deserialize<DownloadResumeMetadata>(File.ReadAllText(metaPath));
+            var json = await LocalJsonFile.ReadTextAsync(metaPath, _downloadOptions.MaxResumeMetadataBytes, ct).ConfigureAwait(false);
+            return json is null ? null : JsonSerializer.Deserialize<DownloadResumeMetadata>(json);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logs.ErrorLogManager(ex);
             return null;

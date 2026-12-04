@@ -7,6 +7,41 @@ namespace LostieLauncher.Tests.Utils;
 
 public class GameArchiveInstallerTests
 {
+    [Theory]
+    [InlineData(2, 1024, 100, 1024)]
+    [InlineData(3, 511, 100, 1024)]
+    [InlineData(3, 1024, 1, 128)]
+    public async Task ExtractAsync_WhenArchiveExceedsALimit_LeavesPreviousInstallationIntact(
+        int maxEntries, long maxExpandedBytes, int maxCompressionRatio, long ratioThreshold)
+    {
+        using var root = new TempDirectoryFixture("extract-limit");
+        var extractDir = root.Combine("Demo");
+        var previousFile = Path.Combine(extractDir, "previous.txt");
+        Directory.CreateDirectory(extractDir);
+        await File.WriteAllTextAsync(previousFile, "previous version");
+        using var archive = new MemoryStream(ZipArchiveWithFiles(2, 256, includeDirectory: true));
+        var limits = new ArchiveExtractionLimits(maxEntries, maxExpandedBytes, maxCompressionRatio, ratioThreshold);
+
+        await Should.ThrowAsync<InvalidDataException>(() => GameArchiveInstaller.ExtractAsync(archive, extractDir, null, default, limits));
+
+        (await File.ReadAllTextAsync(previousFile)).ShouldBe("previous version");
+        Directory.EnumerateFiles(extractDir).ShouldHaveSingleItem();
+        Directory.Exists(extractDir + ".tmp").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_WhenArchiveIsAtEntryAndByteLimits_InstallsAllFiles()
+    {
+        using var root = new TempDirectoryFixture("extract-at-limit");
+        using var archive = new MemoryStream(ZipArchiveWithFiles(2, 256, includeDirectory: true));
+        var limits = new ArchiveExtractionLimits(MaxEntries: 3, MaxExpandedBytes: 512, MaxCompressionRatio: 1, CompressionRatioThresholdBytes: 512);
+
+        var digests = await GameArchiveInstaller.ExtractAsync(archive, root.Combine("Demo"), null, default, limits);
+
+        digests.Count.ShouldBe(2);
+        digests.Values.Sum(digest => digest.Size).ShouldBe(512);
+    }
+
     [Fact]
     public async Task ExtractAsync_WhenTheLeftoverTempDirectoryCannotBeCleared_AbortsAndLeavesTheInstallUntouched()
     {
@@ -174,14 +209,15 @@ public class GameArchiveInstallerTests
     private static async Task<IReadOnlyDictionary<string, InstalledGameFileDigest>> ExtractFileAsync(string zipPath, string extractDir, IProgress<int>? progress = null, CancellationToken ct = default)
     {
         await using var archive = GameArchiveInstaller.OpenArchive(zipPath);
-        return await GameArchiveInstaller.ExtractAsync(archive, extractDir, progress, ct);
+        return await GameArchiveInstaller.ExtractAsync(archive, extractDir, progress, ct, ArchiveExtractionLimits.Default);
     }
 
-    private static byte[] ZipArchiveWithFiles(int fileCount, int fileSize)
+    private static byte[] ZipArchiveWithFiles(int fileCount, int fileSize, bool includeDirectory = false)
     {
         using var buffer = new MemoryStream();
         using (var archive = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
         {
+            if (includeDirectory) archive.CreateEntry("folder/");
             for (var i = 0; i < fileCount; i++)
             {
                 using var entry = archive.CreateEntry($"file{i}.bin").Open();

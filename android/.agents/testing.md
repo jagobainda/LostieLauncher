@@ -25,7 +25,7 @@ one `<Type>Test.kt` per type.
 - Use `@DisplayName` on the class and descriptive sentences in backticks for
   test names.
 - Dependencies are `private val` mocks and `createSut()` constructs the subject.
-- Separate arrange, act and assert with blank lines, without narration comments.
+- Separate arrange, act and assert with blank lines, without comments.
 - Prefer `@ParameterizedTest` for parallel cases.
 - When porting a desktop case, preserve its behavior or record why the Android
   contract differs. Historical correspondence and search rationale live in

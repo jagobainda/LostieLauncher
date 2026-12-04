@@ -3,7 +3,6 @@ using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Readers;
 using System.IO;
-using System.Security.Cryptography;
 
 namespace LostieLauncher.Utils;
 
@@ -14,11 +13,12 @@ public static class GameArchiveInstaller
 
     public static FileStream OpenArchive(string zipPath) => new(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize);
 
-    public static async Task<IReadOnlyDictionary<string, InstalledGameFileDigest>> ExtractAsync(
+    internal static async Task<IReadOnlyDictionary<string, InstalledGameFileDigest>> ExtractAsync(
         Stream archiveStream,
         string extractDir,
-        IProgress<int>? progress = null,
-        CancellationToken ct = default) => await Task.Run(() =>
+        IProgress<int>? progress,
+        CancellationToken ct,
+        ArchiveExtractionLimits limits) => await Task.Run(() =>
     {
         var tempDir = extractDir + ".tmp";
         var backupDir = extractDir + ".old";
@@ -42,51 +42,43 @@ public static class GameArchiveInstaller
             var entryCount = 0;
             var digests = new Dictionary<string, InstalledGameFileDigest>(StringComparer.OrdinalIgnoreCase);
             archiveStream.Position = 0;
+            var archiveBytes = archiveStream.Length;
             using (var archive = ArchiveFactory.OpenArchive(archiveStream, readerOptions))
             {
-                var entries = archive.Entries.Where(e => !e.IsDirectory && e.Key is not null).ToList();
-                var totalUnits = entries.Sum(e => Math.Max(e.Size, 0) + EntryProgressCostBytes);
+                var (entries, declaredBytes) = ReadEntriesWithinLimits(archive, archiveBytes, limits, ct);
+                var totalUnits = declaredBytes + entries.Count * EntryProgressCostBytes;
                 var doneUnits = 0L;
                 var lastPercent = -1;
-                void Advance(long units)
+                Action<long> advance = units =>
                 {
                     doneUnits += units;
                     var percent = totalUnits > 0 ? (int)Math.Min(doneUnits * 100 / totalUnits, 100) : 100;
                     if (percent <= lastPercent) return;
                     lastPercent = percent;
                     progress?.Report(percent);
-                }
+                };
 
-                Advance(0);
-                var buffer = new byte[BufferSize];
+                advance(0);
+                var writer = new ArchiveEntryWriter(archiveBytes, limits);
                 foreach (var entry in entries)
                 {
+                    ct.ThrowIfCancellationRequested();
                     var destPath = Path.GetFullPath(Path.Combine(tempDir, entry.Key!));
                     if (!destPath.StartsWith(tempDirFull, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"Zip Slip attempt detected in entry: {entry.Key}");
                     Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-                    var entrySize = 0L;
-                    using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    long entrySize;
+                    string sha256;
                     using (var entryStream = entry.OpenEntryStream())
                     using (var outStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                    {
-                        int read;
-                        while ((read = entryStream.Read(buffer)) > 0)
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            outStream.Write(buffer, 0, read);
-                            hasher.AppendData(buffer, 0, read);
-                            entrySize += read;
-                            Advance(read);
-                        }
-                    }
+                        (entrySize, sha256) = writer.Copy(entryStream, outStream, advance, ct);
 
                     var relativePath = Path.GetRelativePath(tempDirFull, destPath).Replace('\\', '/');
                     digests[relativePath] = new InstalledGameFileDigest(
                         entrySize,
-                        Convert.ToHexStringLower(hasher.GetHashAndReset()),
+                        sha256,
                         InstalledGameIntegrity.GetLastModifiedUtcTicks(destPath));
-                    Advance(EntryProgressCostBytes);
+                    advance(EntryProgressCostBytes);
                     entryCount++;
                 }
             }
@@ -103,6 +95,26 @@ public static class GameArchiveInstaller
             throw;
         }
     }, ct);
+
+    private static (List<IArchiveEntry> Files, long DeclaredBytes) ReadEntriesWithinLimits(
+        IArchive archive, long archiveBytes, ArchiveExtractionLimits limits, CancellationToken ct)
+    {
+        var files = new List<IArchiveEntry>();
+        var entryCount = 0;
+        var declaredBytes = 0L;
+        foreach (var entry in archive.Entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (++entryCount > limits.MaxEntries)
+                throw new InvalidDataException($"Archive exceeds the {limits.MaxEntries}-entry limit.");
+            if (entry.IsDirectory || entry.Key is null) continue;
+
+            declaredBytes = ArchiveEntryWriter.AddExpandedBytes(declaredBytes, Math.Max(entry.Size, 0), archiveBytes, limits);
+            files.Add(entry);
+        }
+
+        return (files, declaredBytes);
+    }
 
     private static void RestoreInterruptedSwap(string backupDir, string extractDir)
     {

@@ -576,7 +576,8 @@ public partial class LibraryViewModel : ObservableObject
                     session.Game.DownloadProgressValue = 0;
                     session.Game.DownloadRemainingText = string.Empty;
 
-                    digests = await GameArchiveInstaller.ExtractAsync(archive, session.ExtractDir, new Progress<int>(p => session.Game.DownloadProgressValue = p), ct);
+                    digests = await GameArchiveInstaller.ExtractAsync(
+                        archive, session.ExtractDir, new Progress<int>(p => session.Game.DownloadProgressValue = p), ct, _downloadOptions.ExtractionLimits);
                     extracted = true;
                 }
             }
