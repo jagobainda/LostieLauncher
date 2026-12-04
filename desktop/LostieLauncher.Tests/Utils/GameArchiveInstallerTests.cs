@@ -8,6 +8,22 @@ namespace LostieLauncher.Tests.Utils;
 public class GameArchiveInstallerTests
 {
     [Theory]
+    [InlineData("cp850", "UEsDBBQAAAAAAAAAIQDDdgvxBgAAAAYAAAAKAAAAVHJvdsZvLnR4dHNhbXBsZVBLAQIUABQAAAAAAAAAIQDDdgvxBgAAAAYAAAAKAAAAAAAAAAAAAACAAQAAAABUcm92xm8udHh0UEsFBgAAAAABAAEAOAAAAC4AAAAAAA==")]
+    [InlineData("efs", "UEsDBBQAAAgAAAAAIQDDdgvxBgAAAAYAAAALAAAAVHJvdsOjby50eHRzYW1wbGVQSwECFAAUAAAIAAAAACEAw3YL8QYAAAAGAAAACwAAAAAAAAAAAAAAgAEAAAAAVHJvdsOjby50eHRQSwUGAAAAAAEAAQA5AAAALwAAAAAA")]
+    [InlineData("unicode-path", "UEsDBBQAAAAAAAAAIQDDdgvxBgAAAAYAAAAMABQARmFsbGJhY2sudHh0dXAQAAGsjks4VHJvdsOjby50eHRzYW1wbGVQSwECFAAUAAAAAAAAACEAw3YL8QYAAAAGAAAADAAUAAAAAAAAAAAAgAEAAAAARmFsbGJhY2sudHh0dXAQAAGsjks4VHJvdsOjby50eHRQSwUGAAAAAAEAAQBOAAAARAAAAAAA")]
+    public async Task ExtractAsync_WithAnAccentedZipEntry_PreservesTheFileName(string fixture, string zipBase64)
+    {
+        using var root = new TempDirectoryFixture($"zip-name-{fixture}");
+        using var archive = new MemoryStream(Convert.FromBase64String(zipBase64));
+        var extractDir = root.Combine("Demo");
+
+        var digests = await GameArchiveInstaller.ExtractAsync(archive, extractDir, null, default, ArchiveExtractionLimits.Default);
+
+        digests.Keys.ShouldHaveSingleItem().ShouldBe("Trovão.txt");
+        (await File.ReadAllTextAsync(Path.Combine(extractDir, "Trovão.txt"))).ShouldBe("sample");
+    }
+
+    [Theory]
     [InlineData(2, 1024, 100, 1024)]
     [InlineData(3, 511, 100, 1024)]
     [InlineData(3, 1024, 1, 128)]
