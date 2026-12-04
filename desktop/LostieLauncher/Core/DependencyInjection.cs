@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddSingleton<IWindowsStartupService, WindowsStartupService>();
         services.AddSingleton<IInstalledGameManifestStore, FileInstalledGameManifestStore>();
         services.AddSingleton<IContentService, ContentService>();
+        services.AddSingleton<INetworkCostService, WindowsNetworkCostService>();
         services.AddSingleton<IDownloadService, DownloadService>();
         services.AddSingleton<IDownloadLocationService, DownloadLocationService>();
         services.AddSingleton<IDownloadLocationNotifier, WpfDownloadLocationNotifier>();

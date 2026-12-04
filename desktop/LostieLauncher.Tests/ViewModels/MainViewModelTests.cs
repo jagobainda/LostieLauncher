@@ -18,6 +18,7 @@ public class MainViewModelTests
     private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
     private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
+    private readonly INetworkCostService _networkCostService = Substitute.For<INetworkCostService>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
 
     public MainViewModelTests(WpfApplicationFixture _)
@@ -45,7 +46,7 @@ public class MainViewModelTests
             ? new HomeViewModel(_contentService, _twitchLiveService, _settings, interval)
             : new HomeViewModel(_contentService, _twitchLiveService, _settings);
         await _home.RefreshAsync();
-        _games = new GamesViewModel(_contentService, _library, _global, _manifestStore);
+        _games = new GamesViewModel(_contentService, _library, _global, _manifestStore, _networkCostService);
         await _games.RefreshAsync();
         var faqs = new FaqsViewModel(_settings);
         return new MainViewModel(_global, _home, _games, _library, faqs, _settings);
@@ -157,7 +158,7 @@ public class MainViewModelTests
         await library.LibraryLoadedTask;
         var home = new HomeViewModel(_contentService, _twitchLiveService, settings);
         await home.RefreshAsync();
-        var games = new GamesViewModel(_contentService, library, global, _manifestStore);
+        var games = new GamesViewModel(_contentService, library, global, _manifestStore, _networkCostService);
         await games.RefreshAsync();
         var faqs = new FaqsViewModel(settings);
         var vm = new MainViewModel(global, home, games, library, faqs, settings);

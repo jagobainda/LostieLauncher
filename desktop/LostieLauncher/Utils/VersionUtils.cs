@@ -6,16 +6,17 @@ public static class VersionUtils
 
     public static bool IsNewerVersion(string remoteVersion, string localVersion)
     {
-        var remoteParsed = ParseBaseVersion(remoteVersion);
-        var localParsed = ParseBaseVersion(localVersion);
+        var (remoteBase, remoteIsPrerelease) = ParseVersion(remoteVersion);
+        var (localBase, localIsPrerelease) = ParseVersion(localVersion);
 
-        if (remoteParsed is null || localParsed is null)
+        if (remoteBase is null || localBase is null)
         {
             Logs.InfoLogManager($"IsNewerVersion: versión no comparable (remota='{remoteVersion}', local='{localVersion}'); no se marca actualización.");
             return false;
         }
 
-        return remoteParsed > localParsed;
+        var baseComparison = remoteBase.CompareTo(localBase);
+        return baseComparison > 0 || (baseComparison == 0 && !remoteIsPrerelease && localIsPrerelease);
     }
 
     public static string FormatDisplayVersion(string? version)
@@ -26,12 +27,12 @@ public static class VersionUtils
         return normalized.Length == 0 ? UnknownVersion : $"v{normalized}";
     }
 
-    internal static Version? ParseBaseVersion(string? version)
+    private static (Version? BaseVersion, bool IsPrerelease) ParseVersion(string? version)
     {
-        if (string.IsNullOrWhiteSpace(version)) return null;
+        if (string.IsNullOrWhiteSpace(version)) return default;
         var v = version.TrimStart('v', 'V');
         var dashIndex = v.IndexOf('-');
         if (dashIndex >= 0) v = v[..dashIndex];
-        return Version.TryParse(v, out var result) ? result : null;
+        return Version.TryParse(v, out var result) ? (result, dashIndex >= 0) : default;
     }
 }
