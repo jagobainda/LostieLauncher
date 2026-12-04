@@ -739,6 +739,52 @@ public class DownloadServiceTests : IDisposable
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
+    [Fact]
+    public async Task DownloadAsync_WhenRedirectHostIsDisallowed_FailsImmediatelyWithoutRetrying()
+    {
+        var inner = new FakeHttpMessageHandler().Respond(_ =>
+        {
+            var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+            redirect.Headers.TryAddWithoutValidation("Location", "https://evil.example/game.zip");
+            return redirect;
+        });
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient("Download").Returns(_ =>
+            new HttpClient(new AllowedHostRedirectHandler(new AllowedHosts(["download.test"])) { InnerHandler = inner }));
+        var sut = new DownloadService(factory, _options);
+        var dest = _temp.Combine("disallowed-redirect.zip");
+
+        var result = await sut.DownloadAsync("https://download.test/game.zip", dest);
+
+        result.Outcome.ShouldBe(DownloadOutcome.Failed);
+        inner.Requests.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task FetchSpecialVersionConfigAsync_WhenRedirectHostIsDisallowed_ReturnsNetworkErrorWithoutLoggingKey()
+    {
+        const string key = "SECR-1234-ABCD-5678-WXYZ";
+        var inner = new FakeHttpMessageHandler().Respond(_ =>
+        {
+            var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+            redirect.Headers.TryAddWithoutValidation("Location", $"https://evil.example/{key}/game.config");
+            return redirect;
+        });
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient("Content").Returns(_ =>
+            new HttpClient(new AllowedHostRedirectHandler(new AllowedHosts(["download.test"])) { InnerHandler = inner }));
+        var sut = new DownloadService(factory, _options);
+        var logged = new List<string>();
+        using var capture = Logs.Capture((_, line) => logged.Add(line));
+
+        var result = await sut.FetchSpecialVersionConfigAsync(key);
+
+        result.Outcome.ShouldBe(SpecialVersionConfigOutcome.NetworkError);
+        inner.Requests.Count.ShouldBe(1);
+        logged.ShouldNotBeEmpty();
+        logged.ShouldAllBe(line => !line.Contains(key, StringComparison.Ordinal));
+    }
+
     private sealed class BlockingStream : Stream
     {
         public override bool CanRead => true;
