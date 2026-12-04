@@ -1,8 +1,8 @@
-using LostieLauncher.Models;
+using LostieLauncher.Services;
 
-namespace LostieLauncher.Tests.Models;
+namespace LostieLauncher.Tests.Services;
 
-public class SpecialVersionConfigTests
+public class SpecialVersionConfigParserTests
 {
     private const string ValidGuid = "11111111-2222-3333-4444-555555555555";
 
@@ -25,7 +25,7 @@ public class SpecialVersionConfigTests
     {
         var content = ValidContent();
 
-        var config = SpecialVersionConfig.Parse(content);
+        var config = SpecialVersionConfigParser.Parse(content);
 
         config.ShouldNotBeNull();
         config!.Sha256.ShouldBe("abc");
@@ -40,7 +40,7 @@ public class SpecialVersionConfigTests
     {
         var content = "  sha256 = abc  \n tipo=beta\njuego-principal=" + ValidGuid + "\nvers=1.0.0\narchivo=g.zip\n";
 
-        var config = SpecialVersionConfig.Parse(content);
+        var config = SpecialVersionConfigParser.Parse(content);
 
         config.ShouldNotBeNull();
         config!.Sha256.ShouldBe("abc");
@@ -52,7 +52,7 @@ public class SpecialVersionConfigTests
     {
         var content = "SHA256=abc\nTipo=beta\nJUEGO-PRINCIPAL=" + ValidGuid + "\nVers=2.0.0\nArchivo=g.zip";
 
-        var config = SpecialVersionConfig.Parse(content);
+        var config = SpecialVersionConfigParser.Parse(content);
 
         config.ShouldNotBeNull();
         config!.Version.ShouldBe("2.0.0");
@@ -77,7 +77,7 @@ public class SpecialVersionConfigTests
         values.Remove(missingKey);
         var content = string.Join('\n', values.Select(kv => $"{kv.Key}={kv.Value}"));
 
-        var config = SpecialVersionConfig.Parse(content);
+        var config = SpecialVersionConfigParser.Parse(content);
 
         config.ShouldBeNull();
     }
@@ -87,7 +87,7 @@ public class SpecialVersionConfigTests
     {
         var content = ValidContent(overrideKey: "juego-principal", overrideValue: "not-a-guid");
 
-        var config = SpecialVersionConfig.Parse(content);
+        var config = SpecialVersionConfigParser.Parse(content);
 
         config.ShouldBeNull();
     }
@@ -97,7 +97,7 @@ public class SpecialVersionConfigTests
     {
         var content = $"# this is a comment\n\nsha256=abc\ntipo=beta\njuego-principal={ValidGuid}\nvers=1.0.0\narchivo=g.zip\nbroken-line";
 
-        var config = SpecialVersionConfig.Parse(content);
+        var config = SpecialVersionConfigParser.Parse(content);
 
         config.ShouldNotBeNull();
     }
@@ -107,7 +107,7 @@ public class SpecialVersionConfigTests
     {
         var content = string.Empty;
 
-        var config = SpecialVersionConfig.Parse(content);
+        var config = SpecialVersionConfigParser.Parse(content);
 
         config.ShouldBeNull();
     }

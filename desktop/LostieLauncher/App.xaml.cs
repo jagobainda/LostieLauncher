@@ -1,4 +1,5 @@
 using LostieLauncher.Core;
+using LostieLauncher.Models;
 using LostieLauncher.Services;
 using LostieLauncher.ViewModels;
 using LostieLauncher.Views;
@@ -61,6 +62,11 @@ public partial class App : Application
             Logs.ErrorLogManager(ex.Exception);
             ex.SetObserved();
         };
+
+        Resources.MergedDictionaries.Insert(0, new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/Themes/{AppSettings.DefaultTheme}.xaml")
+        });
 
         Services = DependencyInjection.Configure();
 

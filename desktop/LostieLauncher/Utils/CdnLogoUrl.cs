@@ -4,7 +4,7 @@ namespace LostieLauncher.Utils;
 
 internal static class CdnLogoUrl
 {
-    public static string? Resolve(Uri cdnBaseUri, string? logo)
+    public static Uri? Resolve(Uri cdnBaseUri, string? logo)
     {
         ArgumentNullException.ThrowIfNull(cdnBaseUri);
         if (string.IsNullOrWhiteSpace(logo)) return null;
@@ -22,7 +22,7 @@ internal static class CdnLogoUrl
         };
 
         return TryCreateAllowedUri(builder.Uri.AbsoluteUri, cdnBaseUri, out var resolved)
-            ? resolved.AbsoluteUri
+            ? resolved
             : null;
     }
 

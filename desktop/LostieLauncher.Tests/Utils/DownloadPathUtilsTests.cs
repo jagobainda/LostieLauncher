@@ -80,15 +80,19 @@ public class DownloadPathUtilsTests
         metaPath.ShouldBe(@"C:\games\.downloads\cool-game.abcd1234.zip.part.meta");
     }
 
-    [Fact]
-    public void PartAndMetaDerivation_MatchesAcrossWriterAndCleaner()
+    [Theory]
+    [InlineData(null, "e2ef44fdadfdb1b5")]
+    [InlineData("ABCD-EFGH-IJKL-MNOP-QRST", "8385d97948eda59e")]
+    public void CacheFileNames_ForAKnownDownload_MatchExistingFiles(string? key, string token)
     {
-        var finalPath = @"C:\games\.downloads\cool-game.abcd1234.zip";
+        var args = new GameDownloadArgs("cool-game", "1.0.0", "/games/cool.zip", key);
 
+        var finalPath = DownloadPathUtils.GetZipFileName(args);
         var partPath = DownloadPathUtils.GetPartFilePath(finalPath);
         var metaPath = DownloadPathUtils.GetMetaFilePath(partPath);
 
-        partPath.ShouldBe(finalPath + ".part");
-        metaPath.ShouldBe(finalPath + ".part.meta");
+        finalPath.ShouldBe($"cool-game.{token}.zip");
+        partPath.ShouldBe($"cool-game.{token}.zip.part");
+        metaPath.ShouldBe($"cool-game.{token}.zip.part.meta");
     }
 }

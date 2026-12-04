@@ -2,6 +2,7 @@ namespace LostieLauncher.Models;
 
 public record DownloadOptions(string BaseUrl)
 {
+    internal TimeSpan CacheMaxAge { get; init; } = TimeSpan.FromDays(14);
     internal int MaxSpecialConfigBytes { get; init; } = 64 * 1024;
     internal int MaxResumeMetadataBytes { get; init; } = 2 * 1024 * 1024;
     internal ArchiveExtractionLimits ExtractionLimits { get; init; } = ArchiveExtractionLimits.Default;

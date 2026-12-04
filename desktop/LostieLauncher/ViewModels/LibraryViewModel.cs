@@ -395,7 +395,7 @@ public partial class LibraryViewModel : ObservableObject
                 .Concat(_sessions.Keys)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var stale = DownloadCachePolicy.SelectStaleFiles(entries, knownGameIds, DateTime.UtcNow, DownloadCachePolicy.DefaultMaxAge);
+            var stale = DownloadCachePolicy.SelectStaleFiles(entries, knownGameIds, DateTime.UtcNow, _downloadOptions.CacheMaxAge);
             if (stale.Count == 0) return;
 
             var purged = 0;

@@ -21,13 +21,13 @@ public partial class SettingsViewModel : ObservableObject
             + "any static access, including XAML {x:Static} bindings.");
 
     [ObservableProperty]
-    public partial AppLanguage Language { get; set; } = AppLanguage.Esp;
+    public partial AppLanguage Language { get; set; } = AppSettings.DefaultLanguage;
 
     [ObservableProperty]
-    public partial IStrings Strings { get; set; } = new Esp();
+    public partial IStrings Strings { get; set; } = GetStrings(AppSettings.DefaultLanguage);
 
     [ObservableProperty]
-    public partial AppTheme Theme { get; set; } = AppTheme.Volcarona;
+    public partial AppTheme Theme { get; set; } = AppSettings.DefaultTheme;
 
     [ObservableProperty]
     public partial bool StartWithWindows { get; set; }
@@ -145,7 +145,12 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnLanguageChanged(AppLanguage value)
     {
         Logs.DebugLogManager($"Language changed to: {value}.");
-        Strings = value switch
+        Strings = GetStrings(value);
+        SaveSettings();
+    }
+
+    private static IStrings GetStrings(AppLanguage language) =>
+        (Enum.IsDefined(language) ? language : AppSettings.DefaultLanguage) switch
         {
             AppLanguage.Eng => new Eng(),
             AppLanguage.Cat => new Cat(),
@@ -156,8 +161,6 @@ public partial class SettingsViewModel : ObservableObject
             AppLanguage.Fra => new Fra(),
             _ => new Esp()
         };
-        SaveSettings();
-    }
 
     partial void OnThemeChanged(AppTheme value)
     {
@@ -226,8 +229,8 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (TryApplyTheme(theme)) return;
 
-        if (theme != AppTheme.Volcarona && TryApplyTheme(AppTheme.Volcarona))
-            Logs.ErrorLogManager($"Theme '{theme}' could not be applied; reverted to default '{AppTheme.Volcarona}'.");
+        if (theme != AppSettings.DefaultTheme && TryApplyTheme(AppSettings.DefaultTheme))
+            Logs.ErrorLogManager($"Theme '{theme}' could not be applied; reverted to default '{AppSettings.DefaultTheme}'.");
     }
 
     private bool TryApplyTheme(AppTheme theme)

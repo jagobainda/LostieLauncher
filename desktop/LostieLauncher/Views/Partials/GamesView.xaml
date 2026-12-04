@@ -47,7 +47,7 @@
                         <components:GameCardComponent
                             CardMode="Games"
                             GameTitle="{Binding Nombre}"
-                            GameLogo="{Binding LogoUrl, Converter={StaticResource UriStringToImageSourceConverter}}"
+                            GameLogo="{Binding Logo, Converter={StaticResource CdnLogoToImageSourceConverter}}"
                             InstalledVersion="{Binding InstalledVersion}"
                             HasUpdate="{Binding HasUpdate}"
                             UpdateVersion="{Binding UpdateVersion}"

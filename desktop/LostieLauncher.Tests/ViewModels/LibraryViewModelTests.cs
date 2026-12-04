@@ -31,9 +31,9 @@ public class LibraryViewModelTests
             .Returns(ci => DirectoryProbeResult.Usable(ci.Arg<string>()));
     }
 
-    private LibraryViewModel CreateSut() => new(
+    private LibraryViewModel CreateSut(DownloadOptions? downloadOptions = null) => new(
         _contentService, _settingsService,
-        _downloadService, _globalViewModel, _downloadOptions,
+        _downloadService, _globalViewModel, downloadOptions ?? _downloadOptions,
         _downloadLocation, _downloadLocationNotifier, _manifestStore, _messageDialog, _libraryDialogs);
 
     [Theory]
@@ -841,6 +841,28 @@ public class LibraryViewModelTests
 
         File.Exists(orphan).ShouldBeFalse();
         File.Exists(resumable).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task LoadGames_WhenCacheMaxAgeIsOverridden_PurgesOnlyFilesOlderThanThatLimit()
+    {
+        using var root = new TempDirectoryFixture("downloads-custom-max-age");
+        var downloads = Directory.CreateDirectory(root.Combine(".downloads")).FullName;
+        var stale = Path.Combine(downloads, "demo.old.zip.part");
+        var recent = Path.Combine(downloads, "demo.recent.zip.part");
+        File.WriteAllText(stale, "stale partial");
+        File.WriteAllText(recent, "resumable partial");
+        var now = DateTime.UtcNow;
+        File.SetLastWriteTimeUtc(stale, now.AddDays(-3));
+        File.SetLastWriteTimeUtc(recent, now.AddDays(-1));
+        _settingsService.GetGamesRootDirectory().Returns(root.Path);
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Demo")]));
+
+        var vm = CreateSut(_downloadOptions with { CacheMaxAge = TimeSpan.FromDays(2) });
+        await vm.LibraryLoadedTask;
+
+        File.Exists(stale).ShouldBeFalse();
+        File.Exists(recent).ShouldBeTrue();
     }
 
     [Fact]

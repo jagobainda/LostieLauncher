@@ -5,11 +5,11 @@ using System.Windows.Media.Imaging;
 
 namespace LostieLauncher.Converters;
 
-public class UriStringToImageSourceConverter : IValueConverter
+public sealed class CdnLogoToImageSourceConverter : IValueConverter
 {
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not string url || !CdnLogoUrl.TryCreateAllowedUri(url, Endpoints.CdnBaseUri, out var uri)) return null;
+        if (value is not string logo || CdnLogoUrl.Resolve(Endpoints.CdnBaseUri, logo) is not { } uri) return null;
 
         try
         {

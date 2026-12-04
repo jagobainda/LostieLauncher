@@ -34,41 +34,6 @@ public class InstalledGameInfoTests
         isSpecial.ShouldBeTrue();
     }
 
-    [Fact]
-    public void LogoUrl_WhenLogoIsEmpty_ReturnsNull()
-    {
-        var info = new InstalledGameInfo { Logo = string.Empty };
-
-        var url = info.LogoUrl;
-
-        url.ShouldBeNull();
-    }
-
-    [Fact]
-    public void LogoUrl_WhenLogoIsRelativePath_PrependsCdnHost()
-    {
-        var info = new InstalledGameInfo { Logo = "/logos/y.png" };
-
-        var url = info.LogoUrl;
-
-        url.ShouldBe("https://ericlostie-launcher.jagoba.dev/logos/y.png");
-    }
-
-    [Theory]
-    [InlineData("@evil.example/x.png")]
-    [InlineData(".evil.example/x.png")]
-    [InlineData("//evil.example/x.png")]
-    [InlineData("https://evil.example/x.png")]
-    [InlineData("/logos/../x.png")]
-    public void LogoUrl_WhenLogoIsHostileOrInvalid_ReturnsNull(string logo)
-    {
-        var info = new InstalledGameInfo { Logo = logo };
-
-        var url = info.LogoUrl;
-
-        url.ShouldBeNull();
-    }
-
     [Theory]
     [InlineData(0, "")]
     [InlineData(30, "30 min")]
