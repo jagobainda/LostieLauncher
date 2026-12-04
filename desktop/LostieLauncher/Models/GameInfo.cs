@@ -36,7 +36,7 @@ public partial class GameInfo : ObservableObject
     public string Sha256 { get; init; } = string.Empty;
 
     [JsonIgnore]
-    public string? LogoUrl => string.IsNullOrEmpty(Logo) ? null : $"{Endpoints.CdnBaseUrl}{Logo}";
+    public string? LogoUrl => CdnLogoUrl.Resolve(Endpoints.CdnBaseUri, Logo);
 
     [JsonIgnore]
     public string GameId => CreateGameId(Nombre);

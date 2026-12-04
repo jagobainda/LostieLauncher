@@ -98,6 +98,29 @@ public class GameInfoTests
         url.ShouldBe("https://ericlostie-launcher.jagoba.dev/logos/x.png");
     }
 
+    [Theory]
+    [InlineData("@evil.example/x.png")]
+    [InlineData(".evil.example/x.png")]
+    [InlineData(":8443/x.png")]
+    [InlineData("//evil.example/x.png")]
+    [InlineData("https://evil.example/x.png")]
+    [InlineData("/\\evil.example/x.png")]
+    [InlineData("/logos/../x.png")]
+    [InlineData("/logos/./x.png")]
+    [InlineData("/logos/x.png?extra=1")]
+    [InlineData("/logos/x.png#frag")]
+    [InlineData("/")]
+    [InlineData("///")]
+    [InlineData("   ")]
+    public void LogoUrl_WhenLogoIsHostileOrInvalid_ReturnsNull(string logo)
+    {
+        var game = new GameInfo { Logo = logo };
+
+        var url = game.LogoUrl;
+
+        url.ShouldBeNull();
+    }
+
     [Fact]
     public void DownloadSpeedText_WhenSpeedIsZero_ReturnsZeroKbPerSecond()
     {

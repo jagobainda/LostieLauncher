@@ -1,3 +1,4 @@
+using LostieLauncher.Core;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Media.Imaging;
@@ -8,9 +9,7 @@ public class UriStringToImageSourceConverter : IValueConverter
 {
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not string url || string.IsNullOrEmpty(url)) return null;
-
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return null;
+        if (value is not string url || !CdnLogoUrl.TryCreateAllowedUri(url, Endpoints.CdnBaseUri, out var uri)) return null;
 
         try
         {

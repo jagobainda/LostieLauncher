@@ -55,6 +55,21 @@ public class InstalledGameInfoTests
     }
 
     [Theory]
+    [InlineData("@evil.example/x.png")]
+    [InlineData(".evil.example/x.png")]
+    [InlineData("//evil.example/x.png")]
+    [InlineData("https://evil.example/x.png")]
+    [InlineData("/logos/../x.png")]
+    public void LogoUrl_WhenLogoIsHostileOrInvalid_ReturnsNull(string logo)
+    {
+        var info = new InstalledGameInfo { Logo = logo };
+
+        var url = info.LogoUrl;
+
+        url.ShouldBeNull();
+    }
+
+    [Theory]
     [InlineData(0, "")]
     [InlineData(30, "30 min")]
     [InlineData(60, "1 h")]

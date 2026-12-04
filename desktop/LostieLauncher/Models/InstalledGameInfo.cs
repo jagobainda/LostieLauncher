@@ -11,7 +11,7 @@ public partial class InstalledGameInfo : ObservableObject
     public bool HasUpdate { get; init; }
     public string UpdateVersion { get; init; } = string.Empty;
     public string Logo { get; init; } = string.Empty;
-    public string? LogoUrl => string.IsNullOrEmpty(Logo) ? null : $"{Endpoints.CdnBaseUrl}{Logo}";
+    public string? LogoUrl => CdnLogoUrl.Resolve(Endpoints.CdnBaseUri, Logo);
     public string? Tipo { get; init; }
     public bool IsSpecialVersion => !string.IsNullOrEmpty(Tipo);
     public bool IsInCatalogue { get; init; }

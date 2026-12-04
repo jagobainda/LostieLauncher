@@ -1,4 +1,5 @@
 using LostieLauncher.Content;
+using LostieLauncher.Core;
 using LostieLauncher.Models;
 using System.Globalization;
 using System.IO;
@@ -44,9 +45,7 @@ public partial class DownloadConfirmDialog : Window
         DownloadButton.Content = strings.BtnDownload;
         CancelButton.Content = strings.BtnCancel;
 
-        if (!string.IsNullOrEmpty(game.LogoUrl) &&
-            Uri.TryCreate(game.LogoUrl, UriKind.Absolute, out var logoUri) &&
-            logoUri.Scheme == Uri.UriSchemeHttps)
+        if (CdnLogoUrl.TryCreateAllowedUri(game.LogoUrl, Endpoints.CdnBaseUri, out var logoUri))
         {
             try
             {

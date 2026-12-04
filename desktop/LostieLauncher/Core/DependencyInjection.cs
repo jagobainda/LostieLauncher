@@ -17,6 +17,12 @@ public static class DependencyInjection
     private const string UpdateFeedUrl = $"{Endpoints.CdnBaseUrl}/public/installer/";
     private const string TwitchPreviewUrl = "https://static-cdn.jtvnw.net/previews-ttv/live_user_ericlostie-80x45.jpg";
 
+    private static readonly AllowedHosts FirstPartyAllowedHosts = new(
+    [
+        Endpoints.CdnBaseUri.Host,
+        new Uri(NotificationsEndpoint).Host
+    ]);
+
     internal static readonly string UserAgent = $"LostieLauncher/{AppVersion.Packed ?? "unknown"}";
 
     public static IServiceProvider Configure()
@@ -52,19 +58,24 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(10);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .AddHttpMessageHandler(() => new AllowedHostRedirectHandler(FirstPartyAllowedHosts))
             .RemoveAllLoggers();
         services.AddHttpClient("SecurityFlag", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(3);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .AddHttpMessageHandler(() => new AllowedHostRedirectHandler(FirstPartyAllowedHosts))
             .RemoveAllLoggers();
         services.AddHttpClient("Download", client =>
         {
             client.Timeout = Timeout.InfiniteTimeSpan;
             client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20) })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20), AllowAutoRedirect = false })
+            .AddHttpMessageHandler(() => new AllowedHostRedirectHandler(FirstPartyAllowedHosts))
             .RemoveAllLoggers();
         services.AddHttpClient("TwitchPreview", client =>
         {
