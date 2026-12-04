@@ -1,5 +1,6 @@
 using LostieLauncher.Models;
 using LostieLauncher.Services;
+using LostieLauncher.Utils;
 
 namespace LostieLauncher.Tests.Services;
 
@@ -51,6 +52,39 @@ public class ContentServiceTests : IDisposable
 
         result.Outcome.ShouldBe(CatalogueOutcome.Loaded);
         result.Games.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0, CatalogueOutcome.Loaded)]
+    [InlineData(1, CatalogueOutcome.Failed)]
+    public async Task GetGamesAsync_WhenResponseReachesByteLimit_RejectsOnlyExcess(int excess, CatalogueOutcome expected)
+    {
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("Content").RespondWithJson("list.json", "[]".PadRight(2 * 1024 * 1024 + excess));
+
+        var result = await CreateSut().GetGamesAsync();
+
+        result.Outcome.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task GetHomeContentAsync_WhenRefreshExceedsByteLimit_KeepsCachedNews()
+    {
+        const string emptyHome = "{\"news\":[],\"notifications\":[]}";
+        var oversized = false;
+        _httpFactory.HandlerFor("Content").Respond(_ => oversized
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(emptyHome.PadRight(2 * 1024 * 1024 + 1)) }
+            : null);
+        RespondWithSingleNewsItem(() => false, () => "Cached");
+        var sut = CreateSut();
+        await sut.GetHomeContentAsync();
+
+        oversized = true;
+
+        var result = await sut.GetHomeContentAsync(forceRefresh: true);
+
+        result.IsStale.ShouldBeTrue();
+        result.News.ShouldHaveSingleItem().Title.ShouldBe("Cached");
     }
 
     [Fact]
@@ -336,6 +370,66 @@ public class ContentServiceTests : IDisposable
         var games = await sut.GetLocalGamesAsync();
 
         games.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public async Task GetLocalGamesAsync_WhenRegistryReachesByteLimit_RejectsOnlyExcess(int excess, int expectedCount)
+    {
+        var path = _temp.Combine("local_games.json");
+        const string record = "[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"nombre\":\"Demo\",\"version\":\"1.0\"}]";
+        await File.WriteAllTextAsync(path, record.PadRight(2 * 1024 * 1024 + excess));
+
+        var games = await CreateSut().GetLocalGamesAsync();
+
+        games.Count.ShouldBe(expectedCount);
+    }
+
+    [Fact]
+    public async Task RegisterAndRemove_WhenRegistryExceedsByteLimit_ReportFailureAndPreserveFile()
+    {
+        var path = _temp.Combine("local_games.json");
+        var json = "[]".PadRight(2 * 1024 * 1024 + 1);
+        await File.WriteAllTextAsync(path, json);
+        var sut = CreateSut();
+
+        await Should.ThrowAsync<InvalidDataException>(() => sut.RegisterGameAsync(Guid.NewGuid(), "Demo", "1.0"));
+        await Should.ThrowAsync<InvalidDataException>(() => sut.RemoveGameRegistryAsync("Demo"));
+
+        (await File.ReadAllTextAsync(path)).ShouldBe(json);
+    }
+
+    [Fact]
+    public async Task Playtime_WhenFileExceedsByteLimit_ReturnsNoRecordsAndPreservesFile()
+    {
+        var path = _temp.Combine("playtime.json");
+        var id = Guid.NewGuid();
+        var record = $$"""[{"id":"{{id}}","playtimeMinutes":5}]""";
+        var json = record.PadRight(2 * 1024 * 1024 + 1);
+        await File.WriteAllTextAsync(path, json);
+        var sut = CreateSut();
+
+        var playtimes = await sut.GetAllPlaytimesAsync();
+        await sut.AddPlaytimeAsync(id, 1);
+
+        playtimes.ShouldBeEmpty();
+        (await File.ReadAllTextAsync(path)).ShouldBe(json);
+    }
+
+    [Fact]
+    public async Task RegisterGameAsync_WhenResultWouldExceedByteLimit_LeavesPreviousRegistryReadable()
+    {
+        using var capture = Logs.Capture((_, _) => { });
+        var sut = CreateSut();
+        await sut.RegisterGameAsync(Guid.NewGuid(), "Demo", "1.0");
+        var path = _temp.Combine("local_games.json");
+        var original = await File.ReadAllTextAsync(path);
+
+        await Should.ThrowAsync<InvalidDataException>(() => sut.RegisterGameAsync(Guid.NewGuid(), "Other", new string('1', 2 * 1024 * 1024)));
+
+        (await File.ReadAllTextAsync(path)).ShouldBe(original);
+        (await sut.GetLocalGamesAsync()).ShouldHaveSingleItem().Nombre.ShouldBe("Demo");
     }
 
     [Fact]

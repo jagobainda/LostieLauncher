@@ -47,6 +47,31 @@ public class DownloadServiceTests : IDisposable
         result.Config.Version.ShouldBe("1.2.3");
     }
 
+    [Theory]
+    [InlineData(0, true, SpecialVersionConfigOutcome.Success)]
+    [InlineData(1, true, SpecialVersionConfigOutcome.InvalidResponse)]
+    [InlineData(0, false, SpecialVersionConfigOutcome.Success)]
+    [InlineData(1, false, SpecialVersionConfigOutcome.InvalidResponse)]
+    public async Task FetchSpecialVersionConfigAsync_WhenResponseReachesByteLimit_RejectsOnlyExcess(
+        int excess, bool hasContentLength, SpecialVersionConfigOutcome expected)
+    {
+        const string key = "ABCD-EFGH-IJKL-MNOP-QRST";
+        var payload = Encoding.UTF8.GetBytes(ValidConfigContent().PadRight(64 * 1024 + excess));
+        _httpFactory.HandlerFor("Content").Respond(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = hasContentLength
+                ? new ByteArrayContent(payload)
+                : new StreamContent(new TrickleStream(payload, 4096, TimeSpan.Zero))
+        });
+        var messages = new List<string>();
+        using var capture = Logs.Capture((_, message) => messages.Add(message));
+
+        var result = await CreateSut().FetchSpecialVersionConfigAsync(key);
+
+        result.Outcome.ShouldBe(expected);
+        messages.ShouldAllBe(message => !message.Contains(key, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task FetchSpecialVersionConfigAsync_WhenServerReturns404_ReturnsNotFound()
     {
@@ -108,6 +133,26 @@ public class DownloadServiceTests : IDisposable
 
         result.Outcome.ShouldBe(SpecialVersionConfigOutcome.NetworkError);
         result.Config.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task FetchSpecialVersionConfigAsync_WhenBodyStallsAfterHeaders_ReturnsNetworkError()
+    {
+        using var body = new ChunkThenBlockStream(Encoding.UTF8.GetBytes(ValidConfigContent()));
+        using var handler = new FakeHttpMessageHandler().Respond(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(body)
+        });
+        using var client = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromMilliseconds(500) };
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient("Content").Returns(client);
+        var sut = new DownloadService(factory, _options);
+        using var testDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        var result = await sut.FetchSpecialVersionConfigAsync("KEY1", testDeadline.Token);
+
+        body.Blocked.Task.IsCompletedSuccessfully.ShouldBeTrue();
+        result.Outcome.ShouldBe(SpecialVersionConfigOutcome.NetworkError);
     }
 
     [Fact]
@@ -460,6 +505,29 @@ public class DownloadServiceTests : IDisposable
         File.ReadAllBytes(dest).ShouldBe(freshContent);
         File.Exists(dest + ".part").ShouldBeFalse();
         File.Exists(dest + ".part.meta").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task DownloadAsync_WhenResumeMetadataExceedsByteLimit_RestartsWithoutRange()
+    {
+        var destination = _temp.Combine("demo.zip");
+        var partial = DownloadPathUtils.GetPartFilePath(destination);
+        var metadata = DownloadPathUtils.GetMetaFilePath(partial);
+        const string saved = """{"ETag":"\"v1\"","TotalBytes":200}""";
+        await File.WriteAllBytesAsync(partial, Repeat('A', 100));
+        await File.WriteAllTextAsync(metadata, saved.PadRight(2 * 1024 * 1024 + 1));
+        var freshContent = Repeat('F', 200);
+        var handler = _httpFactory.HandlerFor("Download").Respond(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(freshContent)
+        });
+
+        var result = await CreateSut().DownloadAsync(DownloadUrl, destination);
+
+        result.Outcome.ShouldBe(DownloadOutcome.Success);
+        handler.Requests.ShouldHaveSingleItem().Headers.Range.ShouldBeNull();
+        (await File.ReadAllBytesAsync(destination)).ShouldBe(freshContent);
+        File.Exists(metadata).ShouldBeFalse();
     }
 
     [Fact]
