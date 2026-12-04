@@ -3,6 +3,7 @@ using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Readers;
 using System.IO;
+using System.Text;
 
 namespace LostieLauncher.Utils;
 
@@ -32,18 +33,22 @@ public static class GameArchiveInstaller
         try
         {
             Logs.DebugLogManager("Extracting archive.");
+            archiveStream.Position = 0;
+            var archiveBytes = archiveStream.Length;
+            var factory = ArchiveFactory.FindFactory<IArchiveFactory>(archiveStream);
+            var entryEncoding = factory.KnownArchiveType == ArchiveType.Zip
+                ? CodePagesEncodingProvider.Instance.GetEncoding(850) ?? throw new NotSupportedException("CP850 encoding is unavailable.")
+                : Encoding.UTF8;
             var readerOptions = new ReaderOptions
             {
-                ArchiveEncoding = new ArchiveEncoding { Default = System.Text.Encoding.UTF8 },
+                ArchiveEncoding = new ArchiveEncoding { Default = entryEncoding },
                 LeaveStreamOpen = true
             };
 
             var tempDirFull = Path.GetFullPath(tempDir) + Path.DirectorySeparatorChar;
             var entryCount = 0;
             var digests = new Dictionary<string, InstalledGameFileDigest>(StringComparer.OrdinalIgnoreCase);
-            archiveStream.Position = 0;
-            var archiveBytes = archiveStream.Length;
-            using (var archive = ArchiveFactory.OpenArchive(archiveStream, readerOptions))
+            using (var archive = factory.OpenArchive(archiveStream, readerOptions))
             {
                 var (entries, declaredBytes) = ReadEntriesWithinLimits(archive, archiveBytes, limits, ct);
                 var totalUnits = declaredBytes + entries.Count * EntryProgressCostBytes;
