@@ -6,7 +6,7 @@
     <Color x:Key="TertiaryBgColor">#ffefd3</Color>
 
     <Color x:Key="PrimaryFgColor">#3ecfcf</Color>
-    <Color x:Key="PrimaryFgHoverColor">#343434</Color>
+    <Color x:Key="PrimaryFgHoverColor">#33b0b0</Color>
     <Color x:Key="PrimaryFgPressedColor">#f5e653</Color>
 
     <Color x:Key="SecondaryFgColor">#343434</Color>
