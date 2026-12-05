@@ -171,7 +171,7 @@ public partial class LibraryViewModel : ObservableObject
             {
                 game.DownloadStatus = local is null
                     ? GameDownloadStatus.Available
-                    : Utils.VersionUtils.IsNewerVersion(game.Version, local.Version)
+                    : VersionUtils.IsNewerVersion(game.Version, local.Version)
                         ? GameDownloadStatus.UpdateAvailable
                         : GameDownloadStatus.Downloaded;
             }
@@ -350,7 +350,7 @@ public partial class LibraryViewModel : ObservableObject
         return session;
     }
 
-    private string BuildZipPath(GameDownloadArgs args) => Path.Combine(GetDownloadsDirectory(), Utils.DownloadPathUtils.GetZipFileName(args));
+    private string BuildZipPath(GameDownloadArgs args) => Path.Combine(GetDownloadsDirectory(), DownloadPathUtils.GetZipFileName(args));
 
     private string GetDownloadsDirectory() => Path.Combine(_settingsService.GetGamesRootDirectory(), DownloadsFolderName);
 

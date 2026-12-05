@@ -4,35 +4,15 @@ namespace LostieLauncher.Tests.Utils;
 
 public class ShutdownWarningPolicyTests
 {
-    [Fact]
-    public void Decide_WhenIdle_WarnsAboutNothing()
+    [Theory]
+    [InlineData(false, false, ShutdownWarning.None)]
+    [InlineData(true, false, ShutdownWarning.Download)]
+    [InlineData(false, true, ShutdownWarning.Game)]
+    [InlineData(true, true, ShutdownWarning.Both)]
+    public void Decide_ForDownloadAndGameStates_ReturnsExpectedWarning(bool isDownloading, bool isGameRunning, ShutdownWarning expected)
     {
-        var warning = ShutdownWarningPolicy.Decide(isDownloading: false, isGameRunning: false);
+        var warning = ShutdownWarningPolicy.Decide(isDownloading: isDownloading, isGameRunning: isGameRunning);
 
-        warning.ShouldBe(ShutdownWarning.None);
-    }
-
-    [Fact]
-    public void Decide_WhenDownloading_WarnsAboutTheDownload()
-    {
-        var warning = ShutdownWarningPolicy.Decide(isDownloading: true, isGameRunning: false);
-
-        warning.ShouldBe(ShutdownWarning.Download);
-    }
-
-    [Fact]
-    public void Decide_WhenAGameIsRunning_WarnsAboutTheGame()
-    {
-        var warning = ShutdownWarningPolicy.Decide(isDownloading: false, isGameRunning: true);
-
-        warning.ShouldBe(ShutdownWarning.Game);
-    }
-
-    [Fact]
-    public void Decide_WhenDownloadingAndPlaying_WarnsAboutBoth()
-    {
-        var warning = ShutdownWarningPolicy.Decide(isDownloading: true, isGameRunning: true);
-
-        warning.ShouldBe(ShutdownWarning.Both);
+        warning.ShouldBe(expected);
     }
 }

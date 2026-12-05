@@ -79,7 +79,8 @@ public sealed class InstalledGameIntegrityTests : IDisposable
 
         result.IsValid.ShouldBeTrue();
         result.WasRefreshed.ShouldBeTrue();
-        result.Manifest!.Files["Game.exe"].LastModifiedUtcTicks.ShouldBe(shifted.Ticks);
+        result.Manifest.ShouldNotBeNull();
+        result.Manifest.Files["Game.exe"].LastModifiedUtcTicks.ShouldBe(shifted.Ticks);
     }
 
     [Fact]
@@ -91,7 +92,8 @@ public sealed class InstalledGameIntegrityTests : IDisposable
 
         result.IsValid.ShouldBeTrue();
         result.WasRefreshed.ShouldBeTrue();
-        result.Manifest!.Files["Game.exe"].LastModifiedUtcTicks.ShouldNotBeNull();
+        result.Manifest.ShouldNotBeNull();
+        result.Manifest.Files["Game.exe"].LastModifiedUtcTicks.ShouldNotBeNull();
         result.Manifest.Files["Data/Actors.rxdata"].LastModifiedUtcTicks.ShouldNotBeNull();
     }
 

@@ -92,7 +92,8 @@ public sealed class FileInstalledGameManifestStoreTests : IDisposable
         var lookup = await sut.ReadAsync("demo-game");
 
         lookup.Status.ShouldBe(InstalledGameManifestLookupStatus.Found);
-        lookup.Manifest!.Files["Game.exe"].Sha256.ShouldBe(ValidHashA);
+        lookup.Manifest.ShouldNotBeNull();
+        lookup.Manifest.Files["Game.exe"].Sha256.ShouldBe(ValidHashA);
     }
 
     [Theory]
@@ -166,7 +167,8 @@ public sealed class FileInstalledGameManifestStoreTests : IDisposable
 
         replaced.ShouldBeTrue();
         var stored = await sut.ReadAsync(original.GameId);
-        stored.Manifest!.Files["Game.exe"].LastModifiedUtcTicks.ShouldBe(987654321L);
+        stored.Manifest.ShouldNotBeNull();
+        stored.Manifest.Files["Game.exe"].LastModifiedUtcTicks.ShouldBe(987654321L);
     }
 
     [Fact]
@@ -182,7 +184,8 @@ public sealed class FileInstalledGameManifestStoreTests : IDisposable
 
         replaced.ShouldBeFalse();
         var stored = await sut.ReadAsync(v1.GameId);
-        stored.Manifest!.Version.ShouldBe("2.0.0");
+        stored.Manifest.ShouldNotBeNull();
+        stored.Manifest.Version.ShouldBe("2.0.0");
     }
 
     [Fact]
@@ -241,7 +244,8 @@ public sealed class FileInstalledGameManifestStoreTests : IDisposable
         await sut.WriteAsync(SampleManifest(version: "2.0.0", tipo: "Beta"));
         var inB = await sut.ReadAsync("demo-game");
         inB.Status.ShouldBe(InstalledGameManifestLookupStatus.Found);
-        inB.Manifest!.Version.ShouldBe("2.0.0");
+        inB.Manifest.ShouldNotBeNull();
+        inB.Manifest.Version.ShouldBe("2.0.0");
 
         await sut.RemoveAsync("demo-game");
         (await sut.ReadAsync("demo-game")).Status.ShouldBe(InstalledGameManifestLookupStatus.NotFound);
@@ -249,7 +253,8 @@ public sealed class FileInstalledGameManifestStoreTests : IDisposable
         _gamesRoot = rootA;
         var inA = await sut.ReadAsync("demo-game");
         inA.Status.ShouldBe(InstalledGameManifestLookupStatus.Found);
-        inA.Manifest!.Version.ShouldBe("1.0.0");
+        inA.Manifest.ShouldNotBeNull();
+        inA.Manifest.Version.ShouldBe("1.0.0");
         inA.Manifest.Tipo.ShouldBeNull();
     }
 
@@ -265,6 +270,7 @@ public sealed class FileInstalledGameManifestStoreTests : IDisposable
         var lookup = await sut.ReadAsync("demo-game");
 
         lookup.Status.ShouldBe(InstalledGameManifestLookupStatus.Found);
-        lookup.Manifest!.Version.ShouldBe("1.0.0");
+        lookup.Manifest.ShouldNotBeNull();
+        lookup.Manifest.Version.ShouldBe("1.0.0");
     }
 }

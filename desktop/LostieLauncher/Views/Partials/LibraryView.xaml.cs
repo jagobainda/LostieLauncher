@@ -5,7 +5,7 @@ using System.Windows.Threading;
 
 namespace LostieLauncher.Views.Partials;
 
-public partial class LibraryView : System.Windows.Controls.UserControl
+public partial class LibraryView : UserControl
 {
     public LibraryView()
     {

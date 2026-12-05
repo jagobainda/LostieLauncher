@@ -99,7 +99,7 @@ public class DownloadService : IDownloadService
 
     public async Task<DownloadResult> DownloadAsync(string url, string destinationPath, IProgress<DownloadProgressInfo>? progress = null, CancellationToken ct = default)
     {
-        var partPath = Utils.DownloadPathUtils.GetPartFilePath(destinationPath);
+        var partPath = DownloadPathUtils.GetPartFilePath(destinationPath);
 
         try
         {
@@ -164,7 +164,7 @@ public class DownloadService : IDownloadService
     private async Task DownloadCoreWatchedAsync(string url, string partPath, string finalPath, IProgress<DownloadProgressInfo>? progress, CancellationToken ct, CancellationTokenSource watchdog)
     {
         var client = _httpClientFactory.CreateClient("Download");
-        var metaPath = Utils.DownloadPathUtils.GetMetaFilePath(partPath);
+        var metaPath = DownloadPathUtils.GetMetaFilePath(partPath);
         long existingBytes = 0;
         DownloadResumeMetadata? meta = null;
 
@@ -310,7 +310,7 @@ public class DownloadService : IDownloadService
     }
 
     private Task FinalizeDownloadAsync(string partPath, string finalPath) =>
-        Utils.FileFinalizer.MoveAsync(partPath, finalPath, FinalizeMaxAttempts, _finalizeRetryDelay, Task.Delay);
+        FileFinalizer.MoveAsync(partPath, finalPath, FinalizeMaxAttempts, _finalizeRetryDelay, Task.Delay);
 
     private sealed record DownloadResumeMetadata(string? ETag, DateTimeOffset? LastModified, long? TotalBytes);
 

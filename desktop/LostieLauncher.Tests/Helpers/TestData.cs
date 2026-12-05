@@ -1,9 +1,14 @@
 using LostieLauncher.Models;
+using LostieLauncher.Services;
+using LostieLauncher.ViewModels;
+using System.IO.Compression;
 
 namespace LostieLauncher.Tests.Helpers;
 
 public static class TestData
 {
+    public const string SpecialVersionGuid = "11111111-2222-3333-4444-555555555555";
+
     public static AppSettings AppSettings(
         AppLanguage language = AppLanguage.Esp,
         AppTheme theme = AppTheme.Volcarona,
@@ -13,6 +18,46 @@ public static class TestData
             Theme = theme,
             DownloadDirectory = downloadDirectory ?? Path.Combine(Path.GetTempPath(), "LostieLauncherTests-default"),
         };
+
+    public static SettingsViewModel SettingsViewModel(
+        AppSettings? initial = null,
+        ISettingsService? settingsService = null,
+        GlobalViewModel? global = null)
+    {
+        if (settingsService is null)
+        {
+            settingsService = Substitute.For<ISettingsService>();
+            settingsService.Load().Returns(initial ?? new AppSettings());
+        }
+
+        return new(
+            settingsService,
+            Substitute.For<IWindowsStartupService>(),
+            global ?? new GlobalViewModel(),
+            Substitute.For<IUpdateService>(),
+            Substitute.For<IDownloadLocationService>(),
+            Substitute.For<IDownloadLocationNotifier>(),
+            Substitute.For<IMessageDialog>(),
+            Substitute.For<IFolderPicker>());
+    }
+
+    public static string SpecialVersionConfigText(
+        string? overrideKey = null,
+        string? overrideValue = null,
+        string? omitKey = null)
+    {
+        var values = new Dictionary<string, string>
+        {
+            ["sha256"] = "abc",
+            ["tipo"] = "beta",
+            ["juego-principal"] = SpecialVersionGuid,
+            ["vers"] = "1.2.3",
+            ["archivo"] = "game.zip",
+        };
+        if (omitKey is not null) values.Remove(omitKey);
+        if (overrideKey is not null) values[overrideKey] = overrideValue ?? string.Empty;
+        return string.Join('\n', values.Select(kv => $"{kv.Key}={kv.Value}"));
+    }
 
     public static GameInfo Game(
         string name = "Test Game",
@@ -35,7 +80,7 @@ public static class TestData
     public static byte[] ZipWithSingleEntry(string entryName = "game.exe", string content = "v2.0")
     {
         using var buffer = new MemoryStream();
-        using (var archive = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         using (var writer = new StreamWriter(archive.CreateEntry(entryName).Open()))
             writer.Write(content);
 

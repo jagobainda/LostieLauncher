@@ -196,7 +196,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     internal InstalledGameInfo BuildInstalledGameInfo(LocalGameInfo local, IReadOnlyDictionary<Guid, int> playtimes)
     {
         var remote = FindLibraryGame(local.Nombre, local.Id);
-        var hasUpdate = remote != null && Utils.VersionUtils.IsNewerVersion(remote.Version, local.Version);
+        var hasUpdate = remote != null && VersionUtils.IsNewerVersion(remote.Version, local.Version);
         var playtimeMinutes = local.Id != Guid.Empty && playtimes.TryGetValue(local.Id, out var pt) ? pt : 0;
 
         return new InstalledGameInfo

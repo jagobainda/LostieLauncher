@@ -1,6 +1,8 @@
 using LostieLauncher.Models;
 using LostieLauncher.Services;
 using LostieLauncher.Utils;
+using System.Text;
+using System.Text.Json;
 
 namespace LostieLauncher.Tests.Services;
 
@@ -29,7 +31,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task GetGamesAsync_WhenServerReturnsList_ReturnsLoadedGames()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
         var json = "[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"nombre\":\"Demo\",\"version\":\"1.0.0\",\"pesoGB\":0.5}]";
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", json);
         var sut = CreateSut();
@@ -44,7 +46,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task GetGamesAsync_WhenServerReturnsEmptyArray_ReturnsLoadedEmptyList()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", "[]");
         var sut = CreateSut();
 
@@ -90,7 +92,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task GetGamesAsync_WhenServerReturnsNullJson_ReturnsFailed()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", "null");
         var sut = CreateSut();
 
@@ -103,7 +105,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task GetGamesAsync_WhenMaintenanceFlagIsActive_ReturnsBlockedWithoutCallingContentEndpoint()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.OK);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.OK);
         var contentHandler = _httpFactory.HandlerFor("Content");
         var sut = CreateSut();
 
@@ -135,8 +137,8 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task GetGamesAsync_WhenContentRequestFails_ReturnsFailed()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
-        _httpFactory.HandlerFor("Content").RespondWithStatus("list.json", System.Net.HttpStatusCode.InternalServerError);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("Content").RespondWithStatus("list.json", HttpStatusCode.InternalServerError);
         var sut = CreateSut();
 
         var result = await sut.GetGamesAsync();
@@ -148,7 +150,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task GetGamesAsync_WhenAnEntryHasNullNombre_ReturnsFailedInsteadOfACrashingEntry()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
         var json = "[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"nombre\":null,\"version\":\"1.0.0\"}]";
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", json);
         var sut = CreateSut();
@@ -162,7 +164,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task GetGamesAsync_WhenAnEntryOmitsNombre_KeepsItWithEmptyName()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
         var json = "[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"version\":\"1.0.0\"}]";
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", json);
         var sut = CreateSut();
@@ -178,7 +180,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task GetGamesAsync_WhenCatalogHasNullArrayElement_SkipsItAndKeepsValidGames()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
         var json = "[null,{\"id\":\"11111111-1111-1111-1111-111111111111\",\"nombre\":\"Demo\",\"version\":\"1.0.0\"}]";
         _httpFactory.HandlerFor("Content").RespondWithJson("list.json", json);
         var sut = CreateSut();
@@ -193,7 +195,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task IsServerActionBlockedAsync_WhenHeadReturns2xx_ReturnsTrue()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.OK);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.OK);
         var sut = CreateSut();
 
         var blocked = await sut.IsServerActionBlockedAsync(forceRefresh: true);
@@ -204,7 +206,7 @@ public class ContentServiceTests : IDisposable
     [Fact]
     public async Task IsServerActionBlockedAsync_WhenHeadReturnsNonSuccess_ReturnsFalse()
     {
-        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", System.Net.HttpStatusCode.NotFound);
+        _httpFactory.HandlerFor("SecurityFlag").RespondWithStatus("flag.txt", HttpStatusCode.NotFound);
         var sut = CreateSut();
 
         var blocked = await sut.IsServerActionBlockedAsync(forceRefresh: true);
@@ -216,8 +218,8 @@ public class ContentServiceTests : IDisposable
     public async Task IsServerActionBlockedAsync_WhenHeadIs405_FallsBackToGetForFlagDecision()
     {
         var handler = _httpFactory.HandlerFor("SecurityFlag");
-        handler.RespondWithStatus("flag.txt", System.Net.HttpStatusCode.MethodNotAllowed, method: HttpMethod.Head);
-        handler.RespondWithStatus("flag.txt", System.Net.HttpStatusCode.OK, method: HttpMethod.Get);
+        handler.RespondWithStatus("flag.txt", HttpStatusCode.MethodNotAllowed, method: HttpMethod.Head);
+        handler.RespondWithStatus("flag.txt", HttpStatusCode.OK, method: HttpMethod.Get);
         var sut = CreateSut();
 
         var blocked = await sut.IsServerActionBlockedAsync(forceRefresh: true);
@@ -230,7 +232,7 @@ public class ContentServiceTests : IDisposable
     public async Task IsServerActionBlockedAsync_WhenWithinCacheWindow_DoesNotCallEndpointAgain()
     {
         var handler = _httpFactory.HandlerFor("SecurityFlag")
-            .RespondWithStatus("flag.txt", System.Net.HttpStatusCode.OK);
+            .RespondWithStatus("flag.txt", HttpStatusCode.OK);
         var sut = CreateSut();
         await sut.IsServerActionBlockedAsync(forceRefresh: true);
         var initialRequests = handler.Requests.Count;
@@ -563,7 +565,7 @@ public class ContentServiceTests : IDisposable
         await File.WriteAllTextAsync(registryPath, "{not valid json");
         var sut = CreateSut();
 
-        await Should.ThrowAsync<System.Text.Json.JsonException>(
+        await Should.ThrowAsync<JsonException>(
             () => sut.RegisterGameAsync(Guid.NewGuid(), "TestGame", "1.0.0"));
 
         (await File.ReadAllTextAsync(registryPath)).ShouldBe("{not valid json");
@@ -599,7 +601,7 @@ public class ContentServiceTests : IDisposable
         await File.WriteAllTextAsync(registryPath, "{not valid json");
         var sut = CreateSut();
 
-        await Should.ThrowAsync<System.Text.Json.JsonException>(
+        await Should.ThrowAsync<JsonException>(
             () => sut.RemoveGameRegistryAsync("TestGame"));
 
         (await File.ReadAllTextAsync(registryPath)).ShouldBe("{not valid json");
@@ -1154,7 +1156,7 @@ public class ContentServiceTests : IDisposable
             """;
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
             };
         });
 }

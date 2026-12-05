@@ -21,6 +21,6 @@ public class WpfApplicationFixtureTests
         var asm = Application.ResourceAssembly;
 
         asm.ShouldNotBeNull();
-        asm!.GetName().Name.ShouldBe("LostieLauncher");
+        asm.GetName().Name.ShouldBe("LostieLauncher");
     }
 }

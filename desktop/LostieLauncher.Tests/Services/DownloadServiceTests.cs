@@ -8,8 +8,6 @@ namespace LostieLauncher.Tests.Services;
 
 public class DownloadServiceTests : IDisposable
 {
-    private const string ValidGuid = "11111111-2222-3333-4444-555555555555";
-
     private readonly TempDirectoryFixture _temp = new("download-service");
     private readonly HttpClientFactoryStub _httpFactory = new();
     private readonly DownloadOptions _options = new(BaseUrl: "https://download.test");
@@ -17,13 +15,6 @@ public class DownloadServiceTests : IDisposable
     private DownloadService CreateSut() => new(_httpFactory, _options);
 
     public void Dispose() => _temp.Dispose();
-
-    private static string ValidConfigContent() => string.Join('\n',
-        "sha256=abc",
-        "tipo=beta",
-        $"juego-principal={ValidGuid}",
-        "vers=1.2.3",
-        "archivo=game.zip");
 
     [Fact]
     public async Task FetchSpecialVersionConfigAsync_WhenServerReturnsValidContent_ReturnsSuccessWithParsedConfig()
@@ -33,7 +24,7 @@ public class DownloadServiceTests : IDisposable
             if (req.RequestUri!.ToString().EndsWith("game.config", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(ValidConfigContent(), Encoding.UTF8, "text/plain")
+                    Content = new StringContent(TestData.SpecialVersionConfigText(), Encoding.UTF8, "text/plain")
                 };
             return null;
         });
@@ -43,7 +34,7 @@ public class DownloadServiceTests : IDisposable
 
         result.Outcome.ShouldBe(SpecialVersionConfigOutcome.Success);
         result.Config.ShouldNotBeNull();
-        result.Config!.Tipo.ShouldBe("beta");
+        result.Config.Tipo.ShouldBe("beta");
         result.Config.Version.ShouldBe("1.2.3");
     }
 
@@ -56,7 +47,7 @@ public class DownloadServiceTests : IDisposable
         int excess, bool hasContentLength, SpecialVersionConfigOutcome expected)
     {
         const string key = "ABCD-EFGH-IJKL-MNOP-QRST";
-        var payload = Encoding.UTF8.GetBytes(ValidConfigContent().PadRight(64 * 1024 + excess));
+        var payload = Encoding.UTF8.GetBytes(TestData.SpecialVersionConfigText().PadRight(64 * 1024 + excess));
         _httpFactory.HandlerFor("Content").Respond(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = hasContentLength
@@ -138,7 +129,7 @@ public class DownloadServiceTests : IDisposable
     [Fact]
     public async Task FetchSpecialVersionConfigAsync_WhenBodyStallsAfterHeaders_ReturnsNetworkError()
     {
-        using var body = new ChunkThenBlockStream(Encoding.UTF8.GetBytes(ValidConfigContent()));
+        using var body = new ChunkThenBlockStream(Encoding.UTF8.GetBytes(TestData.SpecialVersionConfigText()));
         using var handler = new FakeHttpMessageHandler().Respond(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StreamContent(body)
@@ -187,7 +178,7 @@ public class DownloadServiceTests : IDisposable
 
         _httpFactory.HandlerFor("Content").Respond(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(ValidConfigContent(), Encoding.UTF8, "text/plain")
+            Content = new StringContent(TestData.SpecialVersionConfigText(), Encoding.UTF8, "text/plain")
         });
         await sut.FetchSpecialVersionConfigAsync(key);
 
@@ -460,7 +451,7 @@ public class DownloadServiceTests : IDisposable
 
         result.Outcome.ShouldBe(DownloadOutcome.Success);
         resumeRequest.ShouldNotBeNull();
-        resumeRequest!.Headers.Range.ShouldNotBeNull();
+        resumeRequest.Headers.Range.ShouldNotBeNull();
         resumeRequest.Headers.IfRange.ShouldNotBeNull();
         File.ReadAllBytes(dest).ShouldBe([.. chunk, .. remainder]);
         File.Exists(dest + ".part").ShouldBeFalse();
@@ -672,7 +663,7 @@ public class DownloadServiceTests : IDisposable
 
         result.Outcome.ShouldBe(DownloadOutcome.Success);
         resumeRequest.ShouldNotBeNull();
-        resumeRequest!.Headers.Range.ShouldBeNull();
+        resumeRequest.Headers.Range.ShouldBeNull();
         File.ReadAllBytes(dest).ShouldBe(freshContent);
     }
 
