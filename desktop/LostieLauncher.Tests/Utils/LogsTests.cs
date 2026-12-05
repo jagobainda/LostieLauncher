@@ -2,6 +2,7 @@ using LostieLauncher.Utils;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using System.Text.Json;
 
 namespace LostieLauncher.Tests.Utils;
 
@@ -67,7 +68,7 @@ public class LogsTests
     [InlineData(typeof(HttpRequestException), true)]
     [InlineData(typeof(TaskCanceledException), true)]
     [InlineData(typeof(OperationCanceledException), true)]
-    [InlineData(typeof(System.Text.Json.JsonException), false)]
+    [InlineData(typeof(JsonException), false)]
     [InlineData(typeof(InvalidOperationException), false)]
     public void IsNetworkFailure_ClassifiesOnlyTransportFailuresAndTimeoutsAsNetworkFailures(Type exceptionType, bool expected)
     {

@@ -7,6 +7,7 @@ using LostieLauncher.Views.Dialogs;
 using Microsoft.Extensions.DependencyInjection;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Threading;
 using Velopack;
 
 namespace LostieLauncher;
@@ -129,7 +130,7 @@ public partial class App : Application
         Logs.InfoLogManager("Welcome dialog shown.");
     }
 
-    private void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Logs.ErrorLogManager(e.Exception);
 

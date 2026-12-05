@@ -117,7 +117,7 @@ public class SettingsViewModelTests
 
         vm.Language = AppLanguage.Eng;
 
-        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s!.Language == AppLanguage.Eng));
+        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s.Language == AppLanguage.Eng));
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public class SettingsViewModelTests
 
         vm.StartMinimized = true;
 
-        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s!.StartMinimized));
+        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s.StartMinimized));
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public class SettingsViewModelTests
 
         vm.AutoUpdate = true;
 
-        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s!.AutoUpdate));
+        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s.AutoUpdate));
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class SettingsViewModelTests
 
         vm.DownloadDirectory = @"D:\NewFolder";
 
-        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s!.DownloadDirectory == @"D:\NewFolder"));
+        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s.DownloadDirectory == @"D:\NewFolder"));
         _settingsService.Received(1).EnsureGamesRootDirectoryExists();
     }
 
@@ -290,7 +290,7 @@ public class SettingsViewModelTests
         vm.MarkWelcomeSeen();
 
         vm.HasSeenWelcome.ShouldBeTrue();
-        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s!.HasSeenWelcome));
+        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s.HasSeenWelcome));
     }
 
     [Fact]
@@ -304,7 +304,7 @@ public class SettingsViewModelTests
         vm.MarkWelcomeSeen();
 
         recorder.WasRaised(nameof(SettingsViewModel.HasSeenWelcome)).ShouldBeTrue();
-        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s!.HasSeenWelcome));
+        _settingsService.Received(1).Save(Arg.Is<AppSettings>(s => s.HasSeenWelcome));
     }
 
     [Fact]

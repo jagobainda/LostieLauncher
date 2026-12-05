@@ -4,6 +4,7 @@ using LostieLauncher.Services;
 using LostieLauncher.Utils;
 using LostieLauncher.ViewModels;
 using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace LostieLauncher.Tests.ViewModels;
 
@@ -669,7 +670,7 @@ public class LibraryViewModelTests
         var error = LibraryViewModel.GetSpecialVersionConfigErrorMessage(SpecialVersionConfigOutcome.NotFound, strings);
 
         error.ShouldNotBeNull();
-        error!.Value.Title.ShouldBe(strings.DownloadKeyNotFoundTitle);
+        error.Value.Title.ShouldBe(strings.DownloadKeyNotFoundTitle);
         error.Value.Message.ShouldBe(strings.DownloadKeyNotFoundMessage);
     }
 
@@ -681,7 +682,7 @@ public class LibraryViewModelTests
         var error = LibraryViewModel.GetSpecialVersionConfigErrorMessage(SpecialVersionConfigOutcome.NetworkError, strings);
 
         error.ShouldNotBeNull();
-        error!.Value.Title.ShouldBe(strings.DownloadErrorTitle);
+        error.Value.Title.ShouldBe(strings.DownloadErrorTitle);
         error.Value.Message.ShouldBe(strings.DownloadErrorMessage);
         error.Value.Title.ShouldNotBe(strings.DownloadKeyNotFoundTitle);
     }
@@ -694,7 +695,7 @@ public class LibraryViewModelTests
         var error = LibraryViewModel.GetSpecialVersionConfigErrorMessage(SpecialVersionConfigOutcome.InvalidResponse, strings);
 
         error.ShouldNotBeNull();
-        error!.Value.Title.ShouldBe(strings.DownloadErrorTitle);
+        error.Value.Title.ShouldBe(strings.DownloadErrorTitle);
         error.Value.Message.ShouldBe(strings.DownloadErrorMessage);
     }
 
@@ -757,7 +758,7 @@ public class LibraryViewModelTests
 
         invalidConfig.ShouldBeNull();
         invalidError.ShouldNotBeNull();
-        invalidError!.Value.Title.ShouldBe(strings.DownloadKeyNotFoundTitle);
+        invalidError.Value.Title.ShouldBe(strings.DownloadKeyNotFoundTitle);
 
         _downloadService.FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>())
             .Returns(SpecialVersionConfigResult.Success(new SpecialVersionConfig
@@ -772,7 +773,7 @@ public class LibraryViewModelTests
 
         mismatchConfig.ShouldBeNull();
         mismatchError.ShouldNotBeNull();
-        mismatchError!.Value.Title.ShouldBe(strings.DownloadKeyMismatchTitle);
+        mismatchError.Value.Title.ShouldBe(strings.DownloadKeyMismatchTitle);
 
         _downloadService.FetchSpecialVersionConfigAsync(key, Arg.Any<CancellationToken>())
             .Returns(SpecialVersionConfigResult.NotFound());
@@ -780,7 +781,7 @@ public class LibraryViewModelTests
 
         notFoundConfig.ShouldBeNull();
         notFoundError.ShouldNotBeNull();
-        notFoundError!.Value.Title.ShouldBe(strings.DownloadKeyNotFoundTitle);
+        notFoundError.Value.Title.ShouldBe(strings.DownloadKeyNotFoundTitle);
 
         entries.ShouldNotBeEmpty();
         entries.ShouldAllBe(entry => !entry.Line.Contains(key, StringComparison.OrdinalIgnoreCase));
@@ -882,21 +883,8 @@ public class LibraryViewModelTests
         File.Exists(resumable).ShouldBeTrue();
     }
 
-    private static IStrings InitEnglishStrings()
-    {
-        var settingsService = Substitute.For<ISettingsService>();
-        settingsService.Load().Returns(new AppSettings { Language = AppLanguage.Eng });
-        var settings = new SettingsViewModel(
-            settingsService,
-            Substitute.For<IWindowsStartupService>(),
-            new GlobalViewModel(),
-            Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(),
-            Substitute.For<IDownloadLocationNotifier>(),
-            Substitute.For<IMessageDialog>(),
-            Substitute.For<IFolderPicker>());
-        return settings.Strings;
-    }
+    private static IStrings InitEnglishStrings() =>
+        TestData.SettingsViewModel(new AppSettings { Language = AppLanguage.Eng }).Strings;
 
     private async Task<(LibraryViewModel Vm, List<(string Title, string Message)> Dialogs, IStrings Strings)> SetupInstallTestAsync(
         string rootPath,
@@ -932,7 +920,7 @@ public class LibraryViewModelTests
     }
 
     [Theory]
-    [InlineData(typeof(System.Text.Json.JsonException))]
+    [InlineData(typeof(JsonException))]
     [InlineData(typeof(UnauthorizedAccessException))]
     [InlineData(typeof(IOException))]
     public async Task FreshInstall_WhenRegisterGameFails_RollsBackFolderDoesNotEmitGameInstalledAndShowsInstallationError(Type exceptionType)
@@ -962,7 +950,7 @@ public class LibraryViewModelTests
     }
 
     [Theory]
-    [InlineData(typeof(System.Text.Json.JsonException))]
+    [InlineData(typeof(JsonException))]
     [InlineData(typeof(UnauthorizedAccessException))]
     public async Task UpdateInstall_WhenRegisterGameFails_KeepsExtractedFolderDoesNotEmitGameInstalledAndShowsInstallationError(Type exceptionType)
     {
@@ -1579,7 +1567,8 @@ public class LibraryViewModelTests
                 progressApplied.TrySetResult();
         };
 
-        capturedProgress!.Report(new DownloadProgressInfo(Percent: 60, BytesPerSecond: 2048, TotalBytes: 100, DownloadedBytes: 60));
+        capturedProgress.ShouldNotBeNull();
+        capturedProgress.Report(new DownloadProgressInfo(Percent: 60, BytesPerSecond: 2048, TotalBytes: 100, DownloadedBytes: 60));
         await progressApplied.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         refreshedCard.DownloadProgressValue.ShouldBe(60);

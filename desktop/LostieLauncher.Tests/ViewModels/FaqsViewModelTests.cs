@@ -1,6 +1,5 @@
 using LostieLauncher.Content;
 using LostieLauncher.Models;
-using LostieLauncher.Services;
 using LostieLauncher.Utils;
 using LostieLauncher.ViewModels;
 
@@ -9,15 +8,11 @@ namespace LostieLauncher.Tests.ViewModels;
 [Collection(WpfCollection.Name)]
 public class FaqsViewModelTests
 {
-    private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
-    private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
+    public FaqsViewModelTests(WpfApplicationFixture _) { }
 
-    public FaqsViewModelTests(WpfApplicationFixture _) => _settingsService.Load().Returns(new AppSettings());
-
-    private FaqsViewModel CreateSut(out SettingsViewModel settings)
+    private static FaqsViewModel CreateSut(out SettingsViewModel settings)
     {
-        settings = new SettingsViewModel(_settingsService, _startupService, new GlobalViewModel(), Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), Substitute.For<IMessageDialog>(), Substitute.For<IFolderPicker>());
+        settings = TestData.SettingsViewModel();
         return new FaqsViewModel(settings);
     }
 

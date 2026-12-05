@@ -15,8 +15,10 @@ NSubstitute and Shouldly; package versions live in the test project file.
   Theme resource dictionaries are an existing supported use; a blanket ban on
   all XAML loading would contradict these tests.
 - Do not create another `Application` in an individual test.
-- Async ViewModel tests inherit `ViewModelTestBase`, trigger the command,
-  `await PumpAsync()`, then assert.
+- Async ViewModel tests await commands (`ExecuteAsync`) and lifecycle tasks
+  (`RefreshAsync()`, `LibraryLoadedTask`, or a `TaskCompletionSource`), and
+  dispose ViewModels with background loops (such as `HomeViewModel`) via
+  `IAsyncDisposable`.
 
 ## Test shape
 
@@ -32,10 +34,10 @@ NSubstitute and Shouldly; package versions live in the test project file.
 | --- | --- |
 | `FakeHttpMessageHandler` | HTTP responses and request inspection |
 | `HttpClientFactoryStub` | named clients |
-| `TestServiceProviderBuilder` | production-shaped container with overrides |
-| `TempDirectoryFixture` | isolated filesystem tests |
 | `PropertyChangedRecorder` | state notification assertions |
-| `ViewModelTestBase` | deterministic synchronization context and `PumpAsync` |
+| `TempDirectoryFixture` | isolated filesystem tests |
+| `TestData` | shared fixtures (`AppSettings`, `Game`, `LocalGame`, `SettingsViewModel`, `SpecialVersionConfigText`, `ZipWithSingleEntry`) |
+| `TestProcess` | short-lived child process for process-tracking tests |
 | `WpfApplicationFixture` | shared Application and resource lookup |
 
 `GlobalUsings.cs` already imports the test frameworks, helpers and common BCL

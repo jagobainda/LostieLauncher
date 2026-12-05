@@ -1,5 +1,6 @@
 using LostieLauncher.Models;
 using LostieLauncher.Utils;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -201,7 +202,7 @@ public class GameArchiveInstallerTests
         var zipPath = root.Combine("demo.zip");
         using (var buffer = new MemoryStream())
         {
-            using (var zip = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
             {
                 using (var exe = zip.CreateEntry("Game.exe").Open())
                     exe.Write(Encoding.UTF8.GetBytes("exe-bytes"));
@@ -231,7 +232,7 @@ public class GameArchiveInstallerTests
     private static byte[] ZipArchiveWithFiles(int fileCount, int fileSize, bool includeDirectory = false)
     {
         using var buffer = new MemoryStream();
-        using (var archive = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
             if (includeDirectory) archive.CreateEntry("folder/");
             for (var i = 0; i < fileCount; i++)

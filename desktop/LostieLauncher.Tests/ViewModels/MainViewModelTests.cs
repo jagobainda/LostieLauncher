@@ -5,17 +5,17 @@ using LostieLauncher.ViewModels;
 namespace LostieLauncher.Tests.ViewModels;
 
 [Collection(WpfCollection.Name)]
-public class MainViewModelTests
+public class MainViewModelTests : IAsyncDisposable
 {
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly ITwitchLiveService _twitchLiveService = Substitute.For<ITwitchLiveService>();
     private readonly GlobalViewModel _global = new();
+    private readonly List<HomeViewModel> _createdHomes = [];
     private HomeViewModel _home = null!;
     private SettingsViewModel _settings = null!;
     private GamesViewModel _games = null!;
     private LibraryViewModel _library = null!;
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
-    private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
     private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
     private readonly INetworkCostService _networkCostService = Substitute.For<INetworkCostService>();
@@ -38,19 +38,30 @@ public class MainViewModelTests
 
     private async Task<MainViewModel> CreateSutAsync(TimeSpan? backgroundRefreshInterval = null)
     {
-        _settings = new SettingsViewModel(_settingsService, _startupService, _global, Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), Substitute.For<IMessageDialog>(), Substitute.For<IFolderPicker>());
+        _settings = TestData.SettingsViewModel(settingsService: _settingsService, global: _global);
         _library = new LibraryViewModel(_contentService, _settingsService, _downloadService, _global, _downloadOptions,
             Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), _manifestStore, _messageDialog, Substitute.For<ILibraryDialogs>());
         await _library.LibraryLoadedTask;
         _home = backgroundRefreshInterval is { } interval
             ? new HomeViewModel(_contentService, _twitchLiveService, _settings, interval)
             : new HomeViewModel(_contentService, _twitchLiveService, _settings);
+        _createdHomes.Add(_home);
         await _home.RefreshAsync();
         _games = new GamesViewModel(_contentService, _library, _global, _manifestStore, _networkCostService, _messageDialog);
         await _games.RefreshAsync();
         var faqs = new FaqsViewModel(_settings);
         return new MainViewModel(_global, _home, _games, _library, faqs, _settings);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var home in _createdHomes)
+        {
+            home.Dispose();
+            await home.BackgroundRefreshTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        GC.SuppressFinalize(this);
     }
 
     private async Task EndMaintenanceAsync()
@@ -161,20 +172,9 @@ public class MainViewModelTests
     [Fact]
     public async Task RefreshDataCommand_CanExecute_ReturnsFalseWhileGlobalIsDownloading()
     {
-        var global = new GlobalViewModel();
-        var settings = new SettingsViewModel(_settingsService, _startupService, global, Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), Substitute.For<IMessageDialog>(), Substitute.For<IFolderPicker>());
-        var library = new LibraryViewModel(_contentService, _settingsService, _downloadService, global, _downloadOptions,
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), _manifestStore, _messageDialog, Substitute.For<ILibraryDialogs>());
-        await library.LibraryLoadedTask;
-        var home = new HomeViewModel(_contentService, _twitchLiveService, settings);
-        await home.RefreshAsync();
-        var games = new GamesViewModel(_contentService, library, global, _manifestStore, _networkCostService, _messageDialog);
-        await games.RefreshAsync();
-        var faqs = new FaqsViewModel(settings);
-        var vm = new MainViewModel(global, home, games, library, faqs, settings);
+        var vm = await CreateSutAsync();
 
-        global.IsDownloading = true;
+        _global.IsDownloading = true;
 
         vm.RefreshDataCommand.CanExecute(null).ShouldBeFalse();
     }

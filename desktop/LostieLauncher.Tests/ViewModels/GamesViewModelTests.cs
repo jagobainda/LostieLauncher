@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace LostieLauncher.Tests.ViewModels;
 
@@ -38,20 +39,8 @@ public class GamesViewModelTests
         new(_contentService, _settingsService, _downloadService, _globalViewModel, _downloadOptions,
             _downloadLocationService, Substitute.For<IDownloadLocationNotifier>(), _manifestStore, _messageDialog, _libraryDialogs);
 
-    private SettingsViewModel InitEnglishStrings(bool autoUpdate = false)
-    {
-        var settingsService = Substitute.For<ISettingsService>();
-        settingsService.Load().Returns(new AppSettings { Language = AppLanguage.Eng, AutoUpdate = autoUpdate });
-        return new SettingsViewModel(
-            settingsService,
-            Substitute.For<IWindowsStartupService>(),
-            new GlobalViewModel(),
-            Substitute.For<IUpdateService>(),
-            Substitute.For<IDownloadLocationService>(),
-            Substitute.For<IDownloadLocationNotifier>(),
-            Substitute.For<IMessageDialog>(),
-            Substitute.For<IFolderPicker>());
-    }
+    private static SettingsViewModel InitEnglishStrings(bool autoUpdate = false) =>
+        TestData.SettingsViewModel(new AppSettings { Language = AppLanguage.Eng, AutoUpdate = autoUpdate });
 
     private async Task<GamesViewModel> CreateSutAsync(
         TimeSpan? uninstallDeparture = null,
@@ -558,7 +547,7 @@ public class GamesViewModelTests
 
     [Theory]
     [InlineData(typeof(UnauthorizedAccessException))]
-    [InlineData(typeof(System.Text.Json.JsonException))]
+    [InlineData(typeof(JsonException))]
     public async Task UninstallCoreAsync_WhenRemoveGameRegistryFails_ReturnsRegistryUpdateFailedAndKeepsGameListed(Type exceptionType)
     {
         using var temp = new TempDirectoryFixture("uninstall-registry-fail");
