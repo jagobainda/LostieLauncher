@@ -105,7 +105,7 @@
                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
-                    <Border Height="1" Background="{DynamicResource OverlayLightBrush}" Margin="16,0" />
+                    <Border Style="{StaticResource SectionDividerStyle}" />
 
                     <Grid Margin="16,14">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -121,7 +121,7 @@
                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
-                    <Border Height="1" Background="{DynamicResource OverlayLightBrush}" Margin="16,0" />
+                    <Border Style="{StaticResource SectionDividerStyle}" />
 
                     <Grid Margin="16,14">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -137,7 +137,7 @@
                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
-                    <Border Height="1" Background="{DynamicResource OverlayLightBrush}" Margin="16,0" />
+                    <Border Style="{StaticResource SectionDividerStyle}" />
 
                     <Grid Margin="16,14">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -154,7 +154,7 @@
                                 HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
-                    <Border Height="1" Background="{DynamicResource OverlayLightBrush}" Margin="16,0" />
+                    <Border Style="{StaticResource SectionDividerStyle}" />
 
                     <StackPanel Margin="16,14">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
@@ -246,7 +246,7 @@
                         </ComboBox>
                     </Grid>
 
-                    <Border Height="1" Background="{DynamicResource OverlayLightBrush}" Margin="16,0" />
+                    <Border Style="{StaticResource SectionDividerStyle}" />
 
                     <Grid Margin="16,14">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

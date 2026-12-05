@@ -23,14 +23,9 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <Style x:Key="CardAccentButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource PrimaryFgBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryFgBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
+        <Style x:Key="CardAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
             <Setter Property="Height" Value="32" />
             <Setter Property="MinWidth" Value="110" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Padding" Value="14,0" />
             <Setter Property="Template">
@@ -43,12 +38,6 @@
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource PrimaryFgHoverBrush}" />
-                </Trigger>
-                <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource PrimaryFgPressedBrush}" />
-                </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Opacity" Value="0.5" />
                 </Trigger>
@@ -415,12 +404,25 @@
                         </StackPanel>
                     </Button>
 
-                    <StackPanel Orientation="Horizontal"
-                                Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource DownloadingVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DownloadStatus, ElementName=Root}" Value="{x:Static models:GameDownloadStatus.Downloading}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DownloadStatus, ElementName=Root}" Value="{x:Static models:GameDownloadStatus.Paused}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
                         <Button Command="{Binding PauseDownloadCommand, ElementName=Root}"
                                 CommandParameter="{Binding GameId, ElementName=Root}"
                                 AutomationProperties.Name="{Binding Strings.BtnPause, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                                 Style="{StaticResource CardAccentButtonStyle}"
+                                Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource DownloadingVisibility}}"
                                 Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
                                 <iconPacks:PackIconMaterial Kind="Pause" Width="13" Height="13"
@@ -428,20 +430,11 @@
                                 <TextBlock Style="{StaticResource CardButtonLabelStyle}" />
                             </StackPanel>
                         </Button>
-                        <Button Command="{Binding CancelDownloadCommand, ElementName=Root}"
-                                CommandParameter="{Binding GameId, ElementName=Root}"
-                                Style="{StaticResource CardIconButtonStyle}"
-                                ToolTip="{Binding Strings.BtnCancel, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
-                            <iconPacks:PackIconMaterial Kind="Close" Width="13" Height="13" VerticalAlignment="Center" />
-                        </Button>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal"
-                                Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource PausedVisibility}}">
                         <Button Command="{Binding DownloadCommand, ElementName=Root}"
                                 CommandParameter="{Binding DownloadArgs, ElementName=Root}"
                                 AutomationProperties.Name="{Binding Strings.BtnResume, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                                 Style="{StaticResource CardAccentButtonStyle}"
+                                Visibility="{Binding DownloadStatus, ElementName=Root, Converter={StaticResource PausedVisibility}}"
                                 Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
                                 <iconPacks:PackIconMaterial Kind="Play" Width="13" Height="13"
