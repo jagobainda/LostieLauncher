@@ -8,6 +8,10 @@
 - [Dependabot](../.github/dependabot.yml) scans NuGet in `/desktop`, Gradle in
   `/android` and GitHub Actions in `/`. Add an ecosystem without repointing
   another one. Velopack is explicitly excluded and maintained manually.
+- [Desktop vulnerability scan](../.github/workflows/desktop-vulnerability-scan.yml)
+  runs the desktop NuGet vulnerability check weekly and on manual dispatch,
+  reusing [check-vulnerable-packages.ps1](../desktop/scripts/check-vulnerable-packages.ps1)
+  with [CI](../.github/workflows/ci.yml).
 - [Dependency submission](../.github/workflows/dependency-submission.yml)
   sends the resolved Android Gradle graph to GitHub on every push to
   `development` and on manual runs, so Dependabot alerts and security updates
@@ -20,5 +24,7 @@
 - [.gitattributes](../.gitattributes) enforces LF for `gradlew` and shell scripts,
   CRLF for Windows scripts, and binary treatment for packaged assets. Preserve it.
 - Run .NET commands from `desktop/` and Gradle commands from `android/`.
-  `desktop/global.json` selects the test runner; it does not pin a .NET SDK.
+  `desktop/global.json` pins the .NET 10 SDK (`rollForward: latestFeature`,
+  also read by CI) and selects the test runner. `desktop/nuget.config` maps all
+  NuGet packages exclusively to `nuget.org`.
   The Android wrapper and build configuration live under `android/`.

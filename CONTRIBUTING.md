@@ -21,8 +21,9 @@ setup instructions for your platform below.
 > [!IMPORTANT]
 > **Run each side's commands from that side's folder, never from the repository
 > root.** The configuration that makes them work lives inside the folder:
-> `desktop/global.json` is what opts the repo into the test runner, and it is
-> found by walking up from the current working directory. From the root,
+> `desktop/global.json` pins the .NET 10 SDK and opts the repo into the test
+> runner, and it is found by walking up from the current working directory. From
+> the root,
 > `dotnet test` fails with _"Testing with VSTest target is no longer supported"_
 > — that means you are in the wrong directory, not that anything is broken.
 

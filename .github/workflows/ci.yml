@@ -21,7 +21,7 @@ jobs:
             - name: Setup .NET
               uses: actions/setup-dotnet@v6
               with:
-                  dotnet-version: "10.0.x"
+                  global-json-file: desktop/global.json
 
             - name: Restore dependencies
               run: dotnet restore LostieLauncher.slnx
@@ -43,7 +43,7 @@ jobs:
             - name: Setup .NET
               uses: actions/setup-dotnet@v6
               with:
-                  dotnet-version: "10.0.x"
+                  global-json-file: desktop/global.json
 
             - name: Restore dependencies
               run: dotnet restore LostieLauncher.slnx
@@ -68,39 +68,14 @@ jobs:
             - name: Setup .NET
               uses: actions/setup-dotnet@v6
               with:
-                  dotnet-version: "10.0.x"
+                  global-json-file: desktop/global.json
 
             - name: Restore dependencies
               run: dotnet restore LostieLauncher.slnx
 
             - name: Check for vulnerable NuGet packages
               shell: pwsh
-              run: |
-                  $report = dotnet list LostieLauncher.slnx package --vulnerable --include-transitive --format json --output-version 1 | Out-String
-                  if ($LASTEXITCODE -ne 0) {
-                      Write-Host $report
-                      Write-Error "dotnet list package failed (exit code $LASTEXITCODE)."
-                      exit 1
-                  }
-                  Write-Host $report
-
-                  $json = $report | ConvertFrom-Json
-                  $vulnerable = @(foreach ($project in $json.projects) {
-                      foreach ($framework in $project.frameworks) {
-                          foreach ($package in @($framework.topLevelPackages) + @($framework.transitivePackages)) {
-                              if (@($package.vulnerabilities | Where-Object { $null -ne $_ }).Count -gt 0) {
-                                  '{0}@{1} ({2})' -f $package.id, $package.resolvedVersion, $framework.framework
-                              }
-                          }
-                      }
-                  })
-
-                  if ($vulnerable.Count -gt 0) {
-                      Write-Error "Vulnerable NuGet packages detected:`n$($vulnerable -join "`n")"
-                      exit 1
-                  }
-
-                  Write-Host 'No vulnerable NuGet packages detected.'
+              run: ./scripts/check-vulnerable-packages.ps1
 
     android-format-check:
         runs-on: ubuntu-latest
