@@ -64,7 +64,7 @@
             </Border>
 
             <StackPanel Visibility="{Binding IsExpanded, ElementName=Root, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <Border Height="1" Background="{DynamicResource OverlayLightBrush}" Margin="16,0" />
+                <Border Style="{StaticResource SectionDividerStyle}" />
                 <TextBlock x:Name="AnswerText" Margin="16,12,16,16"
                            Foreground="{DynamicResource SecondaryFgDimBrush}"
                            FontSize="13" TextWrapping="Wrap" />
