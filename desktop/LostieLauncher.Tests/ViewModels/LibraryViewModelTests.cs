@@ -1742,7 +1742,7 @@ public class LibraryViewModelTests
         finally
         {
             _globalViewModel.UntrackRunningGame("Alpha", process);
-            process.Kill(entireProcessTree: true);
+            process.Kill();
         }
     }
 
@@ -1803,7 +1803,7 @@ public class LibraryViewModelTests
         finally
         {
             _globalViewModel.UntrackRunningGame("Alpha", process);
-            process.Kill(entireProcessTree: true);
+            process.Kill();
         }
     }
 
@@ -1843,7 +1843,7 @@ public class LibraryViewModelTests
         finally
         {
             _globalViewModel.UntrackRunningGame("Alpha", process);
-            process.Kill(entireProcessTree: true);
+            process.Kill();
         }
     }
 

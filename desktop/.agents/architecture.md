@@ -1,7 +1,7 @@
 # Desktop architecture
 
 Apply the [shared architecture rules](../../.agents/architecture.md).
-The app targets WPF on .NET 10; its unit tests are a separate project.
+The app targets WPF on .NET 11; its unit tests are a separate project.
 
 | Layer | Location | May depend on | Must not |
 | --- | --- | --- | --- |

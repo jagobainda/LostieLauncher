@@ -338,7 +338,7 @@ public class GamesViewModelTests
         }
         finally
         {
-            process.Kill(entireProcessTree: true);
+            process.Kill();
         }
     }
 
@@ -350,7 +350,7 @@ public class GamesViewModelTests
         vm.TrackPlaySession(process, "Demo", Guid.Empty, DateTime.UtcNow);
         _globalViewModel.IsGameRunning.ShouldBeTrue();
 
-        process.Kill(entireProcessTree: true);
+        process.Kill();
 
         await WaitUntilAsync(() => !_globalViewModel.IsGameRunning);
         _globalViewModel.ActivePlaySessions.ShouldBe(0);
@@ -361,7 +361,7 @@ public class GamesViewModelTests
     {
         var vm = await CreateSutAsync();
         using var process = TestProcess.StartBlocking();
-        process.Kill(entireProcessTree: true);
+        process.Kill();
         await process.WaitForExitAsync();
 
         vm.TrackPlaySession(process, "Demo", Guid.Empty, DateTime.UtcNow);
@@ -465,7 +465,7 @@ public class GamesViewModelTests
         }
         finally
         {
-            process.Kill(entireProcessTree: true);
+            process.Kill();
         }
     }
 
@@ -476,7 +476,7 @@ public class GamesViewModelTests
         var (vm, gameDir) = await CreateSutWithInstalledGameAsync(temp);
         using var process = TestProcess.StartBlocking();
         vm.TrackPlaySession(process, "Demo", Guid.Empty, DateTime.UtcNow);
-        process.Kill(entireProcessTree: true);
+        process.Kill();
         await WaitUntilAsync(() => vm.GetRunningSignal("Demo") == GameRunningSignal.NotRunning);
 
         var result = await vm.UninstallCoreAsync("Demo");
@@ -799,7 +799,7 @@ public class GamesViewModelTests
         }
         finally
         {
-            process.Kill(entireProcessTree: true);
+            process.Kill();
         }
     }
 
@@ -915,7 +915,7 @@ public class GamesViewModelTests
         }
         finally
         {
-            process.Kill(entireProcessTree: true);
+            process.Kill();
         }
     }
 
@@ -1076,6 +1076,7 @@ public class GamesViewModelTests
     [Fact]
     public async Task LibraryDownloadStatusChange_SynchronizesInstalledGameUpdatingState()
     {
+        InitEnglishStrings();
         var id = Guid.NewGuid();
         var remote = TestData.Game(name: "Demo", version: "2.0.0", id: id);
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([remote]));

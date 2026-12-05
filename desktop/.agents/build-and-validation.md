@@ -1,6 +1,6 @@
 # Desktop build and validation
 
-Run commands from `desktop/`. [global.json](../global.json) pins the .NET 10
+Run commands from `desktop/`. [global.json](../global.json) pins the .NET 11
 SDK (`rollForward: latestFeature`, also read by [CI](../../.github/workflows/ci.yml))
 and selects the Microsoft.Testing.Platform runner. [nuget.config](../nuget.config)
 restricts NuGet package resolution to `nuget.org` via package source mapping.
