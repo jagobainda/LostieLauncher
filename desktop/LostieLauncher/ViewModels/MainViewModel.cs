@@ -44,17 +44,12 @@ public partial class MainViewModel : ObservableObject
         _faqsViewModel = faqsViewModel;
         _settingsViewModel = settingsViewModel;
         CurrentViewModel = _homeViewModel;
-        CurrentTitle = _settingsViewModel.Strings.TitleHome;
 
-        _gamesViewModel.NavigateToLibraryRequested += () =>
-        {
-            CurrentViewModel = _libraryViewModel;
-            CurrentTitle = _settingsViewModel.Strings.TitleLibrary;
-        };
+        _gamesViewModel.NavigateToLibraryRequested += () => CurrentViewModel = _libraryViewModel;
 
         _settingsViewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(SettingsViewModel.Strings)) UpdateCurrentTitle();
+            if (e.PropertyName == nameof(SettingsViewModel.Strings)) UpdateCurrentTitle(CurrentViewModel);
             if (e.PropertyName == nameof(SettingsViewModel.DownloadDirectory)) _ = ReloadCatalogueAsync();
         };
 
@@ -133,7 +128,9 @@ public partial class MainViewModel : ObservableObject
         await _gamesViewModel.RefreshAsync();
     }
 
-    private void UpdateCurrentTitle() => CurrentTitle = CurrentViewModel switch
+    partial void OnCurrentViewModelChanged(ObservableObject value) => UpdateCurrentTitle(value);
+
+    private void UpdateCurrentTitle(ObservableObject viewModel) => CurrentTitle = viewModel switch
     {
         HomeViewModel => _settingsViewModel.Strings.TitleHome,
         GamesViewModel => _settingsViewModel.Strings.TitleGames,
@@ -147,7 +144,6 @@ public partial class MainViewModel : ObservableObject
     {
         Logs.DebugLogManager("Navigating to Home.");
         CurrentViewModel = _homeViewModel;
-        CurrentTitle = _settingsViewModel.Strings.TitleHome;
     }
 
     [RelayCommand]
@@ -155,7 +151,6 @@ public partial class MainViewModel : ObservableObject
     {
         Logs.DebugLogManager("Navigating to Games.");
         CurrentViewModel = _gamesViewModel;
-        CurrentTitle = _settingsViewModel.Strings.TitleGames;
     }
 
     [RelayCommand]
@@ -163,7 +158,6 @@ public partial class MainViewModel : ObservableObject
     {
         Logs.DebugLogManager("Navigating to Library.");
         CurrentViewModel = _libraryViewModel;
-        CurrentTitle = _settingsViewModel.Strings.TitleLibrary;
     }
 
     [RelayCommand]
@@ -171,7 +165,6 @@ public partial class MainViewModel : ObservableObject
     {
         Logs.DebugLogManager("Navigating to FAQs.");
         CurrentViewModel = _faqsViewModel;
-        CurrentTitle = _settingsViewModel.Strings.TitleFaqs;
     }
 
     [RelayCommand]
@@ -179,7 +172,6 @@ public partial class MainViewModel : ObservableObject
     {
         Logs.DebugLogManager("Navigating to Settings.");
         CurrentViewModel = _settingsViewModel;
-        CurrentTitle = _settingsViewModel.Strings.TitleSettings;
     }
 
     [RelayCommand]

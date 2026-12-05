@@ -18,7 +18,6 @@ public partial class GlobalViewModel : ObservableObject
     private int _activePlaySessions;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBusy))]
     [NotifyPropertyChangedFor(nameof(HasActiveOrPausedDownloads))]
     public partial bool IsDownloading { get; set; }
 
@@ -27,10 +26,8 @@ public partial class GlobalViewModel : ObservableObject
     public partial bool HasPausedDownloads { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBusy))]
     public partial bool IsRefreshing { get; set; }
 
-    public bool IsBusy => IsDownloading || IsRefreshing;
     public bool HasActiveOrPausedDownloads => IsDownloading || HasPausedDownloads;
 
     internal int ActivePlaySessions => Volatile.Read(ref _activePlaySessions);
