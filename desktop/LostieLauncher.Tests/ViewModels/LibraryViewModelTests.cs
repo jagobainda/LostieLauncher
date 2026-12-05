@@ -290,6 +290,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task ResumingPausedGame_ContinuesItsOwnDownload_NotAnotherPausedGame()
     {
+        InitEnglishStrings();
         var calls = new List<(string Url, string Dest)>();
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
@@ -330,6 +331,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task PauseDownloadCommand_PausesActiveDownload_FreesTheGlobalGuard_AndKeepsItResumable()
     {
+        InitEnglishStrings();
         var fetches = 0;
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
@@ -371,6 +373,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task DownloadFinishing_ReleasesTheGlobalGuard_SoFurtherDownloadsArePossible()
     {
+        InitEnglishStrings();
         var fetches = 0;
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
@@ -398,6 +401,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task StartUpdate_WhenTheDownloadDirectoryCannotFinalizeFiles_NeverStartsTheTransfer()
     {
+        InitEnglishStrings();
         var root = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root");
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
@@ -425,6 +429,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task StartUpdate_ProbesTheFolderTheArchiveIsFinalizedIn()
     {
+        InitEnglishStrings();
         var root = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root");
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
@@ -445,6 +450,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task StartUpdate_WhenExtractionParentDirectoryIsNotUsable_BlocksBeforeTransfer()
     {
+        InitEnglishStrings();
         using var root = new TempDirectoryFixture("preflight-extract-parent");
         var gamesRoot = root.Path;
         var extractDir = Path.Combine(gamesRoot, "Alpha");
@@ -468,6 +474,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task StartUpdate_WhenExistingGameDirectoryIsNotUsable_BlocksBeforeTransfer()
     {
+        InitEnglishStrings();
         using var root = new TempDirectoryFixture("preflight-existing-game");
         var gamesRoot = root.Path;
         var extractDir = Directory.CreateDirectory(Path.Combine(gamesRoot, "Alpha")).FullName;
@@ -491,6 +498,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task StartUpdate_WhenGameDirectoryDoesNotExistYet_ProbesDownloadsAndParentWithoutProbingGameFolder()
     {
+        InitEnglishStrings();
         using var root = new TempDirectoryFixture("preflight-fresh-game");
         var gamesRoot = root.Path;
         var extractDir = Path.Combine(gamesRoot, "Alpha");
@@ -514,6 +522,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task ResumingPausedGame_RunsThePreFlightAgain()
     {
+        InitEnglishStrings();
         var root = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root");
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
@@ -545,6 +554,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task ExecuteDownload_WhenSomethingThrowsMidFlight_StillReleasesTheGlobalGuard()
     {
+        InitEnglishStrings();
         var attempts = 0;
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
@@ -1263,6 +1273,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task RefreshAsync_WhenCatalogueFailsAfterLocalChange_UpdatesLocalStatusAndPreservesPausedState()
     {
+        InitEnglishStrings();
         var idA = Guid.NewGuid();
         var idB = Guid.NewGuid();
         _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
@@ -1436,6 +1447,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task RefreshAsync_SilentReloadInFlightWhenDownloadStarts_DoesNotReplaceGames()
     {
+        InitEnglishStrings();
         _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
@@ -1478,6 +1490,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task RefreshAsync_WithPausedDownload_PreservesPausedStatusProgressAndAllowsResume()
     {
+        InitEnglishStrings();
         var calls = new List<(string Url, string Dest)>();
         var progressRecorded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirstDownload = new TaskCompletionSource<DownloadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1532,6 +1545,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task RefreshAsync_WithActiveDownload_PreservesDownloadingStateAndRoutesProgressToNewCard()
     {
+        InitEnglishStrings();
         _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
         _contentService.GetGameDirectory(Arg.Any<string>())
             .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
@@ -1600,6 +1614,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task RefreshAsync_WithPausedSpecialVersionDownload_PreservesSpecialSessionOnResume()
     {
+        InitEnglishStrings();
         var calls = new List<string>();
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
@@ -1643,6 +1658,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task RefreshAsync_WithPausedDownloadRemovedFromCatalogue_DoesNotPurgeActiveSessionPartialFile()
     {
+        InitEnglishStrings();
         using var root = new TempDirectoryFixture("downloads-purge-paused");
         var downloads = Directory.CreateDirectory(root.Combine(".downloads")).FullName;
         var args = new GameDownloadArgs("alpha", "1.0.0", "/a/alpha.zip");
@@ -1671,6 +1687,7 @@ public class LibraryViewModelTests
     [Fact]
     public async Task PauseAndResume_UpdatesGlobalHasPausedDownloadsFlag()
     {
+        InitEnglishStrings();
         using var root = new TempDirectoryFixture("global-paused-flag");
         var extractDir = root.Combine("Alpha");
         var payload = TestData.ZipWithSingleEntry("Game.exe", "game-binary");
