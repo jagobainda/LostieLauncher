@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+	<Resource Include="Assets\app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
 	<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="MahApps.Metro.IconPacks" Version="6.2.1" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
