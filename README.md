@@ -79,7 +79,7 @@ separate code and toolchains:
 
 | Project | Stack | Source |
 | --- | --- | --- |
-| Windows | C#, .NET 10, WPF, MVVM | [`desktop/`](desktop/) |
+| Windows | C#, .NET 11, WPF, MVVM | [`desktop/`](desktop/) |
 | Android | Kotlin, Jetpack Compose, Hilt, MVVM | [`android/`](android/) |
 
 The [contribution guide](CONTRIBUTING.md) covers setup, builds, tests and

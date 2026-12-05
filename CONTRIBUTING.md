@@ -12,7 +12,7 @@ but not a stack:
 
 | Side                   | Stack                     | Status                  |
 | ---------------------- | ------------------------- | ----------------------- |
-| [`desktop/`](desktop/) | WPF · .NET 10 · C# · MVVM | Shipping                |
+| [`desktop/`](desktop/) | WPF · .NET 11 · C# · MVVM | Shipping                |
 | [`android/`](android/) | Kotlin · Compose · MVVM   | In development          |
 
 Before you start, review the [product overview](README.md), then follow the
@@ -21,7 +21,7 @@ setup instructions for your platform below.
 > [!IMPORTANT]
 > **Run each side's commands from that side's folder, never from the repository
 > root.** The configuration that makes them work lives inside the folder:
-> `desktop/global.json` pins the .NET 10 SDK and opts the repo into the test
+> `desktop/global.json` pins the .NET 11 SDK and opts the repo into the test
 > runner, and it is found by walking up from the current working directory. From
 > the root,
 > `dotnet test` fails with _"Testing with VSTest target is no longer supported"_
@@ -37,7 +37,7 @@ in there.
 
 ### Windows
 
-Use Windows 10 or 11 and the .NET 10 SDK. From the repository root:
+Use Windows 10 or 11 and the .NET 11 SDK. From the repository root:
 
 ```powershell
 cd desktop

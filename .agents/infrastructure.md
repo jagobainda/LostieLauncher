@@ -24,7 +24,7 @@
 - [.gitattributes](../.gitattributes) enforces LF for `gradlew` and shell scripts,
   CRLF for Windows scripts, and binary treatment for packaged assets. Preserve it.
 - Run .NET commands from `desktop/` and Gradle commands from `android/`.
-  `desktop/global.json` pins the .NET 10 SDK (`rollForward: latestFeature`,
+  `desktop/global.json` pins the .NET 11 SDK (`rollForward: latestFeature`,
   also read by CI) and selects the test runner. `desktop/nuget.config` maps all
   NuGet packages exclusively to `nuget.org`.
   The Android wrapper and build configuration live under `android/`.
