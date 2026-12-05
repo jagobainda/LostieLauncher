@@ -105,7 +105,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         if (e.PropertyName != nameof(LibraryViewModel.Games)) return;
 
         foreach (var installed in InstalledGames)
-            AttachRemoteProgress(installed, FindLibraryGame(installed.Id, installed.Nombre));
+            AttachRemoteProgress(installed, FindLibraryGame(installed.Nombre, installed.Id));
     }
 
     private async void OnGameInstalled(string gameName, string version, string? tipo)
@@ -119,11 +119,11 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
             app.Dispatcher.Invoke(() =>
             {
-                var remote = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+                var remote = FindLibraryGame(gameName);
                 var local = new LocalGameInfo { Id = remote?.Id ?? Guid.Empty, Nombre = gameName, Version = version, Tipo = tipo };
                 var info = BuildInstalledGameInfo(local, playtimes);
 
-                var existing = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+                var existing = FindInstalledGame(gameName);
                 if (existing != null)
                 {
                     DetachRemoteSubscription(existing);
@@ -156,7 +156,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             DetachAllRemoteSubscriptions();
             List<InstalledGameInfo> installed = [.. localGames.Select(local => BuildInstalledGameInfo(local, playtimes))];
             foreach (var info in installed)
-                AttachRemoteProgress(info, FindLibraryGame(info.Id, info.Nombre));
+                AttachRemoteProgress(info, FindLibraryGame(info.Nombre, info.Id));
 
             InstalledGames = new ObservableCollection<InstalledGameInfo>(installed);
             Logs.DebugLogManager($"Installed games loaded: {InstalledGames.Count} games.");
@@ -189,13 +189,13 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task UpdateAsync(string gameName)
     {
-        var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        var installedGame = FindInstalledGame(gameName);
         return installedGame is null ? Task.CompletedTask : UpdateCoreAsync(installedGame, navigateToLibrary: true);
     }
 
     internal InstalledGameInfo BuildInstalledGameInfo(LocalGameInfo local, IReadOnlyDictionary<Guid, int> playtimes)
     {
-        var remote = FindLibraryGame(local.Id, local.Nombre);
+        var remote = FindLibraryGame(local.Nombre, local.Id);
         var hasUpdate = remote != null && Utils.VersionUtils.IsNewerVersion(remote.Version, local.Version);
         var playtimeMinutes = local.Id != Guid.Empty && playtimes.TryGetValue(local.Id, out var pt) ? pt : 0;
 
@@ -215,8 +215,13 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         };
     }
 
-    private GameInfo? FindLibraryGame(Guid id, string gameName) =>
+    private GameInfo? FindLibraryGame(string gameName, Guid id = default) =>
         _libraryViewModel.Games.FirstOrDefault(r => (id != Guid.Empty && r.Id == id) || string.Equals(r.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+
+    private InstalledGameInfo? FindInstalledGame(string gameName) =>
+        InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+
+    private static GameDownloadArgs CreateDownloadArgs(GameInfo game) => new(game.GameId, game.Version, game.RutaRelativa);
 
     private static bool IsActiveTransferStatus(GameDownloadStatus status) =>
         status is GameDownloadStatus.Downloading or GameDownloadStatus.Paused or GameDownloadStatus.VerifyingIntegrity or GameDownloadStatus.Extracting;
@@ -309,7 +314,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     {
         var gameName = installedGame.Nombre;
         Logs.DebugLogManager($"Starting update: {gameName}.");
-        var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        var libraryGame = FindLibraryGame(gameName);
         if (libraryGame is null) return;
 
         if (!navigateToLibrary)
@@ -329,12 +334,12 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
         try
         {
-            var args = new GameDownloadArgs(libraryGame.GameId, libraryGame.Version, libraryGame.RutaRelativa);
+            var args = CreateDownloadArgs(libraryGame);
             await _libraryViewModel.StartUpdateCoreAsync(args, confirmExecutableLock: false);
         }
         finally
         {
-            var currentRemote = FindLibraryGame(installedGame.Id, gameName);
+            var currentRemote = FindLibraryGame(gameName, installedGame.Id);
             installedGame.IsUpdating = currentRemote is not null && IsActiveTransferStatus(currentRemote.DownloadStatus);
         }
 
@@ -348,17 +353,17 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private async Task SwitchToSpecialVersionAsync(string gameName)
     {
         Logs.DebugLogManager($"Switching to special version: {gameName}.");
-        var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        var installedGame = FindInstalledGame(gameName);
         if (installedGame is { CanSwitchSpecialVersion: false }) return;
 
-        var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        var libraryGame = FindLibraryGame(gameName);
         if (libraryGame is null) return;
 
         if (!CanModifyInstalledGame(gameName, isSpecialVersionSwitch: true)) return;
 
         NavigateToLibraryRequested?.Invoke();
 
-        var args = new GameDownloadArgs(libraryGame.GameId, libraryGame.Version, libraryGame.RutaRelativa);
+        var args = CreateDownloadArgs(libraryGame);
         await _libraryViewModel.SwitchToSpecialVersionAsync(args, CancellationToken.None, confirmExecutableLock: false);
     }
 
@@ -395,7 +400,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+            var installedGame = FindInstalledGame(gameName);
             gameGuid = installedGame?.Id ?? Guid.Empty;
 
             if (!Directory.Exists(gameDir))
@@ -458,7 +463,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         if (isLaunching) _slowLaunches.Add(gameName);
         else _slowLaunches.Remove(gameName);
 
-        var installed = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        var installed = FindInstalledGame(gameName);
         installed?.IsLaunching = isLaunching;
     }
 
@@ -515,7 +520,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private async Task HandleIntegrityMismatchAsync(string gameName, Guid gameGuid)
     {
         var strings = SettingsViewModel.Instance.Strings;
-        var libraryGame = FindLibraryGame(gameGuid, gameName);
+        var libraryGame = FindLibraryGame(gameName, gameGuid);
         if (libraryGame is null)
         {
             _messageDialog.Show(strings.HashMismatchTitle, string.Format(strings.GameIntegrityMismatchMessage, gameName), MessageDialogIcon.Error);
@@ -527,7 +532,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         if (!CanModifyInstalledGame(gameName, isSpecialVersionSwitch: false)) return;
 
         NavigateToLibraryRequested?.Invoke();
-        var args = new GameDownloadArgs(libraryGame.GameId, libraryGame.Version, libraryGame.RutaRelativa);
+        var args = CreateDownloadArgs(libraryGame);
         if (_requestReinstall is not null) await _requestReinstall(args);
         else await _libraryViewModel.ReinstallAsync(args);
     }
@@ -606,9 +611,9 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 {
                     if (minutes > 0)
                     {
-                        var installedGame = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+                        var installedGame = FindInstalledGame(gameName);
                         installedGame?.PlaytimeMinutes += minutes;
-                        var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+                        var libraryGame = FindLibraryGame(gameName);
                         libraryGame?.PlaytimeMinutes += minutes;
                     }
 
@@ -650,11 +655,11 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
             if (result == true)
             {
-                var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+                var libraryGame = FindLibraryGame(gameName);
                 if (libraryGame is null) return;
 
                 NavigateToLibraryRequested?.Invoke();
-                var args = new GameDownloadArgs(libraryGame.GameId, libraryGame.Version, libraryGame.RutaRelativa);
+                var args = CreateDownloadArgs(libraryGame);
                 await _libraryViewModel.StartDownloadCommand.ExecuteAsync(args);
             }
             return;
@@ -769,7 +774,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         var path = _contentService.GetGameDirectory(gameName);
         var folderExisted = Directory.Exists(path);
 
-        var target = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        var target = FindInstalledGame(gameName);
         target?.IsUninstalling = true;
 
         var deletion = folderExisted
@@ -816,7 +821,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsListVisible));
         }
 
-        var libraryGame = _libraryViewModel.Games.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        var libraryGame = FindLibraryGame(gameName);
         libraryGame?.DownloadStatus = GameDownloadStatus.Available;
 
         if (!deletion.Deleted) return new UninstallResult(UninstallOutcome.FilesLeftBehind, blockingPath);
@@ -827,10 +832,10 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
     private bool IsGameUpdating(string gameName)
     {
-        var installed = InstalledGames.FirstOrDefault(g => string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase));
+        var installed = FindInstalledGame(gameName);
         if (installed?.IsUpdating == true) return true;
 
-        var remote = FindLibraryGame(installed?.Id ?? Guid.Empty, gameName);
+        var remote = FindLibraryGame(gameName, installed?.Id ?? Guid.Empty);
         return remote is not null && IsActiveTransferStatus(remote.DownloadStatus);
     }
 

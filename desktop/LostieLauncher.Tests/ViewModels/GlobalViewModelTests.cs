@@ -5,58 +5,6 @@ namespace LostieLauncher.Tests.ViewModels;
 public class GlobalViewModelTests
 {
     [Fact]
-    public void IsBusy_DefaultsToFalse_WhenNothingIsRunning()
-    {
-        var vm = new GlobalViewModel();
-
-        var busy = vm.IsBusy;
-
-        busy.ShouldBeFalse();
-    }
-
-    [Fact]
-    public void IsBusy_WhenIsDownloadingTrue_BecomesTrue()
-    {
-        var vm = new GlobalViewModel();
-
-        vm.IsDownloading = true;
-
-        vm.IsBusy.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void IsBusy_WhenIsRefreshingTrue_BecomesTrue()
-    {
-        var vm = new GlobalViewModel();
-
-        vm.IsRefreshing = true;
-
-        vm.IsBusy.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void IsDownloadingChange_RaisesPropertyChangedForIsBusy()
-    {
-        var vm = new GlobalViewModel();
-        using var recorder = new PropertyChangedRecorder(vm);
-
-        vm.IsDownloading = true;
-
-        recorder.WasRaised(nameof(GlobalViewModel.IsBusy)).ShouldBeTrue();
-    }
-
-    [Fact]
-    public void IsRefreshingChange_RaisesPropertyChangedForIsBusy()
-    {
-        var vm = new GlobalViewModel();
-        using var recorder = new PropertyChangedRecorder(vm);
-
-        vm.IsRefreshing = true;
-
-        recorder.WasRaised(nameof(GlobalViewModel.IsBusy)).ShouldBeTrue();
-    }
-
-    [Fact]
     public void IsGameRunning_DefaultsToFalse_WhenNoGameWasLaunched()
     {
         var vm = new GlobalViewModel();

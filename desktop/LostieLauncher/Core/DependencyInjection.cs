@@ -11,8 +11,8 @@ namespace LostieLauncher.Core;
 public static class DependencyInjection
 {
     private const string ContentEndpoint = $"{Endpoints.CdnBaseUrl}/games/listado.json";
-    private const string NotificationsEndpoint = "https://cdn.jagoba.dev/ericlostie-launcher/homepage-notifications.json";
-    private const string FlagEndpoint = "https://cdn.jagoba.dev/ericlostie-launcher/flag.txt";
+    private const string NotificationsEndpoint = $"{Endpoints.StaticCdnBaseUrl}/homepage-notifications.json";
+    private const string FlagEndpoint = $"{Endpoints.StaticCdnBaseUrl}/flag.txt";
     private const string DownloadBaseUrl = $"{Endpoints.CdnBaseUrl}/games";
     private const string UpdateFeedUrl = $"{Endpoints.CdnBaseUrl}/public/installer/";
     private const string TwitchPreviewUrl = "https://static-cdn.jtvnw.net/previews-ttv/live_user_ericlostie-80x45.jpg";

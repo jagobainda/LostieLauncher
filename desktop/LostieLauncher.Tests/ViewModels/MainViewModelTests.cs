@@ -149,6 +149,16 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task CurrentViewModel_DirectChange_UpdatesLocalizedTitle()
+    {
+        var vm = await CreateSutAsync();
+
+        vm.CurrentViewModel = _library;
+
+        vm.CurrentTitle.ShouldBe(_settings.Strings.TitleLibrary);
+    }
+
+    [Fact]
     public async Task RefreshDataCommand_CanExecute_ReturnsFalseWhileGlobalIsDownloading()
     {
         var global = new GlobalViewModel();

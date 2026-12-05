@@ -207,15 +207,10 @@ public partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private async Task StartDownloadAsync(GameDownloadArgs args, CancellationToken ct)
     {
-        if (_globalViewModel.IsDownloading)
-        {
-            Logs.DebugLogManager($"Download request ignored for {args.GameId}: another download is already active.");
-            return;
-        }
-
+        if (IsDownloadRequestBlocked(args.GameId, "Download")) return;
         if (!await EnsureServerActionsAvailableAsync()) return;
 
-        var game = Games.FirstOrDefault(g => g.GameId == args.GameId);
+        var game = FindGame(args.GameId);
         if (game is null) return;
 
         if (game.DownloadStatus == GameDownloadStatus.Paused && _sessions.TryGetValue(game.GameId, out var paused))
@@ -240,13 +235,8 @@ public partial class LibraryViewModel : ObservableObject
 
         if (args.Key is { } key)
         {
-            var (config, error) = await ResolveSpecialVersionConfigAsync(game, key, strings, ct);
-            if (config is null)
-            {
-                if (error is not null)
-                    _messageDialog.Show(error.Value.Title, error.Value.Message, MessageDialogIcon.Error);
-                return;
-            }
+            var config = await ResolveSpecialVersionOrShowErrorAsync(game, key, strings, ct);
+            if (config is null) return;
 
             specialConfig = config;
             args = args with { Version = config.Version };
@@ -281,17 +271,10 @@ public partial class LibraryViewModel : ObservableObject
 
     internal async Task StartUpdateCoreAsync(GameDownloadArgs args, bool confirmExecutableLock)
     {
-        if (_globalViewModel.IsDownloading)
-        {
-            Logs.DebugLogManager($"Update request ignored for {args.GameId}: another download is already active.");
-            return;
-        }
+        if (IsDownloadRequestBlocked(args.GameId, "Update")) return;
 
-        var game = Games.FirstOrDefault(g => g.GameId == args.GameId);
+        var game = await FindModifiableGameAsync(args.GameId, isSpecialVersionSwitch: false, confirmExecutableLock);
         if (game is null) return;
-
-        if (!CanModifyInstalledGame(game.Nombre, isSpecialVersionSwitch: false, confirmExecutableLock)) return;
-        if (!await EnsureServerActionsAvailableAsync()) return;
 
         var url = $"{_downloadOptions.BaseUrl}{args.RutaRelativa}";
 
@@ -312,11 +295,8 @@ public partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        var game = Games.FirstOrDefault(g => g.GameId == args.GameId);
+        var game = await FindModifiableGameAsync(args.GameId, isSpecialVersionSwitch: true, confirmExecutableLock);
         if (game is null) return;
-
-        if (!CanModifyInstalledGame(game.Nombre, isSpecialVersionSwitch: true, confirmExecutableLock)) return;
-        if (!await EnsureServerActionsAvailableAsync()) return;
 
         var strings = SettingsViewModel.Instance.Strings;
         var key = _libraryDialogs.PromptSpecialVersionKey(strings);
@@ -326,13 +306,8 @@ public partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        var (config, error) = await ResolveSpecialVersionConfigAsync(game, key, strings, ct);
-        if (config is null)
-        {
-            if (error is not null)
-                _messageDialog.Show(error.Value.Title, error.Value.Message, MessageDialogIcon.Error);
-            return;
-        }
+        var config = await ResolveSpecialVersionOrShowErrorAsync(game, key, strings, ct);
+        if (config is null) return;
 
         var switchArgs = new GameDownloadArgs(args.GameId, config.Version, args.RutaRelativa, key);
         var url = $"{_downloadOptions.BaseUrl}/{key}/{config.Archivo}";
@@ -346,7 +321,7 @@ public partial class LibraryViewModel : ObservableObject
 
     internal Task StartSessionAsync(GameInfo game, GameDownloadArgs args, string url, SpecialVersionConfig? specialConfig, bool isUpdate)
     {
-        var current = Games.FirstOrDefault(g => g.GameId == game.GameId) ?? game;
+        var current = FindGame(game.GameId) ?? game;
         return ExecuteDownloadAndInstallAsync(CreateSession(current, args, url, specialConfig, isUpdate));
     }
 
@@ -516,6 +491,24 @@ public partial class LibraryViewModel : ObservableObject
         yield return Path.GetDirectoryName(session.ZipPath);
         yield return Path.GetDirectoryName(session.ExtractDir);
         if (Directory.Exists(session.ExtractDir)) yield return session.ExtractDir;
+    }
+
+    private GameInfo? FindGame(string gameId) => Games.FirstOrDefault(g => g.GameId == gameId);
+
+    private bool IsDownloadRequestBlocked(string gameId, string action)
+    {
+        if (!_globalViewModel.IsDownloading) return false;
+
+        Logs.DebugLogManager($"{action} request ignored for {gameId}: another download is already active.");
+        return true;
+    }
+
+    private async Task<GameInfo?> FindModifiableGameAsync(string gameId, bool isSpecialVersionSwitch, bool confirmExecutableLock)
+    {
+        var game = FindGame(gameId);
+        if (game is null || !CanModifyInstalledGame(game.Nombre, isSpecialVersionSwitch, confirmExecutableLock)) return null;
+
+        return await EnsureServerActionsAvailableAsync() ? game : null;
     }
 
     private async Task<bool> EnsureServerActionsAvailableAsync()
@@ -743,6 +736,15 @@ public partial class LibraryViewModel : ObservableObject
         return $"{ts.Seconds}s";
     }
 
+    private async Task<SpecialVersionConfig?> ResolveSpecialVersionOrShowErrorAsync(GameInfo game, string key, IStrings strings, CancellationToken ct)
+    {
+        var (config, error) = await ResolveSpecialVersionConfigAsync(game, key, strings, ct);
+        if (error is { } message)
+            _messageDialog.Show(message.Title, message.Message, MessageDialogIcon.Error);
+
+        return config;
+    }
+
     internal async Task<(SpecialVersionConfig? Config, (string Title, string Message)? Error)> ResolveSpecialVersionConfigAsync(GameInfo game, string key, IStrings strings, CancellationToken ct = default)
     {
         Logs.InfoLogManager($"Fetching special version config for {game.GameId}.");
@@ -790,7 +792,7 @@ public partial class LibraryViewModel : ObservableObject
         var session = ResolveSession(gameId);
         if (session is null) return;
 
-        var game = Games.FirstOrDefault(g => g.GameId == session.GameId);
+        var game = FindGame(session.GameId);
         if (game is null) return;
 
         var strings = SettingsViewModel.Instance.Strings;
