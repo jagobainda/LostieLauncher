@@ -28,10 +28,6 @@ public partial class App : Application
 
     private bool _startupCompleted;
 
-    private NotifyIcon? _notifyIcon;
-    private ToolStripMenuItem? _trayOpenItem;
-    private ToolStripMenuItem? _trayExitItem;
-
     protected override void OnStartup(StartupEventArgs e)
     {
         VelopackApp.Build().Run();
@@ -79,7 +75,7 @@ public partial class App : Application
 
         var mainViewModel = Services.GetRequiredService<MainViewModel>();
 
-        InitializeTrayIcon();
+        Services.GetRequiredService<ITrayIconService>().Initialize(RestoreMainWindow, RequestShutdown);
 
         MainWindow = Services.GetRequiredService<MainWindow>();
 
@@ -183,54 +179,6 @@ public partial class App : Application
         return CustomMessageBox.Show(strings.ExitWarningTitle, message, CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Error) == true;
     }
 
-    private void InitializeTrayIcon()
-    {
-        _trayOpenItem = new ToolStripMenuItem();
-        _trayExitItem = new ToolStripMenuItem();
-
-        UpdateTrayMenuText();
-
-        _trayOpenItem.Click += (_, _) => RestoreMainWindow();
-        _trayExitItem.Click += (_, _) => RequestShutdown();
-
-        var contextMenu = new ContextMenuStrip();
-        contextMenu.Items.Add(_trayOpenItem);
-        contextMenu.Items.Add(new ToolStripSeparator());
-        contextMenu.Items.Add(_trayExitItem);
-
-        Icon? icon = null;
-        try { icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
-
-        _notifyIcon = new NotifyIcon
-        {
-            Icon = icon ?? SystemIcons.Application,
-            Text = "Lostie Launcher",
-            ContextMenuStrip = contextMenu,
-            Visible = true
-        };
-
-        _notifyIcon.DoubleClick += (_, _) =>
-        {
-            Logs.DebugLogManager("Tray icon double-clicked.");
-            RestoreMainWindow();
-        };
-
-        Logs.DebugLogManager("Tray icon initialized.");
-
-        SettingsViewModel.Instance.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(SettingsViewModel.Strings)) UpdateTrayMenuText();
-        };
-    }
-
-    private void UpdateTrayMenuText()
-    {
-        var strings = SettingsViewModel.Instance.Strings;
-        _trayOpenItem?.Text = strings.TrayOpen;
-        _trayExitItem?.Text = strings.TrayExit;
-        Logs.DebugLogManager("Tray menu text updated.");
-    }
-
     private static void RestoreMainWindow()
     {
         Logs.DebugLogManager("Main window restored from tray.");
@@ -283,7 +231,6 @@ public partial class App : Application
         _showWindowEvent?.Dispose();
         try { _instanceMutex?.ReleaseMutex(); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
         _instanceMutex?.Dispose();
-        try { _notifyIcon?.Dispose(); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
         try { (Services as IDisposable)?.Dispose(); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
         base.OnExit(e);
     }

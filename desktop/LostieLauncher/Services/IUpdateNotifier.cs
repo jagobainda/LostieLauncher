@@ -12,43 +12,30 @@ public interface IUpdateNotifier
     public bool PromptApply(string version);
 }
 
-public sealed class WpfUpdateNotifier : IUpdateNotifier
+public sealed class WpfUpdateNotifier(IUiDispatcher uiDispatcher) : IUpdateNotifier
 {
-    public void NotifyUpToDate() => ShowOnUi(() =>
+    public void NotifyUpToDate() => uiDispatcher.Invoke(() =>
     {
         var strings = SettingsViewModel.Instance.Strings;
         CustomMessageBox.Show(strings.UpToDateTitle, strings.UpToDateMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Information);
     });
 
-    public void NotifyCheckFailed() => ShowOnUi(() =>
+    public void NotifyCheckFailed() => uiDispatcher.Invoke(() =>
     {
         var strings = SettingsViewModel.Instance.Strings;
         CustomMessageBox.Show(strings.UpdateCheckFailedTitle, strings.UpdateCheckFailedMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Error);
     });
 
-    public void NotifyDownloadInProgress() => ShowOnUi(() =>
+    public void NotifyDownloadInProgress() => uiDispatcher.Invoke(() =>
     {
         var strings = SettingsViewModel.Instance.Strings;
         CustomMessageBox.Show(strings.UpdateCheckBusyTitle, strings.UpdateCheckBusyMessage, CustomMessageBoxButton.OK, CustomMessageBoxIcon.Information);
     });
 
-    public bool PromptApply(string version) => ShowOnUi(() =>
+    public bool PromptApply(string version) => uiDispatcher.Invoke(() =>
     {
         var strings = SettingsViewModel.Instance.Strings;
         var result = CustomMessageBox.Show(strings.UpdateAvailableTitle, string.Format(strings.UpdateAvailableMessage, version), CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Update);
         return result == true;
     });
-
-    private static void ShowOnUi(Action action)
-    {
-        var app = Application.Current;
-        if (app is null) action();
-        else app.Dispatcher.Invoke(action);
-    }
-
-    private static T ShowOnUi<T>(Func<T> func)
-    {
-        var app = Application.Current;
-        return app is null ? func() : app.Dispatcher.Invoke(func);
-    }
 }

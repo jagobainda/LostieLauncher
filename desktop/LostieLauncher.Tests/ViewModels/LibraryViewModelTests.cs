@@ -15,7 +15,7 @@ public class LibraryViewModelTests
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
-    private readonly GlobalViewModel _globalViewModel = new();
+    private readonly GlobalViewModel _globalViewModel = new(new SynchronousUiDispatcher());
     private readonly IDownloadLocationService _downloadLocation = Substitute.For<IDownloadLocationService>();
     private readonly IDownloadLocationNotifier _downloadLocationNotifier = Substitute.For<IDownloadLocationNotifier>();
     private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();

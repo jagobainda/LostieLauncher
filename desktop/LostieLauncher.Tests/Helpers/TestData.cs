@@ -33,7 +33,7 @@ public static class TestData
         return new(
             settingsService,
             Substitute.For<IWindowsStartupService>(),
-            global ?? new GlobalViewModel(),
+            global ?? new GlobalViewModel(new SynchronousUiDispatcher()),
             Substitute.For<IUpdateService>(),
             Substitute.For<IDownloadLocationService>(),
             Substitute.For<IDownloadLocationNotifier>(),

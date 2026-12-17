@@ -10,7 +10,7 @@ public class SettingsViewModelTests
 {
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
-    private readonly GlobalViewModel _globalViewModel = new();
+    private readonly GlobalViewModel _globalViewModel = new(new SynchronousUiDispatcher());
     private readonly IUpdateService _updateService = Substitute.For<IUpdateService>();
     private readonly IDownloadLocationService _downloadLocation = Substitute.For<IDownloadLocationService>();
     private readonly IDownloadLocationNotifier _downloadLocationNotifier = Substitute.For<IDownloadLocationNotifier>();

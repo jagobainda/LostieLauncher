@@ -21,17 +21,23 @@ Use CommunityToolkit.Mvvm as the existing ViewModels do.
 - Do not block with `.Result` or `.Wait()`, or wrap blocking work in `Task.Run`
   just to simulate an asynchronous API. Accept cancellation for long operations.
 - Restrict `async void` to event handlers, with exception handling and logging.
-- Marshal bound-state changes to the UI thread. Preserve the guard around
-  `Application.Current` so tests can execute without an application:
+- Marshal bound-state changes to the UI thread through the injected
+  `IUiDispatcher`: `Invoke` runs on the UI thread and waits, `TryInvoke` does
+  the same and returns whether there was a UI to run on, `Post` queues without
+  waiting, and `CheckAccess()` tells whether the caller is already on the UI
+  thread. ViewModels and UI adapters do not use `Application.Current`'s
+  dispatcher, `Dispatcher.CurrentDispatcher` or another dispatcher of their own:
 
 ```csharp
-var app = Application.Current;
-if (app is null) return;
-app.Dispatcher.Invoke(() => { /* update bound state */ });
+if (!_uiDispatcher.TryInvoke(() => InstalledGames.Add(info))) return;
 ```
 
-- `GlobalViewModel` also uses `CheckAccess()` / `BeginInvoke`. Follow the
-  established ownership of the dispatcher rather than introducing another one.
+- Without an `Application`, `WpfUiDispatcher` reports `CheckAccess()` as true,
+  skips `TryInvoke` work and returns false, runs `Invoke` work on the calling
+  thread and discards `Post` work. ViewModels that must do nothing without a
+  UI use `TryInvoke`; dialog adapters use `Invoke`.
+- ViewModels change the main window through `IMainWindowState`, never through
+  `Application.Current.MainWindow`.
 - Use `Interlocked` / `Volatile` for shared counters where appropriate.
-- Tests use the fixtures in [testing.md](testing.md), without pumping a real
-  WPF dispatcher.
+- Tests inject `SynchronousUiDispatcher` from [testing.md](testing.md), which
+  runs the work inline, instead of pumping a real WPF dispatcher.

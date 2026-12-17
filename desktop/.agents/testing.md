@@ -35,6 +35,7 @@ NSubstitute and Shouldly; package versions live in the test project file.
 | `FakeHttpMessageHandler` | HTTP responses and request inspection |
 | `HttpClientFactoryStub` | named clients |
 | `PropertyChangedRecorder` | state notification assertions |
+| `SynchronousUiDispatcher` | `IUiDispatcher` that runs the work inline |
 | `TempDirectoryFixture` | isolated filesystem tests |
 | `TestData` | shared fixtures (`AppSettings`, `Game`, `LocalGame`, `SettingsViewModel`, `SpecialVersionConfigText`, `ZipWithSingleEntry`) |
 | `TestProcess` | short-lived child process for process-tracking tests |

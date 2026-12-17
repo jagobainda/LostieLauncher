@@ -57,6 +57,9 @@ public static class DependencyInjection
         services.AddSingleton<IUpdateNotifier, WpfUpdateNotifier>();
         services.AddSingleton<IUpdateService, UpdateService>();
         services.AddSingleton<ITwitchLiveService, TwitchLiveService>();
+        services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
+        services.AddSingleton<IMainWindowState, WpfMainWindowState>();
+        services.AddSingleton<ITrayIconService, WinFormsTrayIconService>();
         services.AddHttpClient("Content", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);
