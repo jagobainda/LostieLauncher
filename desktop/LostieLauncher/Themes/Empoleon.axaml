@@ -1,16 +1,16 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <Color x:Key="PrimaryBgColor">#342e4a</Color>
-    <Color x:Key="SecondaryBgColor">#272238</Color>
-    <Color x:Key="TertiaryBgColor">#1e1a2c</Color>
+    <Color x:Key="PrimaryBgColor">#252e38</Color>
+    <Color x:Key="SecondaryBgColor">#1c242d</Color>
+    <Color x:Key="TertiaryBgColor">#141b22</Color>
 
-    <Color x:Key="PrimaryFgColor">#c060f0</Color>
-    <Color x:Key="PrimaryFgHoverColor">#9040cc</Color>
-    <Color x:Key="PrimaryFgPressedColor">#40e0d0</Color>
+    <Color x:Key="PrimaryFgColor">#3a82c4</Color>
+    <Color x:Key="PrimaryFgHoverColor">#2a68a0</Color>
+    <Color x:Key="PrimaryFgPressedColor">#6ab0e8</Color>
 
-    <Color x:Key="SecondaryFgColor">#ede8ff</Color>
-    <Color x:Key="SecondaryFgDimColor">#99ede8ff</Color>
+    <Color x:Key="SecondaryFgColor">#dce8f0</Color>
+    <Color x:Key="SecondaryFgDimColor">#99dce8f0</Color>
 
     <Color x:Key="SuccessColor">#2e7d32</Color>
     <Color x:Key="LiveIndicatorColor">#eb0400</Color>

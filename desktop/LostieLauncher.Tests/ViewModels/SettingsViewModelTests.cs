@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Markup.Xaml.Styling;
 using LostieLauncher.Content;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
@@ -5,7 +7,7 @@ using LostieLauncher.ViewModels;
 
 namespace LostieLauncher.Tests.ViewModels;
 
-[Collection(WpfCollection.Name)]
+[Collection(AvaloniaCollection.Name)]
 public class SettingsViewModelTests
 {
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
@@ -17,7 +19,7 @@ public class SettingsViewModelTests
     private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
     private readonly IFolderPicker _folderPicker = Substitute.For<IFolderPicker>();
 
-    public SettingsViewModelTests(WpfApplicationFixture _) { }
+    public SettingsViewModelTests(AvaloniaApplicationFixture _) { }
 
     private SettingsViewModel CreateSut(AppSettings? initial = null, bool startupEnabled = false)
     {
@@ -107,6 +109,20 @@ public class SettingsViewModelTests
         vm.Language = lang;
 
         vm.Strings.ShouldBeOfType(expectedStringsType);
+    }
+
+    [Fact]
+    public void Theme_WhenTheNewThemeCannotBeLoaded_RevertsToTheDefaultTheme()
+    {
+        var vm = CreateSut(new AppSettings { Theme = AppTheme.Empoleon });
+
+        vm.Theme = (AppTheme)999;
+
+        var themes = Application.Current!.Resources.MergedDictionaries.OfType<ResourceInclude>()
+            .Where(d => d.Source?.OriginalString.Contains("Themes/") == true)
+            .ToList();
+        themes.ShouldHaveSingleItem().Source.ShouldBe(new Uri($"avares://LostieLauncher/Themes/{AppSettings.DefaultTheme}.axaml"));
+        Application.Current.Resources.TryGetResource("PrimaryBgColor", null, out _).ShouldBeTrue();
     }
 
     [Fact]

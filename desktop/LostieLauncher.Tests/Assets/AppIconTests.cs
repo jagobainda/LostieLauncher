@@ -1,21 +1,18 @@
-using System.Windows;
-using System.Windows.Media.Imaging;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 
 namespace LostieLauncher.Tests.Assets;
 
-[Collection(WpfCollection.Name)]
-public class AppIconTests
+[Collection(AvaloniaCollection.Name)]
+public class AppIconTests(AvaloniaApplicationFixture fixture)
 {
-    public AppIconTests(WpfApplicationFixture _) { }
-
     [Fact]
-    public void AppIcon_WhenLoadedAsApplicationResource_DecodesWithoutNetwork()
+    public Task AppIcon_WhenLoadedAsApplicationResource_DecodesWithoutNetwork() => fixture.Dispatch(() =>
     {
-        var uri = new Uri("/LostieLauncher;component/Assets/app.ico", UriKind.Relative);
+        using var icon = AssetLoader.Open(new Uri("avares://LostieLauncher/Assets/app.ico"));
+        using var bitmap = new Bitmap(icon);
 
-        using var icon = Application.GetResourceStream(uri).Stream;
-        var decoder = BitmapDecoder.Create(icon, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-
-        decoder.Frames.ShouldNotBeEmpty();
-    }
+        bitmap.PixelSize.ShouldBe(new PixelSize(256, 256));
+    });
 }

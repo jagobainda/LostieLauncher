@@ -4,7 +4,7 @@ using LostieLauncher.ViewModels;
 
 namespace LostieLauncher.Tests.ViewModels;
 
-[Collection(WpfCollection.Name)]
+[Collection(AvaloniaCollection.Name)]
 public class MainViewModelTests : IAsyncDisposable
 {
     private readonly IContentService _contentService = Substitute.For<IContentService>();
@@ -22,7 +22,7 @@ public class MainViewModelTests : IAsyncDisposable
     private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
 
-    public MainViewModelTests(WpfApplicationFixture _)
+    public MainViewModelTests(AvaloniaApplicationFixture _)
     {
         _settingsService.Load().Returns(new AppSettings());
         _manifestStore.ReadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(InstalledGameManifestLookup.NotFound());

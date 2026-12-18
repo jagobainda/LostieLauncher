@@ -5,14 +5,14 @@ using System.Collections.ObjectModel;
 
 namespace LostieLauncher.Tests.ViewModels;
 
-[Collection(WpfCollection.Name)]
+[Collection(AvaloniaCollection.Name)]
 public class HomeViewModelTests : IAsyncDisposable
 {
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly ITwitchLiveService _twitchLiveService = Substitute.For<ITwitchLiveService>();
     private readonly List<HomeViewModel> _created = [];
 
-    public HomeViewModelTests(WpfApplicationFixture _)
+    public HomeViewModelTests(AvaloniaApplicationFixture _)
     {
         _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);

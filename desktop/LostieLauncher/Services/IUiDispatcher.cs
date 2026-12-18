@@ -1,3 +1,6 @@
+using Avalonia;
+using Avalonia.Threading;
+
 namespace LostieLauncher.Services;
 
 public interface IUiDispatcher
@@ -9,18 +12,20 @@ public interface IUiDispatcher
     public T Invoke<T>(Func<T> func);
 }
 
-internal sealed class WpfUiDispatcher : IUiDispatcher
+internal sealed class AvaloniaUiDispatcher : IUiDispatcher
 {
-    public bool CheckAccess() => Application.Current?.Dispatcher.CheckAccess() ?? true;
+    public bool CheckAccess() => Application.Current is null || Dispatcher.UIThread.CheckAccess();
 
-    public void Post(Action action) => Application.Current?.Dispatcher.BeginInvoke(action);
+    public void Post(Action action)
+    {
+        if (Application.Current is not null) Dispatcher.UIThread.Post(action);
+    }
 
     public bool TryInvoke(Action action)
     {
-        var app = Application.Current;
-        if (app is null) return false;
+        if (Application.Current is null) return false;
 
-        app.Dispatcher.Invoke(action);
+        Dispatcher.UIThread.Invoke(action);
         return true;
     }
 
@@ -29,9 +34,5 @@ internal sealed class WpfUiDispatcher : IUiDispatcher
         if (!TryInvoke(action)) action();
     }
 
-    public T Invoke<T>(Func<T> func)
-    {
-        var app = Application.Current;
-        return app is null ? func() : app.Dispatcher.Invoke(func);
-    }
+    public T Invoke<T>(Func<T> func) => Application.Current is null ? func() : Dispatcher.UIThread.Invoke(func);
 }

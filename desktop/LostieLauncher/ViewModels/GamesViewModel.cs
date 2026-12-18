@@ -5,7 +5,6 @@ using LostieLauncher.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
 
 namespace LostieLauncher.ViewModels;
 

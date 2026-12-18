@@ -1,5 +1,4 @@
 using LostieLauncher.Models;
-using System.IO;
 using System.Security.Cryptography;
 
 namespace LostieLauncher.Utils;

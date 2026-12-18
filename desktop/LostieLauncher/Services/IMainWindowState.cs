@@ -1,4 +1,6 @@
-using System.Windows;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 
 namespace LostieLauncher.Services;
 
@@ -8,19 +10,21 @@ public interface IMainWindowState
     public void Restore();
 }
 
-internal sealed class WpfMainWindowState : IMainWindowState
+internal sealed class AvaloniaMainWindowState : IMainWindowState
 {
     public void Minimize()
     {
-        if (Application.Current?.MainWindow is { } mainWindow)
+        if (MainWindow is { } mainWindow)
             mainWindow.WindowState = WindowState.Minimized;
     }
 
     public void Restore()
     {
-        if (Application.Current?.MainWindow is not { } mainWindow) return;
+        if (MainWindow is not { } mainWindow) return;
 
         mainWindow.WindowState = WindowState.Normal;
         mainWindow.Activate();
     }
+
+    private static Window? MainWindow => (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 }

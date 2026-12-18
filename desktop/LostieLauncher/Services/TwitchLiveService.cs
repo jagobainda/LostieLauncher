@@ -1,5 +1,4 @@
 using LostieLauncher.Models;
-using System.Net.Http;
 
 namespace LostieLauncher.Services;
 

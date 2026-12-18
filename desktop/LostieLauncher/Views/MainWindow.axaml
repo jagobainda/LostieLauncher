@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LostieLauncher.Views.MainWindow"
+        Width="1000"
+        Height="650"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        Background="{DynamicResource PrimaryBgBrush}"
+        Icon="avares://LostieLauncher/Assets/app.ico"
+        Title="Lostie Launcher">
+
+    <Border BorderBrush="{DynamicResource PrimaryFgBrush}" BorderThickness="1">
+        <TextBlock Text="MainWindow pendiente de Fase 6"
+                   Foreground="{DynamicResource SecondaryFgBrush}"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center" />
+    </Border>
+</Window>

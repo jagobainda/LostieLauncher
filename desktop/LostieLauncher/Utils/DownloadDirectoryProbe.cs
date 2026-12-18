@@ -1,5 +1,4 @@
 using LostieLauncher.Models;
-using System.IO;
 
 namespace LostieLauncher.Utils;
 

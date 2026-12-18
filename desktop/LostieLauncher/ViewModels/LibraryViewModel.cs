@@ -5,7 +5,6 @@ using LostieLauncher.Models;
 using LostieLauncher.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.IO;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 

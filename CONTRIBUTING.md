@@ -221,10 +221,11 @@ Test stack:
 Guidelines:
 
 - Add or update tests for any behavior change.
-- Tests **must not** load view XAML, instantiate windows, or pump a real
-  `Dispatcher`. Resource-dependent tests use the shared `WpfApplicationFixture`;
-  theme dictionaries are an existing supported exception. Tests must run on
-  a headless CI agent.
+- Tests that need the Avalonia `Application`, its resources, windows, views or
+  the UI thread go through the shared `AvaloniaApplicationFixture`, which runs
+  the app on Avalonia headless. Do not create another `Application` or headless
+  session, and do not instantiate windows or load view XAML outside that
+  fixture. Tests must run on a headless CI agent.
 - The app exposes its internals to the tests via `InternalsVisibleTo`, so you
   can test `internal` types without making them public.
 

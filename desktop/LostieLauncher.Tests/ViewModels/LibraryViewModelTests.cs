@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace LostieLauncher.Tests.ViewModels;
 
-[Collection(WpfCollection.Name)]
+[Collection(AvaloniaCollection.Name)]
 public class LibraryViewModelTests
 {
     private readonly IContentService _contentService = Substitute.For<IContentService>();
@@ -22,7 +22,7 @@ public class LibraryViewModelTests
     private readonly ILibraryDialogs _libraryDialogs = Substitute.For<ILibraryDialogs>();
     private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
 
-    public LibraryViewModelTests(WpfApplicationFixture _)
+    public LibraryViewModelTests(AvaloniaApplicationFixture _)
     {
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
         _contentService.GetLocalGamesAsync().Returns([]);

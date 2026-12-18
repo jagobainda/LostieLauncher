@@ -5,10 +5,10 @@ using LostieLauncher.ViewModels;
 
 namespace LostieLauncher.Tests.ViewModels;
 
-[Collection(WpfCollection.Name)]
+[Collection(AvaloniaCollection.Name)]
 public class FaqsViewModelTests
 {
-    public FaqsViewModelTests(WpfApplicationFixture _) { }
+    public FaqsViewModelTests(AvaloniaApplicationFixture _) { }
 
     private static FaqsViewModel CreateSut(out SettingsViewModel settings)
     {

@@ -1,15 +1,23 @@
-using System.Windows;
+using Avalonia.Controls;
+using Avalonia.Input;
 using System.Windows.Input;
 
 namespace LostieLauncher.Utils;
 
 public static class KeyboardShortcuts
 {
-    public static void Bind(UIElement target, Key key, ModifierKeys modifiers, Action action) => target.InputBindings.Add(CreateBinding(new ActionCommand(action), key, modifiers));
+    public static void Bind(InputElement target, Key key, KeyModifiers modifiers, Action action) => target.KeyDown += (_, e) =>
+    {
+        if (e.Key != key || e.KeyModifiers != modifiers) return;
 
-    public static void BindCommand(UIElement target, Key key, ModifierKeys modifiers, ICommand command) => target.InputBindings.Add(CreateBinding(command, key, modifiers));
+        action();
+        e.Handled = true;
+    };
 
-    private static KeyBinding CreateBinding(ICommand command, Key key, ModifierKeys modifiers) => new() { Command = command, Key = key, Modifiers = modifiers };
+    public static void BindCommand(InputElement target, Key key, KeyModifiers modifiers, ICommand command) => Bind(target, key, modifiers, () =>
+    {
+        if (command.CanExecute(null)) command.Execute(null);
+    });
 
     public static void RegisterDialog(
         Window window,
@@ -18,17 +26,9 @@ public static class KeyboardShortcuts
         Action? onYes = null,
         Action? onNo = null)
     {
-        if (onConfirm != null) Bind(window, Key.Enter, ModifierKeys.None, onConfirm);
-        if (onCancel != null) Bind(window, Key.Escape, ModifierKeys.None, onCancel);
-        if (onYes != null) Bind(window, Key.Y, ModifierKeys.None, onYes);
-        if (onNo != null) Bind(window, Key.N, ModifierKeys.None, onNo);
-    }
-
-    private sealed class ActionCommand(Action execute) : ICommand
-    {
-        public event EventHandler? CanExecuteChanged { add { } remove { } }
-        public bool CanExecute(object? parameter) => true;
-
-        public void Execute(object? parameter) => execute();
+        if (onConfirm != null) Bind(window, Key.Enter, KeyModifiers.None, onConfirm);
+        if (onCancel != null) Bind(window, Key.Escape, KeyModifiers.None, onCancel);
+        if (onYes != null) Bind(window, Key.Y, KeyModifiers.None, onYes);
+        if (onNo != null) Bind(window, Key.N, KeyModifiers.None, onNo);
     }
 }

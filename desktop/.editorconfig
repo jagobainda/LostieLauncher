@@ -60,6 +60,5 @@ csharp_style_expression_bodied_accessors        = true:warning
 csharp_prefer_braces                            = false:warning
 dotnet_style_require_accessibility_modifiers    = always:warning
 
-# ── XML / XAML ───────────────────────────────────────────────────────────────
-[*.{xml,xaml,csproj,slnx,props,targets}]
+[*.{xml,xaml,axaml,csproj,slnx,props,targets}]
 indent_size = 4

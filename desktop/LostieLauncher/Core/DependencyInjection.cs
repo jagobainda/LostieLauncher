@@ -3,8 +3,6 @@ using LostieLauncher.Services;
 using LostieLauncher.ViewModels;
 using LostieLauncher.Views;
 using Microsoft.Extensions.DependencyInjection;
-using System.IO;
-using System.Net.Http;
 
 namespace LostieLauncher.Core;
 
@@ -57,9 +55,9 @@ public static class DependencyInjection
         services.AddSingleton<IUpdateNotifier, WpfUpdateNotifier>();
         services.AddSingleton<IUpdateService, UpdateService>();
         services.AddSingleton<ITwitchLiveService, TwitchLiveService>();
-        services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
-        services.AddSingleton<IMainWindowState, WpfMainWindowState>();
-        services.AddSingleton<ITrayIconService, WinFormsTrayIconService>();
+        services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.AddSingleton<IMainWindowState, AvaloniaMainWindowState>();
+        services.AddSingleton<ITrayIconService, EmptyTrayIconService>();
         services.AddHttpClient("Content", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);

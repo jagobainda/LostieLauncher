@@ -3,7 +3,6 @@ using LostieLauncher.Models;
 using LostieLauncher.Services;
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO;
 
 namespace LostieLauncher.ViewModels;
 
