@@ -1,7 +1,24 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:LostieLauncher.Converters"
              x:Class="LostieLauncher.App"
              RequestedThemeVariant="Light">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="/Styles/ScrollViewerStyle.axaml" />
+                <ResourceInclude Source="/Styles/ComboBoxStyle.axaml" />
+                <ResourceInclude Source="/Styles/DialogStyles.axaml" />
+                <ResourceInclude Source="/Styles/DividerStyle.axaml" />
+                <ResourceInclude Source="/Styles/SkeletonStyles.axaml" />
+                <ResourceInclude Source="/Styles/Icons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <converters:BoolToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+            <converters:BoolToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" Invert="True" />
+            <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
+            <converters:EnumDescriptionConverter x:Key="EnumDescriptionConverter" />
+        </ResourceDictionary>
+    </Application.Resources>
     <Application.Styles>
         <FluentTheme />
         <Style Selector=":is(Window)">
