@@ -14,7 +14,7 @@ public interface IDownloadLocationNotifier
     public void NotifyDownloadInProgress();
 }
 
-public sealed class WpfDownloadLocationNotifier(IUiDispatcher uiDispatcher) : IDownloadLocationNotifier
+public sealed class DownloadLocationNotifier(IUiDispatcher uiDispatcher) : IDownloadLocationNotifier
 {
     public void NotifyDirectoryNotUsable(DirectoryProbeResult result) => uiDispatcher.Invoke(() =>
     {

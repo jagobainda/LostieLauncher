@@ -30,8 +30,8 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
   extend its use. `SettingsViewModel.Instance` is an existing legacy accessor;
   do not add equivalent static accessors.
 - Wrap Velopack with `IUpdateGateway` / `VelopackUpdateGateway`.
-  `IUpdateNotifier` / `WpfUpdateNotifier` and `IDownloadLocationNotifier` /
-  `WpfDownloadLocationNotifier` isolate WPF dialogs from service orchestration.
+  `IUpdateNotifier` / `UpdateNotifier` and `IDownloadLocationNotifier` /
+  `DownloadLocationNotifier` isolate dialogs from service orchestration.
   These adapters are the deliberate exception to the service/UI boundary.
 - Extract pure decisions into `Utils/` policies, using existing types such as
   `ShutdownWarningPolicy`, `DownloadPathUtils` and `VersionUtils` as examples.

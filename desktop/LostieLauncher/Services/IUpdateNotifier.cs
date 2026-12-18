@@ -12,7 +12,7 @@ public interface IUpdateNotifier
     public bool PromptApply(string version);
 }
 
-public sealed class WpfUpdateNotifier(IUiDispatcher uiDispatcher) : IUpdateNotifier
+public sealed class UpdateNotifier(IUiDispatcher uiDispatcher) : IUpdateNotifier
 {
     public void NotifyUpToDate() => uiDispatcher.Invoke(() =>
     {

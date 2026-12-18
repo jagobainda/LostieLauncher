@@ -12,6 +12,7 @@ using LostieLauncher.Views;
 using LostieLauncher.Views.Dialogs;
 using Microsoft.Extensions.DependencyInjection;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace LostieLauncher;
 
@@ -22,6 +23,10 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private readonly EventWaitHandle? _showWindowEvent;
     private WaitHandleSignalListener? _showWindowListener;
+
+    private const string FatalErrorTitle = "Lostie Launcher";
+    private const string FatalErrorMessage = "A fatal error occurred and the launcher must close.\n\nThe details have been written to the log.";
+    private const uint MessageBoxIconError = 0x10;
 
     private bool _startupCompleted;
 
@@ -108,7 +113,14 @@ public partial class App : Application
 
         e.Handled = true;
 
-        if (UnhandledExceptionPolicy.Decide(_startupCompleted) == UnhandledExceptionAction.Fatal) Shutdown();
+        if (UnhandledExceptionPolicy.Decide(_startupCompleted) == UnhandledExceptionAction.Fatal) HandleFatalException();
+    }
+
+    private void HandleFatalException()
+    {
+        _ = MessageBoxW(GetActiveWindow(), FatalErrorMessage, FatalErrorTitle, MessageBoxIconError);
+
+        Shutdown();
     }
 
     internal void RequestShutdown()
@@ -184,4 +196,10 @@ public partial class App : Application
         _instanceMutex?.Dispose();
         try { (Services as IDisposable)?.Dispose(); } catch (Exception ex) { Logs.ErrorLogManager(ex); }
     }
+
+    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(nint owner, string text, string caption, uint type);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint GetActiveWindow();
 }

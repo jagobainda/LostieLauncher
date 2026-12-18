@@ -47,17 +47,17 @@ public static class DependencyInjection
         services.AddSingleton<INetworkCostService, WindowsNetworkCostService>();
         services.AddSingleton<IDownloadService, DownloadService>();
         services.AddSingleton<IDownloadLocationService, DownloadLocationService>();
-        services.AddSingleton<IDownloadLocationNotifier, WpfDownloadLocationNotifier>();
-        services.AddSingleton<IMessageDialog, WpfMessageDialog>();
+        services.AddSingleton<IDownloadLocationNotifier, DownloadLocationNotifier>();
+        services.AddSingleton<IMessageDialog, MessageDialog>();
         services.AddSingleton<ILibraryDialogs, WpfLibraryDialogs>();
         services.AddSingleton<IFolderPicker, WpfFolderPicker>();
         services.AddSingleton<IUpdateGateway, VelopackUpdateGateway>();
-        services.AddSingleton<IUpdateNotifier, WpfUpdateNotifier>();
+        services.AddSingleton<IUpdateNotifier, UpdateNotifier>();
         services.AddSingleton<IUpdateService, UpdateService>();
         services.AddSingleton<ITwitchLiveService, TwitchLiveService>();
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
         services.AddSingleton<IMainWindowState, AvaloniaMainWindowState>();
-        services.AddSingleton<ITrayIconService, EmptyTrayIconService>();
+        services.AddSingleton<ITrayIconService, AvaloniaTrayIconService>();
         services.AddHttpClient("Content", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);
