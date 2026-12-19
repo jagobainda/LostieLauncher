@@ -82,6 +82,7 @@ public partial class App : Application
         InitializeTrayIcon();
 
         MainWindow = Services.GetRequiredService<MainWindow>();
+        TrackMainWindowVisibility(MainWindow, Services.GetRequiredService<GlobalViewModel>());
 
         if (StartupWindowPolicy.ShouldShowOnStartup(SettingsViewModel.Instance.StartMinimized, SettingsViewModel.Instance.HasSeenWelcome))
         {
@@ -96,6 +97,14 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+    }
+
+    private static void TrackMainWindowVisibility(Window mainWindow, GlobalViewModel globalViewModel)
+    {
+        void Update() => globalViewModel.IsMainWindowVisible = mainWindow.IsLoaded && mainWindow.IsVisible;
+
+        mainWindow.Loaded += (_, _) => Update();
+        mainWindow.IsVisibleChanged += (_, _) => Update();
     }
 
     private static void ShowMainWindow(MainViewModel mainViewModel)

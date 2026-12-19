@@ -49,4 +49,23 @@ public class StringsTests
         description.ShouldNotContain("Não coletamos nenhum tipo");
         description.ShouldNotContain("Nous ne collectons aucune information");
     }
+
+    [Theory]
+    [InlineData(typeof(Esp))]
+    [InlineData(typeof(Eng))]
+    [InlineData(typeof(Cat))]
+    [InlineData(typeof(Eus))]
+    [InlineData(typeof(Gal))]
+    [InlineData(typeof(Por))]
+    [InlineData(typeof(Val))]
+    [InlineData(typeof(Fra))]
+    public void UpdateRequiredMessage_InEveryLanguage_NamesTheVersion(Type stringsType)
+    {
+        var strings = (IStrings)Activator.CreateInstance(stringsType)!;
+
+        var message = string.Format(strings.UpdateRequiredMessage, "1.2.3");
+
+        message.ShouldContain("1.2.3");
+        message.ShouldNotBe(string.Format(strings.UpdateAvailableMessage, "1.2.3"));
+    }
 }
