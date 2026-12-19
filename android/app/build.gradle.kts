@@ -127,6 +127,9 @@ dependencies {
     implementation(libs.hilt.lifecycle.viewmodel.compose)
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.room.compiler)
+    constraints {
+        ksp(libs.kotlin.metadata.jvm) { because("Hilt must read the metadata of the Kotlin version in use") }
+    }
 
     debugImplementation(libs.compose.ui.tooling)
 
