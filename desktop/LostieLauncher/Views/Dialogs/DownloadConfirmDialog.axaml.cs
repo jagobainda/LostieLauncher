@@ -1,22 +1,22 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using LostieLauncher.Content;
 using LostieLauncher.Core;
 using LostieLauncher.Models;
-using System.IO;
-using System.Windows;
-using System.Windows.Input;
-using System.Windows.Media.Imaging;
 
 namespace LostieLauncher.Views.Dialogs;
 
 public partial class DownloadConfirmDialog : Window
 {
-    private readonly string _gameUrl;
+    private readonly string _gameUrl = string.Empty;
+    private bool _confirmed;
     private string? _resultKey;
 
-    private DownloadConfirmDialog(GameInfo game, string downloadPath, IStrings strings)
-    {
-        InitializeComponent();
+    public DownloadConfirmDialog() => InitializeComponent();
 
+    private DownloadConfirmDialog(GameInfo game, string downloadPath, IStrings strings) : this()
+    {
         _gameUrl = game.Url;
 
         TitleText.Text = strings.DownloadDialogTitle;
@@ -26,9 +26,7 @@ public partial class DownloadConfirmDialog : Window
             : game.Descripcion;
 
         ViewPageText.Text = strings.DownloadDialogViewPage;
-        ViewPageButton.Visibility = string.IsNullOrWhiteSpace(game.Url)
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        ViewPageButton.IsVisible = !string.IsNullOrWhiteSpace(game.Url);
 
         PathLabel.Text = strings.DownloadDialogPath;
         DownloadPathText.Text = downloadPath;
@@ -46,19 +44,15 @@ public partial class DownloadConfirmDialog : Window
 
         if (CdnLogoUrl.Resolve(Endpoints.CdnBaseUri, game.Logo) is { } logoUri)
         {
-            try
-            {
-                GameLogoImage.Source = new BitmapImage(logoUri);
-                GameLogoImage.Visibility = Visibility.Visible;
-                GameLogoFallback.Visibility = Visibility.Collapsed;
-            }
-            catch (Exception ex) { Logs.ErrorLogManager(ex); }
+            GameLogoImage.Uri = logoUri;
+            GameLogoImage.IsVisible = true;
+            GameLogoFallback.IsVisible = false;
         }
 
         KeyboardShortcuts.RegisterDialog(
             this,
             onConfirm: ConfirmDownload,
-            onCancel: () => DialogResult = false);
+            onCancel: Close);
         KeyDialogCapture.Exclude(this);
         Closed += (_, _) => KeyField.Clear();
     }
@@ -68,19 +62,16 @@ public partial class DownloadConfirmDialog : Window
         if (!KeyField.TryGetKey(optional: true, out _resultKey)) return;
 
         Logs.DebugLogManager(_resultKey is null ? "Download confirmed." : "Download confirmed. Key provided.");
-        DialogResult = true;
+        _confirmed = true;
+        Close();
     }
 
     public static GameDownloadArgs? Show(GameInfo game, GameDownloadArgs args, string downloadPath, IStrings strings, Window? owner = null)
     {
         var dialog = new DownloadConfirmDialog(game, downloadPath, strings);
+        dialog.ShowAndWait(owner);
 
-        var candidateOwner = owner ?? Application.Current.MainWindow;
-        if (candidateOwner?.IsLoaded == true) dialog.Owner = candidateOwner;
-
-        return dialog.ShowWithinWorkArea() == true
-            ? args with { Key = dialog._resultKey }
-            : null;
+        return dialog._confirmed ? args with { Key = dialog._resultKey } : null;
     }
 
     private static string GetFreeSpace(string path)
@@ -102,22 +93,22 @@ public partial class DownloadConfirmDialog : Window
         }
     }
 
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.ClickCount == 1) DragMove();
+        if (e.ClickCount == 1 && e.Properties.IsLeftButtonPressed) BeginMoveDrag(e);
     }
 
-    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+    private void CloseButton_Click(object? sender, RoutedEventArgs e) => Close();
 
-    private void DownloadButton_Click(object sender, RoutedEventArgs e) => ConfirmDownload();
+    private void DownloadButton_Click(object? sender, RoutedEventArgs e) => ConfirmDownload();
 
-    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    private void CancelButton_Click(object? sender, RoutedEventArgs e)
     {
         Logs.DebugLogManager("Download confirm dialog cancelled by user.");
-        DialogResult = false;
+        Close();
     }
 
-    private void ViewPageButton_Click(object sender, RoutedEventArgs e)
+    private void ViewPageButton_Click(object? sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_gameUrl)) return;
 

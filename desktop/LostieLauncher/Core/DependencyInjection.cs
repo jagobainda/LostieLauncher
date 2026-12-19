@@ -49,8 +49,8 @@ public static class DependencyInjection
         services.AddSingleton<IDownloadLocationService, DownloadLocationService>();
         services.AddSingleton<IDownloadLocationNotifier, DownloadLocationNotifier>();
         services.AddSingleton<IMessageDialog, MessageDialog>();
-        services.AddSingleton<ILibraryDialogs, WpfLibraryDialogs>();
-        services.AddSingleton<IFolderPicker, WpfFolderPicker>();
+        services.AddSingleton<ILibraryDialogs, LibraryDialogs>();
+        services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IUpdateGateway, VelopackUpdateGateway>();
         services.AddSingleton<IUpdateNotifier, UpdateNotifier>();
         services.AddSingleton<IUpdateService, UpdateService>();
@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
         services.AddSingleton<IMainWindowState, AvaloniaMainWindowState>();
         services.AddSingleton<ITrayIconService, AvaloniaTrayIconService>();
+        services.AddSingleton<IRemoteImageLoader, RemoteImageLoader>();
         services.AddHttpClient("Content", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);

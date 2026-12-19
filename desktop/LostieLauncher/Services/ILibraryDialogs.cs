@@ -10,7 +10,7 @@ public interface ILibraryDialogs
     public string? PromptSpecialVersionKey(IStrings strings);
 }
 
-internal sealed class WpfLibraryDialogs : ILibraryDialogs
+internal sealed class LibraryDialogs : ILibraryDialogs
 {
     public GameDownloadArgs? ConfirmDownload(GameInfo game, GameDownloadArgs args, string downloadPath, IStrings strings) =>
         DownloadConfirmDialog.Show(game, args, downloadPath, strings);

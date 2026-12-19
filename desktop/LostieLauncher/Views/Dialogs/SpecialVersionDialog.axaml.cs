@@ -1,6 +1,7 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using LostieLauncher.Content;
-using System.Windows;
-using System.Windows.Input;
 
 namespace LostieLauncher.Views.Dialogs;
 
@@ -8,10 +9,10 @@ public partial class SpecialVersionDialog : Window
 {
     private string? _resultKey;
 
-    private SpecialVersionDialog(IStrings strings)
-    {
-        InitializeComponent();
+    public SpecialVersionDialog() => InitializeComponent();
 
+    private SpecialVersionDialog(IStrings strings) : this()
+    {
         TitleText.Text = strings.SpecialVersionDialogTitle;
         DescriptionText.Text = strings.SpecialVersionDialogDescription;
         KeyField.SetText(strings, strings.SpecialVersionDialogKeyLabel);
@@ -21,7 +22,7 @@ public partial class SpecialVersionDialog : Window
         KeyboardShortcuts.RegisterDialog(
             this,
             onConfirm: ConfirmSwitch,
-            onCancel: () => DialogResult = false);
+            onCancel: Close);
         KeyDialogCapture.Exclude(this);
         Closed += (_, _) => KeyField.Clear();
     }
@@ -31,31 +32,29 @@ public partial class SpecialVersionDialog : Window
         if (!KeyField.TryGetKey(optional: false, out _resultKey)) return;
 
         Logs.DebugLogManager("Special version key confirmed.");
-        DialogResult = true;
+        Close();
     }
 
     public static string? Show(IStrings strings, Window? owner = null)
     {
         var dialog = new SpecialVersionDialog(strings);
+        dialog.ShowAndWait(owner);
 
-        var candidateOwner = owner ?? Application.Current.MainWindow;
-        if (candidateOwner?.IsLoaded == true) dialog.Owner = candidateOwner;
-
-        return dialog.ShowWithinWorkArea() == true ? dialog._resultKey : null;
+        return dialog._resultKey;
     }
 
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.ClickCount == 1) DragMove();
+        if (e.ClickCount == 1 && e.Properties.IsLeftButtonPressed) BeginMoveDrag(e);
     }
 
-    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+    private void CloseButton_Click(object? sender, RoutedEventArgs e) => Close();
 
-    private void ConfirmButton_Click(object sender, RoutedEventArgs e) => ConfirmSwitch();
+    private void ConfirmButton_Click(object? sender, RoutedEventArgs e) => ConfirmSwitch();
 
-    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    private void CancelButton_Click(object? sender, RoutedEventArgs e)
     {
         Logs.DebugLogManager("Special version dialog cancelled by user.");
-        DialogResult = false;
+        Close();
     }
 }

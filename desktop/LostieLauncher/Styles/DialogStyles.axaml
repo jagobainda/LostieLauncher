@@ -99,6 +99,9 @@
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CaretBrush" Value="{DynamicResource SecondaryFgBrush}" />
         <Setter Property="SelectionBrush" Value="#660078D7" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="ClearSelectionOnLostFocus" Value="False" />
+        <Setter Property="IsInactiveSelectionHighlightEnabled" Value="False" />
         <Setter Property="ContextFlyout" Value="{DynamicResource DefaultTextBoxContextFlyout}" />
         <Setter Property="Template">
             <ControlTemplate>
@@ -127,6 +130,9 @@
                 </Border>
             </ControlTemplate>
         </Setter>
+        <Style Selector="^[IsReadOnly=True]">
+            <Setter Property="CaretBrush" Value="Transparent" />
+        </Style>
     </ControlTheme>
 
     <ControlTheme x:Key="LinkButtonStyle" TargetType="Button">

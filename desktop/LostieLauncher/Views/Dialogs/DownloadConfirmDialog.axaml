@@ -1,0 +1,156 @@
+<Window x:Class="LostieLauncher.Views.Dialogs.DownloadConfirmDialog"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:LostieLauncher.Controls"
+        xmlns:components="clr-namespace:LostieLauncher.Views.Components"
+        Title=""
+        Height="420"
+        Width="480"
+        CanResize="False"
+        CanMinimize="False"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        Background="{DynamicResource PrimaryBgBrush}">
+
+    <Border BorderBrush="{DynamicResource PrimaryFgBrush}" BorderThickness="1">
+        <Grid RowDefinitions="50,*,60">
+
+            <Grid Grid.Row="0"
+                  Background="Transparent"
+                  PointerPressed="TitleBar_PointerPressed">
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="16,0,0,0">
+                    <controls:LauncherIcon Kind="Download"
+                                           Width="18" Height="18"
+                                           Foreground="{DynamicResource PrimaryFgBrush}"
+                                           VerticalAlignment="Center" />
+                    <TextBlock x:Name="TitleText"
+                               Foreground="{DynamicResource SecondaryFgBrush}"
+                               VerticalAlignment="Center"
+                               Margin="8,0,0,0"
+                               FontSize="13"
+                               FontWeight="SemiBold" />
+                </StackPanel>
+                <Button Click="CloseButton_Click"
+                        HorizontalAlignment="Right"
+                        Theme="{StaticResource CloseButtonStyle}">
+                    <controls:LauncherIcon Kind="WindowClose" Width="12" Height="12" />
+                </Button>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" Focusable="True" IsTabStop="False" VerticalScrollBarVisibility="Auto" Margin="20,0,20,0">
+                <StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,16">
+                        <Border Grid.Column="0"
+                                Width="90" Height="72"
+                                CornerRadius="6"
+                                Background="{DynamicResource TertiaryBgBrush}"
+                                VerticalAlignment="Top"
+                                ClipToBounds="True"
+                                Padding="5">
+                            <Grid>
+                                <controls:LauncherIcon x:Name="GameLogoFallback"
+                                                       Kind="Pokeball"
+                                                       Width="28" Height="28"
+                                                       Foreground="{DynamicResource OverlayMediumBrush}"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                <controls:RemoteImage x:Name="GameLogoImage"
+                                                      Stretch="Uniform"
+                                                      RenderOptions.BitmapInterpolationMode="HighQuality"
+                                                      IsVisible="False" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Top">
+                            <TextBlock x:Name="GameTitleText"
+                                       Theme="{StaticResource GameTitleTextStyle}" />
+                            <TextBlock x:Name="DescriptionText"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,0" />
+                            <Button x:Name="ViewPageButton"
+                                    Margin="0,6,0,0"
+                                    HorizontalAlignment="Left"
+                                    Theme="{StaticResource LinkButtonStyle}"
+                                    Click="ViewPageButton_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:LauncherIcon Kind="OpenInNew" Width="11" Height="11"
+                                                           VerticalAlignment="Center" Margin="0,0,4,0"
+                                                           Foreground="{DynamicResource PrimaryFgBrush}" />
+                                    <TextBlock x:Name="ViewPageText"
+                                               Foreground="{DynamicResource PrimaryFgBrush}"
+                                               FontSize="12"
+                                               TextDecorations="Underline" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Margin="0,0,0,14">
+                        <TextBlock x:Name="PathLabel"
+                                   Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                   FontSize="12"
+                                   Margin="0,0,0,4" />
+                        <controls:LauncherTextBox x:Name="DownloadPathText"
+                                                  Theme="{StaticResource DialogTextInputStyle}"
+                                                  IsReadOnly="True"
+                                                  TextWrapping="Wrap"
+                                                  AutomationProperties.LabeledBy="{Binding #PathLabel}" />
+                    </StackPanel>
+
+                    <Grid ColumnDefinitions="*,*">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <controls:LauncherIcon Kind="Harddisk" Width="14" Height="14"
+                                                   Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                                   VerticalAlignment="Center" />
+                            <TextBlock x:Name="GameSizeLabel"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                       FontSize="12" Margin="6,0,0,0"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="GameSizeText"
+                                       Foreground="{DynamicResource SecondaryFgBrush}"
+                                       FontSize="12" FontWeight="SemiBold"
+                                       Margin="4,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <controls:LauncherIcon Kind="DatabaseCheck" Width="14" Height="14"
+                                                   Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                                   VerticalAlignment="Center" />
+                            <TextBlock x:Name="FreeSpaceLabel"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                       FontSize="12" Margin="6,0,0,0"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="FreeSpaceText"
+                                       Foreground="{DynamicResource SecondaryFgBrush}"
+                                       FontSize="12" FontWeight="SemiBold"
+                                       Margin="4,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+
+                    <components:SpecialKeyField x:Name="KeyField" Margin="0,30,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Row="2" Margin="20,0,20,20" VerticalAlignment="Bottom">
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Right">
+                    <Button x:Name="DownloadButton"
+                            Width="120"
+                            Margin="0,0,8,0"
+                            Theme="{StaticResource AccentButtonStyle}"
+                            Click="DownloadButton_Click" />
+                    <Button x:Name="CancelButton"
+                            Width="100"
+                            Theme="{StaticResource SecondaryButtonStyle}"
+                            Click="CancelButton_Click" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

@@ -18,6 +18,8 @@ internal static class SynchronousDialog
         var visibleOwner = FindVisibleOwner(owner);
         var previousDialog = _openDialog;
         nint? nextForegroundWindow = null;
+        var ownerHandle = visibleOwner?.TryGetPlatformHandle()?.Handle ?? 0;
+        bool? keepOwnerDisabled = null;
         var frame = new DispatcherFrame();
         using var registration = cancellationToken.Register(() => frame.Continue = false);
 
@@ -43,6 +45,8 @@ internal static class SynchronousDialog
 
                 if (GetActiveWindow() == 0 || visibleOwner.WindowState == WindowState.Minimized) dialog.Closing += (_, _) => nextForegroundWindow ??= HideAndGetForegroundWindow(dialog);
 
+                if (!IsWindowEnabled(ownerHandle)) dialog.Closing += (_, _) => keepOwnerDisabled ??= !IsWindowEnabled(ownerHandle);
+
                 dialog.ShowDialog(visibleOwner).ContinueWith(_ => frame.Continue = false, TaskContinuationOptions.ExecuteSynchronously);
             }
 
@@ -54,6 +58,7 @@ internal static class SynchronousDialog
             dialog.Close();
         }
 
+        if (keepOwnerDisabled == true) EnableWindow(ownerHandle, false);
         if (nextForegroundWindow is { } window) SetForegroundWindow(window);
     }
 
@@ -95,6 +100,12 @@ internal static class SynchronousDialog
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern bool ShowWindow(nint window, int command);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool IsWindowEnabled(nint window);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool EnableWindow(nint window, bool enable);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint GetActiveWindow();

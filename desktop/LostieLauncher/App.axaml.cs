@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Threading;
+using LostieLauncher.Controls;
 using LostieLauncher.Core;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
@@ -78,6 +79,7 @@ public partial class App : Application
         });
 
         Services = DependencyInjection.Configure();
+        Resources[RemoteImage.LoaderResourceKey] = Services.GetRequiredService<IRemoteImageLoader>();
 
         Logs.PurgeOldLogs();
         Logs.InfoLogManager("Application started.");
