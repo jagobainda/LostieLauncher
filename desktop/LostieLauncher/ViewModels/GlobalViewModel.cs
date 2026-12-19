@@ -29,13 +29,16 @@ public partial class GlobalViewModel : ObservableObject, ILauncherActivity
     [ObservableProperty]
     public partial bool IsRefreshing { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsMainWindowVisible { get; set; }
+
     public bool HasActiveOrPausedDownloads => IsDownloading || HasPausedDownloads;
 
     internal int ActivePlaySessions => Volatile.Read(ref _activePlaySessions);
 
     public bool IsGameRunning => ActivePlaySessions > 0;
 
-    private bool IsBusy => IsDownloading || IsGameRunning;
+    private bool CanPrompt => IsMainWindowVisible && !IsDownloading && !IsGameRunning;
 
     public async Task<bool> PromptWhileIdleAsync(Func<CancellationToken, bool> prompt)
     {
@@ -46,13 +49,13 @@ public partial class GlobalViewModel : ObservableObject, ILauncherActivity
             var interruption = new CancellationTokenSource();
             void OnActivityChanged(object? sender, PropertyChangedEventArgs e)
             {
-                if (IsBusy) interruption.Cancel();
+                if (!CanPrompt) interruption.Cancel();
             }
 
             PropertyChanged += OnActivityChanged;
             try
             {
-                if (IsBusy) continue;
+                if (!CanPrompt) continue;
 
                 var accepted = prompt(interruption.Token);
                 if (!interruption.IsCancellationRequested) return accepted;
@@ -69,13 +72,13 @@ public partial class GlobalViewModel : ObservableObject, ILauncherActivity
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnActivityChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (!IsBusy) idle.TrySetResult();
+            if (CanPrompt) idle.TrySetResult();
         }
 
         PropertyChanged += OnActivityChanged;
         try
         {
-            if (IsBusy) await idle.Task.ConfigureAwait(false);
+            if (!CanPrompt) await idle.Task.ConfigureAwait(false);
         }
         finally
         {

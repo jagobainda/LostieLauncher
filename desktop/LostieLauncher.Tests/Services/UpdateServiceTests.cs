@@ -10,7 +10,7 @@ public class UpdateServiceTests
     private readonly IUpdateNotifier _notifier = Substitute.For<IUpdateNotifier>();
 
     private readonly IMinimumVersionService _minimumVersionService = Substitute.For<IMinimumVersionService>();
-    private readonly GlobalViewModel _activity = new();
+    private readonly GlobalViewModel _activity = new() { IsMainWindowVisible = true };
 
     private UpdateService CreateSut() => new(_gateway, _notifier, _minimumVersionService, _activity);
 
@@ -224,6 +224,27 @@ public class UpdateServiceTests
         await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
 
         _notifier.Received(1).PromptRequired("2.0.0", Arg.Any<Action>(), Arg.Any<CancellationToken>());
+        update.Received(1).ApplyAndRestart();
+    }
+
+    [Fact]
+    public async Task CheckForUpdates_WhenRequiredWhileTheMainWindowIsHidden_PromptsAfterItOpens()
+    {
+        var update = StubUpdate("2.0.0");
+        _gateway.CheckForUpdatesAsync().Returns(update);
+        _minimumVersionService.GetMinimumVersionAsync().Returns("2.0.0");
+        _notifier.PromptRequired("2.0.0", Arg.Invoke(), Arg.Any<CancellationToken>()).Returns(true);
+        _activity.IsMainWindowVisible = false;
+        var sut = CreateSut();
+
+        var check = sut.CheckForUpdatesAsync(notifyWhenUpToDate: false);
+
+        check.IsCompleted.ShouldBeFalse();
+        _notifier.DidNotReceive().PromptRequired(Arg.Any<string>(), Arg.Any<Action>(), Arg.Any<CancellationToken>());
+
+        _activity.IsMainWindowVisible = true;
+        await check.WaitAsync(TimeSpan.FromSeconds(5));
+
         update.Received(1).ApplyAndRestart();
     }
 

@@ -95,7 +95,7 @@ fails, acknowledging the error lets the launcher be used for the rest of the
 session and the prompt returns on the next start. Desktop applies the same rule
 from its own `minimum-version.json`, with deliberate differences: it downloads
 the update before prompting, so OK only installs it and restarts, and it holds
-the prompt while a download or game is active.
+the prompt while its main window is hidden or a download or game is active.
 
 Settings keeps appearance, games auto-update and launcher version/update checks.
 The auto-update row can toggle as a whole and preserves switch semantics.

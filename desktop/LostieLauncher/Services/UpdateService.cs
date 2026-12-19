@@ -78,7 +78,7 @@ public sealed class UpdateService : IUpdateService
 
     private async Task PromptRequiredAndApplyAsync(IUpdatePackage update)
     {
-        Logs.InfoLogManager($"Update to {update.Version} is required. Prompting once no download or game is active.");
+        Logs.InfoLogManager($"Update to {update.Version} is required. Prompting once the main window is open and no download or game is active.");
 
         var accepted = await _activity.PromptWhileIdleAsync(cancellationToken => _notifier.PromptRequired(
             update.Version,

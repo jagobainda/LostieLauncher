@@ -113,9 +113,10 @@ finds one, it also reads the optional
 The update is required when `minimumVersion` is a valid SemVer version without
 a `v` prefix, such as `0.9.4` or `0.9.4-pre.5`, the installed launcher is older
 and the offered release is at least that version. The prompt then has a single
-OK button, cannot be dismissed and waits for active downloads and running games
-to end. A missing or unreadable file leaves the update optional. An invalid
-`minimumVersion`, or one newer than the offered release, is logged and ignored.
+OK button, cannot be dismissed and waits until the main window is open and no
+download or game is active. A missing or unreadable file leaves the update
+optional. An invalid `minimumVersion`, or one newer than the offered release, is
+logged and ignored.
 Desktop launchers older than 0.9.4 do not read this file.
 
 Android game setup and launcher updates use separate configurations:

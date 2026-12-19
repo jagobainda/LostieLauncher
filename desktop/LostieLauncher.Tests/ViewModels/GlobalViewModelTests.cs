@@ -63,7 +63,7 @@ public class GlobalViewModelTests
     [Fact]
     public async Task PromptWhileIdle_WhenIdle_ReturnsThePromptAnswer()
     {
-        var vm = new GlobalViewModel();
+        var vm = new GlobalViewModel { IsMainWindowVisible = true };
 
         (await vm.PromptWhileIdleAsync(_ => true)).ShouldBeTrue();
         (await vm.PromptWhileIdleAsync(_ => false)).ShouldBeFalse();
@@ -73,7 +73,7 @@ public class GlobalViewModelTests
     public async Task PromptWhileIdle_WhileDownloadingAndPlaying_WaitsForBothToEnd()
     {
         var prompts = 0;
-        var vm = new GlobalViewModel { IsDownloading = true };
+        var vm = new GlobalViewModel { IsMainWindowVisible = true, IsDownloading = true };
         vm.BeginPlaySession();
 
         var result = vm.PromptWhileIdleAsync(_ => ++prompts > 0);
@@ -91,7 +91,7 @@ public class GlobalViewModelTests
     public async Task PromptWhileIdle_WhenActivityStartsDuringThePrompt_CancelsItAndPromptsAgainLater(bool firstAnswer)
     {
         var tokens = new List<CancellationToken>();
-        var vm = new GlobalViewModel();
+        var vm = new GlobalViewModel { IsMainWindowVisible = true };
 
         var result = vm.PromptWhileIdleAsync(token =>
         {
@@ -110,5 +110,27 @@ public class GlobalViewModelTests
         (await result).ShouldBeTrue();
         tokens.Count.ShouldBe(2);
         tokens[1].IsCancellationRequested.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task PromptWhileIdle_WhenTheMainWindowIsHiddenDuringThePrompt_CancelsItAndPromptsAgainOnceVisible()
+    {
+        var tokens = new List<CancellationToken>();
+        var vm = new GlobalViewModel { IsMainWindowVisible = true };
+
+        var result = vm.PromptWhileIdleAsync(token =>
+        {
+            tokens.Add(token);
+            if (tokens.Count == 1) vm.IsMainWindowVisible = false;
+            return true;
+        });
+
+        result.IsCompleted.ShouldBeFalse();
+        tokens.ShouldHaveSingleItem().IsCancellationRequested.ShouldBeTrue();
+
+        vm.IsMainWindowVisible = true;
+
+        (await result.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBeTrue();
+        tokens.Count.ShouldBe(2);
     }
 }
