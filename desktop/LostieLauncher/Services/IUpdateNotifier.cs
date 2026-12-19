@@ -10,6 +10,8 @@ public interface IUpdateNotifier
     public void NotifyDownloadInProgress();
 
     public bool PromptApply(string version);
+
+    public bool PromptRequired(string version, Action onAccepted, CancellationToken cancellationToken);
 }
 
 public sealed class WpfUpdateNotifier : IUpdateNotifier
@@ -37,6 +39,16 @@ public sealed class WpfUpdateNotifier : IUpdateNotifier
         var strings = SettingsViewModel.Instance.Strings;
         var result = CustomMessageBox.Show(strings.UpdateAvailableTitle, string.Format(strings.UpdateAvailableMessage, version), CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Update);
         return result == true;
+    });
+
+    public bool PromptRequired(string version, Action onAccepted, CancellationToken cancellationToken) => ShowOnUi(() =>
+    {
+        var strings = SettingsViewModel.Instance.Strings;
+        var result = CustomMessageBox.Show(strings.UpdateAvailableTitle, string.Format(strings.UpdateRequiredMessage, version), CustomMessageBoxButton.OK, CustomMessageBoxIcon.Update, isDismissible: false, cancellationToken: cancellationToken);
+        if (result != true) return false;
+
+        onAccepted();
+        return true;
     });
 
     private static void ShowOnUi(Action action)

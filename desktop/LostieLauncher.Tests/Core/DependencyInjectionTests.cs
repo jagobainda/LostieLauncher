@@ -1,6 +1,8 @@
 using LostieLauncher.Core;
+using LostieLauncher.Models;
 using LostieLauncher.Services;
 using LostieLauncher.Utils;
+using LostieLauncher.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
@@ -19,6 +21,17 @@ public sealed class DependencyInjectionTests
         var store = provider.GetRequiredService<IInstalledGameManifestStore>();
 
         store.ShouldBeOfType<FileInstalledGameManifestStore>();
+    }
+
+    [Fact]
+    public async Task RegisterServices_ConfiguresMandatoryUpdates()
+    {
+        var services = DependencyInjection.RegisterServices(new ServiceCollection());
+        await using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<IUpdateService>().ShouldBeOfType<UpdateService>();
+        provider.GetRequiredService<ILauncherActivity>().ShouldBeSameAs(provider.GetRequiredService<GlobalViewModel>());
+        provider.GetRequiredService<UpdateOptions>().MinimumVersionUrl.ShouldBe("https://ericlostie-launcher.jagoba.dev/public/installer/minimum-version.json");
     }
 
     [Theory]

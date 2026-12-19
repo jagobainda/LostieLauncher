@@ -33,6 +33,8 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
   `IUpdateNotifier` / `WpfUpdateNotifier` and `IDownloadLocationNotifier` /
   `WpfDownloadLocationNotifier` isolate WPF dialogs from service orchestration.
   These adapters are the deliberate exception to the service/UI boundary.
+- `GlobalViewModel` implements `ILauncherActivity`, so services can prompt only
+  while no download or game is active without depending on a ViewModel.
 - Extract pure decisions into `Utils/` policies, using existing types such as
   `ShutdownWarningPolicy`, `DownloadPathUtils` and `VersionUtils` as examples.
 - Log through `Logs` in `Utils/LogUtils.cs`: debug for diagnostic detail,

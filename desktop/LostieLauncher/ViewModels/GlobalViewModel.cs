@@ -2,13 +2,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
 
 namespace LostieLauncher.ViewModels;
 
-public partial class GlobalViewModel : ObservableObject
+public partial class GlobalViewModel : ObservableObject, ILauncherActivity
 {
     internal const string GameExecutableName = "Game.exe";
 
@@ -33,6 +34,54 @@ public partial class GlobalViewModel : ObservableObject
     internal int ActivePlaySessions => Volatile.Read(ref _activePlaySessions);
 
     public bool IsGameRunning => ActivePlaySessions > 0;
+
+    private bool IsBusy => IsDownloading || IsGameRunning;
+
+    public async Task<bool> PromptWhileIdleAsync(Func<CancellationToken, bool> prompt)
+    {
+        while (true)
+        {
+            await WaitUntilIdleAsync().ConfigureAwait(false);
+
+            var interruption = new CancellationTokenSource();
+            void OnActivityChanged(object? sender, PropertyChangedEventArgs e)
+            {
+                if (IsBusy) interruption.Cancel();
+            }
+
+            PropertyChanged += OnActivityChanged;
+            try
+            {
+                if (IsBusy) continue;
+
+                var accepted = prompt(interruption.Token);
+                if (!interruption.IsCancellationRequested) return accepted;
+            }
+            finally
+            {
+                PropertyChanged -= OnActivityChanged;
+            }
+        }
+    }
+
+    private async Task WaitUntilIdleAsync()
+    {
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnActivityChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (!IsBusy) idle.TrySetResult();
+        }
+
+        PropertyChanged += OnActivityChanged;
+        try
+        {
+            if (IsBusy) await idle.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            PropertyChanged -= OnActivityChanged;
+        }
+    }
 
     public void BeginPlaySession()
     {

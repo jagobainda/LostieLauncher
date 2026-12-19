@@ -47,6 +47,7 @@ public interface IStrings
     public string SwitchSpecialVersionMaybeRunningMessage { get; }
     public string UpdateAvailableTitle { get; }
     public string UpdateAvailableMessage { get; }
+    public string UpdateRequiredMessage { get; }
     public string SettingsGeneral { get; }
     public string SettingsAppearance { get; }
     public string SettingsStartWithWindows { get; }
@@ -184,6 +185,7 @@ public class Esp : IStrings
     public string SwitchSpecialVersionMaybeRunningMessage => "Parece que {0} está en uso por otro programa (el propio juego, un antivirus o el explorador de archivos). Si cambias de versión ahora, la instalación podría fallar. ¿Quieres continuar de todas formas?";
     public string UpdateAvailableTitle => "Actualización disponible";
     public string UpdateAvailableMessage => "Nueva versión {0} disponible. ¿Reiniciar para actualizar?";
+    public string UpdateRequiredMessage => "La versión {0} es obligatoria para seguir usando el launcher. Se instalará y el launcher se reiniciará al aceptar.";
     public string SettingsGeneral => "General";
     public string SettingsAppearance => "Apariencia";
     public string SettingsStartWithWindows => "Iniciar con Windows";
@@ -321,6 +323,7 @@ public class Eng : IStrings
     public string SwitchSpecialVersionMaybeRunningMessage => "{0} looks like it is in use by another program (the game itself, an antivirus or the file explorer). Switching versions now may cause the installation to fail. Do you want to continue anyway?";
     public string UpdateAvailableTitle => "Update available";
     public string UpdateAvailableMessage => "New version {0} available. Restart to update?";
+    public string UpdateRequiredMessage => "Version {0} is required to keep using the launcher. It will be installed and the launcher will restart when you press OK.";
     public string SettingsGeneral => "General";
     public string SettingsAppearance => "Appearance";
     public string SettingsStartWithWindows => "Start with Windows";
@@ -458,6 +461,7 @@ public class Cat : IStrings
     public string SwitchSpecialVersionMaybeRunningMessage => "Sembla que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si canvies de versió ara, la instal·lació pot fallar. Vols continuar igualment?";
     public string UpdateAvailableTitle => "Actualització disponible";
     public string UpdateAvailableMessage => "Nova versió {0} disponible. Reiniciar per actualitzar?";
+    public string UpdateRequiredMessage => "La versió {0} és obligatòria per continuar utilitzant el launcher. S'instal·larà i el launcher es reiniciarà en acceptar.";
     public string SettingsGeneral => "General";
     public string SettingsAppearance => "Aparença";
     public string SettingsStartWithWindows => "Iniciar amb Windows";
@@ -595,6 +599,7 @@ public class Eus : IStrings
     public string SwitchSpecialVersionMaybeRunningMessage => "Badirudi {0} beste programa batek erabiltzen duela (jokoa bera, antibirus bat edo fitxategi-arakatzailea). Orain bertsioz aldatzen baduzu, baliteke instalazioak huts egitea. Jarraitu nahi duzu?";
     public string UpdateAvailableTitle => "Eguneraketa eskuragarri";
     public string UpdateAvailableMessage => "{0} bertsio berria eskuragarri. Berrabiarazi eguneratzeko?";
+    public string UpdateRequiredMessage => "{0} bertsioa derrigorrezkoa da launcher-a erabiltzen jarraitzeko. Onartzean instalatu eta launcher-a berrabiaraziko da.";
     public string SettingsGeneral => "Orokorra";
     public string SettingsAppearance => "Itxura";
     public string SettingsStartWithWindows => "Windows-ekin hasi";
@@ -732,6 +737,7 @@ public class Gal : IStrings
     public string SwitchSpecialVersionMaybeRunningMessage => "Parece que {0} está en uso por outro programa (o propio xogo, un antivirus ou o explorador de ficheiros). Se cambias de versión agora, a instalación pode fallar. Queres continuar de todos os xeitos?";
     public string UpdateAvailableTitle => "Actualización dispoñible";
     public string UpdateAvailableMessage => "Nova versión {0} dispoñible. Reiniciar para actualizar?";
+    public string UpdateRequiredMessage => "A versión {0} é obrigatoria para seguir usando o launcher. Instalarase e o launcher reiniciarase ao aceptar.";
     public string SettingsGeneral => "Xeral";
     public string SettingsAppearance => "Aparencia";
     public string SettingsStartWithWindows => "Iniciar con Windows";
@@ -869,6 +875,7 @@ public class Por : IStrings
     public string SwitchSpecialVersionMaybeRunningMessage => "Parece que {0} está em uso por outro programa (o próprio jogo, um antivírus ou o explorador de arquivos). Se mudar de versão agora, a instalação pode falhar. Deseja continuar mesmo assim?";
     public string UpdateAvailableTitle => "Atualização disponível";
     public string UpdateAvailableMessage => "Nova versão {0} disponível. Reiniciar para atualizar?";
+    public string UpdateRequiredMessage => "A versão {0} é obrigatória para continuar usando o launcher. Ela será instalada e o launcher será reiniciado ao confirmar.";
     public string SettingsGeneral => "Geral";
     public string SettingsAppearance => "Aparência";
     public string SettingsStartWithWindows => "Iniciar com o Windows";
@@ -1006,6 +1013,7 @@ public class Val : IStrings
     public string SwitchSpecialVersionMaybeRunningMessage => "Pareix que {0} està en ús per un altre programa (el mateix joc, un antivirus o l'explorador de fitxers). Si canvies de versió ara, la instal·lació pot fallar. Vols continuar igualment?";
     public string UpdateAvailableTitle => "Actualització disponible";
     public string UpdateAvailableMessage => "Nova versió {0} disponible. Reiniciar per a actualitzar?";
+    public string UpdateRequiredMessage => "La versió {0} és obligatòria per a continuar utilitzant el launcher. S'instal·larà i el launcher es reiniciarà en acceptar.";
     public string SettingsGeneral => "General";
     public string SettingsAppearance => "Aparença";
     public string SettingsStartWithWindows => "Iniciar amb Windows";
@@ -1143,6 +1151,7 @@ public class Fra : IStrings
     public string SwitchSpecialVersionMaybeRunningMessage => "{0} semble être utilisé par un autre programme (le jeu lui-même, un antivirus ou l'explorateur de fichiers). Si vous changez de version maintenant, l'installation risque d'échouer. Voulez-vous continuer quand même ?";
     public string UpdateAvailableTitle => "Mise à jour disponible";
     public string UpdateAvailableMessage => "Nouvelle version {0} disponible. Redémarrer pour mettre à jour ?";
+    public string UpdateRequiredMessage => "La version {0} est obligatoire pour continuer à utiliser le launcher. Elle sera installée et le launcher redémarrera après validation.";
     public string SettingsGeneral => "Général";
     public string SettingsAppearance => "Apparence";
     public string SettingsStartWithWindows => "Démarrer avec Windows";

@@ -19,11 +19,12 @@ public enum CustomMessageBoxIcon
 
 public partial class CustomMessageBox : Window
 {
-    private CustomMessageBox(string title, string description, CustomMessageBoxButton button, CustomMessageBoxIcon icon)
+    private CustomMessageBox(string title, string description, CustomMessageBoxButton button, CustomMessageBoxIcon icon, bool isDismissible)
     {
         InitializeComponent();
         TitleText.Text = title;
         DescriptionText.Text = description;
+        if (!isDismissible) CloseButton.Visibility = Visibility.Collapsed;
 
         TitleIcon.Kind = icon switch
         {
@@ -49,14 +50,16 @@ public partial class CustomMessageBox : Window
             KeyboardShortcuts.RegisterDialog(
                 this,
                 onConfirm: () => DialogResult = true,
-                onCancel: Close);
+                onCancel: isDismissible ? Close : null);
         }
     }
 
-    public static bool? Show(string title, string description, CustomMessageBoxButton button = CustomMessageBoxButton.OK, CustomMessageBoxIcon icon = CustomMessageBoxIcon.Update, Window? owner = null, CancellationToken cancellationToken = default)
+    public static bool? Show(string title, string description, CustomMessageBoxButton button = CustomMessageBoxButton.OK, CustomMessageBoxIcon icon = CustomMessageBoxIcon.Update, Window? owner = null, bool isDismissible = true, CancellationToken cancellationToken = default)
     {
         if (cancellationToken.IsCancellationRequested) return false;
-        var dialog = new CustomMessageBox(title, description, button, icon);
+        var dialog = new CustomMessageBox(title, description, button, icon, isDismissible);
+        if (!isDismissible)
+            dialog.Closing += (_, e) => e.Cancel = dialog.DialogResult != true && !cancellationToken.IsCancellationRequested;
 
         var candidateOwner = owner ?? Application.Current.MainWindow;
 
