@@ -252,20 +252,6 @@ public partial class LibraryViewModel : ObservableObject
         await StartSessionAsync(game, args, url, specialConfig, isUpdate: false);
     }
 
-    internal async Task ReinstallAsync(GameDownloadArgs args, CancellationToken ct = default)
-    {
-        PendingScrollGameId = args.GameId;
-        ScrollToGameRequested?.Invoke(args.GameId);
-        try
-        {
-            await StartDownloadAsync(args, ct);
-        }
-        finally
-        {
-            PendingScrollGameId = null;
-        }
-    }
-
     [RelayCommand]
     private Task StartUpdateAsync(GameDownloadArgs args) => StartUpdateCoreAsync(args, confirmExecutableLock: true);
 
@@ -536,7 +522,6 @@ public partial class LibraryViewModel : ObservableObject
     {
         var extracted = false;
         var manifestWritten = false;
-        IReadOnlyDictionary<string, InstalledGameFileDigest>? digests = null;
         var ct = session.Cts?.Token ?? CancellationToken.None;
         try
         {
@@ -550,7 +535,7 @@ public partial class LibraryViewModel : ObservableObject
                     session.Game.DownloadProgressValue = 0;
                     session.Game.DownloadRemainingText = string.Empty;
 
-                    digests = await GameArchiveInstaller.ExtractAsync(
+                    await GameArchiveInstaller.ExtractAsync(
                         archive, session.ExtractDir, new Progress<int>(p => session.Game.DownloadProgressValue = p), ct, _downloadOptions.ExtractionLimits);
                     extracted = true;
                 }
@@ -577,15 +562,13 @@ public partial class LibraryViewModel : ObservableObject
             }
 
             var tipo = session.SpecialConfig?.Tipo;
-            var initialManifest = new InstalledGameManifest(
+            var manifest = new InstalledGameManifest(
                 session.GameId,
                 session.GameGuid,
                 session.GameName,
                 session.Args.Version,
-                tipo,
-                digests!);
-            var finalManifest = await WithFinalModificationTimesAsync(session.ExtractDir, initialManifest);
-            await _manifestStore.WriteAsync(finalManifest);
+                tipo);
+            await _manifestStore.WriteAsync(manifest);
             manifestWritten = true;
             await _contentService.RegisterGameAsync(session.GameGuid, session.GameName, session.Args.Version, tipo);
 
@@ -613,16 +596,6 @@ public partial class LibraryViewModel : ObservableObject
             ResetDownloadState(session);
             ShowInstallationFailedDialog(permissionDenied);
         }
-    }
-
-    private static async Task<InstalledGameManifest> WithFinalModificationTimesAsync(string extractDir, InstalledGameManifest manifest)
-    {
-        var verification = await InstalledGameIntegrity.VerifyAsync(extractDir, manifest).ConfigureAwait(false);
-        if (verification.IsValid && verification.Manifest is not null)
-            return verification.Manifest;
-
-        Logs.ErrorLogManager($"Installed files of {manifest.GameId} changed after extraction: {verification.FailureReason}.");
-        return manifest;
     }
 
     internal bool IsExtractionPermissionError(Exception ex, string extractDir)

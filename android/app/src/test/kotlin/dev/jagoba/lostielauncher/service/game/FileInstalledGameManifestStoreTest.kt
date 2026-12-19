@@ -1,15 +1,14 @@
 package dev.jagoba.lostielauncher.service.game
 
 import dev.jagoba.lostielauncher.core.coroutines.TestDispatcherProvider
-import dev.jagoba.lostielauncher.model.InstalledGameFileDigest
 import dev.jagoba.lostielauncher.model.InstalledGameManifest
-import dev.jagoba.lostielauncher.model.InstalledGameManifestLookup
 import dev.jagoba.lostielauncher.model.InstalledGameManifestOptions
 import dev.jagoba.lostielauncher.util.log.Logger
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
+import io.mockk.verify
 import java.io.File
 import java.io.IOException
 import java.nio.file.Path
@@ -18,6 +17,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -32,75 +33,50 @@ class FileInstalledGameManifestStoreTest {
     private val logger = mockk<Logger>(relaxed = true)
     private val manifestsDir get() = directory.resolve("manifests").toFile()
     private val gameId = UUID.fromString("11111111-2222-3333-4444-555555555555")
-    private val sampleDigest = "a".repeat(64)
 
     @Test
-    fun `writes and reads a manifest with normalized lowercase hashes and modification times`() = runTest {
+    fun `writes only the game metadata and reads it back`() = runTest {
         val sut = createSut()
-        val manifest = InstalledGameManifest(
-            gameId = "demo",
-            id = gameId,
-            name = "Demo",
-            version = "v1.0.0",
-            variant = "special",
-            files = mapOf(
-                "Data/Scripts.rxdata" to InstalledGameFileDigest(12L, sampleDigest.uppercase(), MODIFIED_TIME),
-                "Game.exe" to InstalledGameFileDigest(4L, sampleDigest),
-            ),
-        )
+        val manifest = manifest("demo").copy(variant = "special")
 
         sut.write(manifest)
 
-        sut.read("demo") shouldBe InstalledGameManifestLookup.Found(
-            manifest.copy(
-                files = mapOf(
-                    "Data/Scripts.rxdata" to InstalledGameFileDigest(12L, sampleDigest, MODIFIED_TIME),
-                    "Game.exe" to InstalledGameFileDigest(4L, sampleDigest),
-                ),
-            ),
-        )
+        sut.readAll() shouldBe listOf(manifest)
+        Json.parseToJsonElement(File(manifestsDir, "demo.json").readText()) shouldBe buildJsonObject {
+            put("gameId", "demo")
+            put("id", gameId.toString())
+            put("name", "Demo")
+            put("version", "v1.0.0")
+            put("variant", "special")
+        }
     }
 
-    @Test
-    fun `reads a manifest written before modification times were recorded`() = runTest {
-        manifestsDir.mkdirs()
-        File(manifestsDir, "demo.json").writeText(
-            """{"gameId":"demo","id":"$gameId","name":"Demo","version":"v1.0.0","files":""" +
-                """{"Game.exe":{"size":3,"sha256":"$sampleDigest"}}}""",
-        )
-        val sut = createSut()
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "{}",
+            """{"Game.exe":{"size":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","lastModifiedMillis":1700000000000}}""",
+            """{"../escape.txt":{"size":-1,"sha256":"short"}}""",
+            """{"Game.exe":null}""",
+            """[1,"broken"]""",
+            """"broken"""",
+            "null",
+        ],
+    )
+    fun `ignores the files field of an older manifest whatever it contains and does not rewrite it`(files: String) =
+        runTest {
+            val content = """{"gameId":"demo","id":"$gameId","name":"Demo","version":"v1.0.0","files":$files}"""
+            manifestsDir.mkdirs()
+            File(manifestsDir, "demo.json").writeText(content)
 
-        sut.read("demo") shouldBe InstalledGameManifestLookup.Found(manifest("demo"))
-    }
+            createSut().readAll() shouldBe listOf(manifest("demo"))
 
-    @Test
-    fun `replaces a manifest only while it still matches the verified one`() = runTest {
-        val sut = createSut()
-        val verified = manifest("demo")
-        val refreshed = verified.copy(
-            files = mapOf("Game.exe" to InstalledGameFileDigest(3L, sampleDigest, MODIFIED_TIME)),
-        )
-        val reinstalled = verified.copy(version = "v2.0.0")
-        sut.write(verified)
-
-        sut.replace(verified, refreshed) shouldBe true
-        sut.read("demo") shouldBe InstalledGameManifestLookup.Found(refreshed)
-
-        sut.write(reinstalled)
-        sut.replace(verified, refreshed) shouldBe false
-        sut.read("demo") shouldBe InstalledGameManifestLookup.Found(reinstalled)
-
-        sut.remove("demo")
-        sut.replace(verified, refreshed) shouldBe false
-        sut.read("demo") shouldBe InstalledGameManifestLookup.NotFound
-    }
+            File(manifestsDir, "demo.json").readText() shouldBe content
+        }
 
     @Test
-    fun `returns not found when no manifest exists for a game`() = runTest {
-        val sut = createSut()
-
-        sut.read("demo") shouldBe InstalledGameManifestLookup.NotFound
-        sut.readAll().shouldBeEmpty()
+    fun `returns no manifests when its directory does not exist`() = runTest {
+        createSut().readAll().shouldBeEmpty()
     }
 
     @Test
@@ -110,7 +86,7 @@ class FileInstalledGameManifestStoreTest {
 
         sut.remove("demo")
 
-        sut.read("demo") shouldBe InstalledGameManifestLookup.NotFound
+        sut.readAll().shouldBeEmpty()
         File(manifestsDir, "demo.json").exists() shouldBe false
     }
 
@@ -131,19 +107,19 @@ class FileInstalledGameManifestStoreTest {
     @ValueSource(
         strings = [
             "not json",
-            """{"gameId":"other","id":"11111111-2222-3333-4444-555555555555","name":"Demo","version":"v1","files":{}}""",
-            """{"gameId":"demo","id":"not-a-uuid","name":"Demo","version":"v1","files":{}}""",
-            """{"gameId":"demo","id":"11111111-2222-3333-4444-555555555555","name":"Demo","version":"v1","files":{"Game.exe":{"size":-1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}""",
-            """{"gameId":"demo","id":"11111111-2222-3333-4444-555555555555","name":"Demo","version":"v1","files":{"Game.exe":{"size":1,"sha256":"short"}}}""",
-            """{"gameId":"demo","id":"11111111-2222-3333-4444-555555555555","name":"Demo","version":"v1","files":{"../escape.txt":{"size":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}""",
+            """{"gameId":"other","id":"11111111-2222-3333-4444-555555555555","name":"Demo","version":"v1"}""",
+            """{"gameId":"demo","id":"not-a-uuid","name":"Demo","version":"v1"}""",
+            """{"gameId":"demo","id":"11111111-2222-3333-4444-555555555555","name":" ","version":"v1"}""",
+            """{"gameId":"demo","id":"11111111-2222-3333-4444-555555555555","name":"Demo"}""",
         ],
     )
-    fun `reports a corrupted manifest when its file is malformed or fails validation`(content: String) = runTest {
+    fun `ignores a manifest that is malformed or has invalid metadata`(content: String) = runTest {
         manifestsDir.mkdirs()
         File(manifestsDir, "demo.json").writeText(content)
-        val sut = createSut()
 
-        sut.read("demo") shouldBe InstalledGameManifestLookup.Corrupted
+        createSut().readAll().shouldBeEmpty()
+
+        verify(exactly = 1) { logger.error(match { "internal game manifest 'demo.json'" in it }, any()) }
     }
 
     @Test
@@ -166,10 +142,5 @@ class FileInstalledGameManifestStoreTest {
         name = gameId.replaceFirstChar(Char::uppercaseChar),
         version = "v1.0.0",
         variant = null,
-        files = mapOf("Game.exe" to InstalledGameFileDigest(3L, sampleDigest)),
     )
-
-    private companion object {
-        const val MODIFIED_TIME = 1_700_000_000_000L
-    }
 }

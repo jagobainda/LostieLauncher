@@ -43,6 +43,9 @@ Target one JVM suite while iterating with:
   (plugin classpath, lint and annotation processors) to versions without
   security advisories, each with its GHSA as `because`; the app build reuses
   them. Remove a constraint once the tool that pulls it in ships the fix.
+- The app build constrains `kotlin-metadata-jvm` on the `ksp` configuration to
+  the Kotlin version in the catalogue, because Hilt fails on class metadata newer
+  than its bundled reader. Remove it once Hilt ships a reader for that version.
 - `android/.editorconfig` configures the IDE; the explicit `ktlintSettings`
   map in `build.gradle.kts` configures Spotless overrides. Keep duplicated
   settings synchronized.

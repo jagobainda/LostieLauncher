@@ -1,10 +1,8 @@
 using LostieLauncher.Models;
 using LostieLauncher.Services;
 using LostieLauncher.ViewModels;
-using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace LostieLauncher.Tests.ViewModels;
@@ -30,8 +28,6 @@ public class GamesViewModelTests
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int>());
         _contentService.GetGameDirectory(Arg.Any<string>()).Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-nonexistent", ci.Arg<string>()!));
         _downloadLocationService.Probe(Arg.Any<string>()).Returns(ci => DirectoryProbeResult.Usable(ci.Arg<string>()));
-        _manifestStore.ReadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(InstalledGameManifestLookup.NotFound());
-        _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<InstalledGameManifest>());
         _networkCostService.GetInternetConnectionCost().Returns(NetworkCost.Unmetered);
     }
 
@@ -42,15 +38,11 @@ public class GamesViewModelTests
     private static SettingsViewModel InitEnglishStrings(bool autoUpdate = false) =>
         TestData.SettingsViewModel(new AppSettings { Language = AppLanguage.Eng, AutoUpdate = autoUpdate });
 
-    private async Task<GamesViewModel> CreateSutAsync(
-        TimeSpan? uninstallDeparture = null,
-        Func<string, Process?>? launchProcess = null,
-        Func<GameDownloadArgs, Task>? requestReinstall = null,
-        TimeSpan? launchStatusDelay = null)
+    private async Task<GamesViewModel> CreateSutAsync(TimeSpan? uninstallDeparture = null)
     {
         var library = CreateLibrary();
         await library.LibraryLoadedTask;
-        var sut = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, _messageDialog, uninstallDeparture ?? TimeSpan.Zero, launchProcess, requestReinstall, launchStatusDelay);
+        var sut = new GamesViewModel(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, _messageDialog, uninstallDeparture ?? TimeSpan.Zero);
         await sut.RefreshAsync();
         return sut;
     }
@@ -1160,222 +1152,115 @@ public class GamesViewModelTests
         installed.DownloadProgressValue.ShouldBe(60);
     }
 
-    private (string GameDir, InstalledGameManifest Manifest) SetupInstalledGameWithManifest(
-        TempDirectoryFixture temp,
-        Guid id,
-        string name = "Demo",
-        string exeContent = "game-binary",
-        bool includeTicks = true,
-        bool inCatalogue = true)
+    private async Task<(GamesViewModel Vm, string GameDir, string ManifestPath, List<string> Launched)> InstallGameWithRealServicesAsync(TempDirectoryFixture temp)
     {
-        var gameDir = temp.Combine(name);
-        Directory.CreateDirectory(gameDir);
-        var exePath = Path.Combine(gameDir, "Game.exe");
-        File.WriteAllText(exePath, exeContent);
+        var archive = TestData.Zip(("Game.exe", "game-binary"), ("mkxp.json", "{}"));
+        var gamesRoot = temp.Combine("games");
+        _settingsService.GetGamesRootDirectory().Returns(gamesRoot);
+        var manifestStore = new FileInstalledGameManifestStore(new InstalledGameManifestOptions(temp.Combine("manifests")), _settingsService);
+        var httpFactory = new HttpClientFactoryStub();
+        httpFactory.HandlerFor("Content").RespondWithJson("list.json",
+            $$"""[{"id":"{{Guid.NewGuid()}}","nombre":"Demo","version":"1.0.0","sha256":"{{Convert.ToHexString(SHA256.HashData(archive))}}"}]""");
+        var contentService = new ContentService(
+            httpFactory,
+            new ContentOptions("https://content.test/list.json", "https://content.test/notifications.json", "https://content.test/flag.txt"),
+            _settingsService,
+            manifestStore);
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(async ci =>
+            {
+                var zipPath = ci.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(zipPath)!);
+                await File.WriteAllBytesAsync(zipPath, archive);
+                return DownloadResult.Succeeded();
+            });
+        var library = new LibraryViewModel(contentService, _settingsService, _downloadService, _globalViewModel, _downloadOptions,
+            _downloadLocationService, Substitute.For<IDownloadLocationNotifier>(), manifestStore, _messageDialog, _libraryDialogs);
+        await library.LibraryLoadedTask;
+        var game = library.Games.Single();
+        await library.StartSessionAsync(game, new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa), "https://download.test/demo.zip", specialConfig: null, isUpdate: false);
 
-        var digest = new InstalledGameFileDigest(
-            new FileInfo(exePath).Length,
-            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(exeContent))),
-            includeTicks ? File.GetLastWriteTimeUtc(exePath).Ticks : null);
-
-        var manifest = new InstalledGameManifest(
-            GameInfo.CreateGameId(name),
-            id,
-            name,
-            "1.0.0",
-            null,
-            new Dictionary<string, InstalledGameFileDigest> { ["Game.exe"] = digest });
-
-        _contentService.GetGameDirectory(name).Returns(gameDir);
-        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded(
-            inCatalogue ? [TestData.Game(name: name, version: "1.0.0", id: id)] : []));
-        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: name, version: "1.0.0", id: id)]);
-        _manifestStore.ReadAsync(manifest.GameId, Arg.Any<CancellationToken>())
-            .Returns(InstalledGameManifestLookup.Found(manifest));
-
-        return (gameDir, manifest);
+        var launched = new List<string>();
+        var vm = new GamesViewModel(contentService, library, _globalViewModel, manifestStore, _networkCostService, _messageDialog, TimeSpan.Zero,
+            path => { launched.Add(path); return null; });
+        await vm.RefreshAsync();
+        return (vm, Path.Combine(gamesRoot, "Demo"), Path.Combine(manifestStore.GetBucketDirectory(), "demo.json"), launched);
     }
 
     [Fact]
-    public async Task PlayCommand_WhenManifestIsValid_LaunchesExecutable()
+    public async Task PlayCommand_WhenGameRewroteMkxpJson_LaunchesExecutable()
     {
         InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-valid");
-        var id = Guid.NewGuid();
-        var (gameDir, _) = SetupInstalledGameWithManifest(temp, id);
-        var launched = new List<string>();
-        using var vm = await CreateSutAsync(launchProcess: path => { launched.Add(path); return null; });
+        using var temp = new TempDirectoryFixture("play-modified");
+        var (vm, gameDir, manifestPath, launched) = await InstallGameWithRealServicesAsync(temp);
+        File.Exists(manifestPath).ShouldBeTrue();
+        File.WriteAllText(Path.Combine(gameDir, "mkxp.json"), """{"fullscreen":true}""");
 
-        await vm.PlayCommand.ExecuteAsync("Demo");
+        vm.PlayCommand.Execute("Demo");
 
         launched.ShouldBe([Path.Combine(gameDir, "Game.exe")]);
+        _messageDialog.ReceivedCalls().ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task PlayCommand_WhenExtraSaveFileExists_IgnoresExtraFileAndLaunches()
+    [Theory]
+    [InlineData("""{"mkxp.json":{"size":2,"sha256":"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","lastModifiedUtcTicks":1}}""")]
+    [InlineData("""{"../evil.exe":{"size":-1,"sha256":"bad-hash"}}""")]
+    public async Task PlayCommand_WhenManifestHasFilesField_LaunchesExecutableAndKeepsManifestMetadata(string files)
     {
         InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-extra-file");
-        var id = Guid.NewGuid();
-        var (gameDir, _) = SetupInstalledGameWithManifest(temp, id);
-        Directory.CreateDirectory(Path.Combine(gameDir, "Save"));
-        File.WriteAllText(Path.Combine(gameDir, "Save", "Game.rxdata"), "save-data");
-        var launched = new List<string>();
-        using var vm = await CreateSutAsync(launchProcess: path => { launched.Add(path); return null; });
+        using var temp = new TempDirectoryFixture("play-files-field");
+        var (vm, gameDir, manifestPath, launched) = await InstallGameWithRealServicesAsync(temp);
+        File.WriteAllText(manifestPath, $$"""{"gameId":"demo","id":"{{vm.InstalledGames.Single().Id}}","name":"Demo","version":"0.9.0","tipo":"Beta","files":{{files}}}""");
+        File.WriteAllText(Path.Combine(gameDir, "mkxp.json"), """{"fullscreen":true}""");
+        await vm.RefreshAsync();
 
-        await vm.PlayCommand.ExecuteAsync("Demo");
+        vm.PlayCommand.Execute("Demo");
 
-        launched.ShouldHaveSingleItem();
+        launched.ShouldBe([Path.Combine(gameDir, "Game.exe")]);
+        var installed = vm.InstalledGames.Single();
+        installed.InstalledVersion.ShouldBe("0.9.0");
+        installed.Tipo.ShouldBe("Beta");
     }
 
-    [Fact]
-    public async Task PlayCommand_WhenModificationTimeChangedButContentMatches_RefreshesManifestAndLaunches()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PlayCommand_WhenManifestIsMissingOrUnreadable_LaunchesExecutable(bool isMissing)
     {
         InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-refresh-mtime");
-        var id = Guid.NewGuid();
-        var (gameDir, manifest) = SetupInstalledGameWithManifest(temp, id);
-        var exePath = Path.Combine(gameDir, "Game.exe");
-        var shifted = File.GetLastWriteTimeUtc(exePath).AddMinutes(10);
-        File.SetLastWriteTimeUtc(exePath, shifted);
-        _manifestStore.ReplaceAsync(Arg.Any<InstalledGameManifest>(), Arg.Any<InstalledGameManifest>(), Arg.Any<CancellationToken>())
-            .Returns(true);
+        using var temp = new TempDirectoryFixture("play-no-manifest");
+        var (vm, gameDir, manifestPath, launched) = await InstallGameWithRealServicesAsync(temp);
+        if (isMissing) File.Delete(manifestPath);
+        else File.WriteAllText(manifestPath, "{corrupt");
+        await vm.RefreshAsync();
 
-        var launched = new List<string>();
-        using var vm = await CreateSutAsync(launchProcess: path => { launched.Add(path); return null; });
+        vm.PlayCommand.Execute("Demo");
 
-        await vm.PlayCommand.ExecuteAsync("Demo");
-
-        launched.ShouldHaveSingleItem();
-        await _manifestStore.Received(1).ReplaceAsync(
-            manifest,
-            Arg.Is<InstalledGameManifest>(m => m.Files["Game.exe"].LastModifiedUtcTicks == shifted.Ticks),
-            Arg.Any<CancellationToken>());
+        launched.ShouldBe([Path.Combine(gameDir, "Game.exe")]);
+        vm.InstalledGames.Single().InstalledVersion.ShouldBe("1.0.0");
     }
 
-    [Fact]
-    public async Task PlayCommand_WhenLegacyInstallationHasNoManifest_LaunchesWithoutBlocking()
-    {
-        InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-legacy");
-        var id = Guid.NewGuid();
-        var gameDir = temp.Combine("Legacy");
-        Directory.CreateDirectory(gameDir);
-        var exePath = Path.Combine(gameDir, "Game.exe");
-        File.WriteAllText(exePath, "legacy-exe");
-        _contentService.GetGameDirectory("Legacy").Returns(gameDir);
-        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Legacy", version: "1.0.0", id: id)]);
-        _manifestStore.ReadAsync("legacy", Arg.Any<CancellationToken>())
-            .Returns(InstalledGameManifestLookup.NotFound());
-
-        var launched = new List<string>();
-        using var vm = await CreateSutAsync(launchProcess: path => { launched.Add(path); return null; });
-
-        await vm.PlayCommand.ExecuteAsync("Legacy");
-
-        launched.ShouldBe([exePath]);
-    }
-
-    [Fact]
-    public async Task PlayCommand_WhenFileIsTamperedAndUserConfirmsReinstall_BlocksLaunchNavigatesAndRequestsReinstall()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PlayCommand_WhenGameFolderOrExecutableIsMissing_ShowsErrorWithoutLaunching(bool isFolderMissing)
     {
         var settings = InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-tampered-reinstall");
-        var id = Guid.NewGuid();
-        var (gameDir, _) = SetupInstalledGameWithManifest(temp, id);
-        File.AppendAllText(Path.Combine(gameDir, "Game.exe"), "tamper");
+        using var temp = new TempDirectoryFixture("play-not-found");
+        var (vm, gameDir, _, launched) = await InstallGameWithRealServicesAsync(temp);
+        if (isFolderMissing) Directory.Delete(gameDir, recursive: true);
+        else File.Delete(Path.Combine(gameDir, "Game.exe"));
 
-        var launched = new List<string>();
-        var reinstalls = new List<GameDownloadArgs>();
-        var navigated = false;
-        _messageDialog.Confirm(Arg.Any<string>(), Arg.Any<string>(), MessageDialogIcon.Error).Returns(true);
-        using var vm = await CreateSutAsync(
-            launchProcess: path => { launched.Add(path); return null; },
-            requestReinstall: args => { reinstalls.Add(args); return Task.CompletedTask; });
-        vm.NavigateToLibraryRequested += () => navigated = true;
-
-        await vm.PlayCommand.ExecuteAsync("Demo");
+        vm.PlayCommand.Execute("Demo");
 
         launched.ShouldBeEmpty();
         _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
-        _messageDialog.Received(1).Confirm(settings.Strings.HashMismatchTitle,
-            string.Format(settings.Strings.GameIntegrityMismatchReinstallMessage, "Demo"), MessageDialogIcon.Error);
-        navigated.ShouldBeTrue();
-        reinstalls.ShouldHaveSingleItem();
-        reinstalls[0].GameId.ShouldBe("demo");
+        _messageDialog.Received(1).Show(settings.Strings.GameExeNotFoundTitle, settings.Strings.GameExeNotFoundMessage, MessageDialogIcon.Error);
     }
 
     [Fact]
-    public async Task PlayCommand_WhenFileIsTamperedAndUserDeclinesReinstall_BlocksLaunchWithoutNavigating()
-    {
-        InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-tampered-decline");
-        var id = Guid.NewGuid();
-        var (gameDir, _) = SetupInstalledGameWithManifest(temp, id);
-        File.AppendAllText(Path.Combine(gameDir, "Game.exe"), "tamper");
-
-        var launched = new List<string>();
-        var reinstalls = new List<GameDownloadArgs>();
-        var navigated = false;
-        _messageDialog.Confirm(Arg.Any<string>(), Arg.Any<string>(), MessageDialogIcon.Error).Returns(false);
-        using var vm = await CreateSutAsync(
-            launchProcess: path => { launched.Add(path); return null; },
-            requestReinstall: args => { reinstalls.Add(args); return Task.CompletedTask; });
-        vm.NavigateToLibraryRequested += () => navigated = true;
-
-        await vm.PlayCommand.ExecuteAsync("Demo");
-
-        launched.ShouldBeEmpty();
-        navigated.ShouldBeFalse();
-        reinstalls.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task PlayCommand_WhenManifestIsCorrupted_BlocksLaunchAndOffersReinstall()
-    {
-        var settings = InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-corrupt-manifest");
-        var id = Guid.NewGuid();
-        SetupInstalledGameWithManifest(temp, id);
-        _manifestStore.ReadAsync("demo", Arg.Any<CancellationToken>())
-            .Returns(InstalledGameManifestLookup.Corrupted());
-
-        var launched = new List<string>();
-        using var vm = await CreateSutAsync(
-            launchProcess: path => { launched.Add(path); return null; });
-
-        await vm.PlayCommand.ExecuteAsync("Demo");
-
-        launched.ShouldBeEmpty();
-        _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
-        _messageDialog.Received(1).Confirm(settings.Strings.HashMismatchTitle,
-            string.Format(settings.Strings.GameIntegrityMismatchReinstallMessage, "Demo"), MessageDialogIcon.Error);
-    }
-
-    [Fact]
-    public async Task PlayCommand_WhenFileIsTamperedAndGameNotInCatalogue_ShowsInfoErrorWithoutReinstall()
-    {
-        var settings = InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-tampered-no-catalogue");
-        var id = Guid.NewGuid();
-        var (gameDir, _) = SetupInstalledGameWithManifest(temp, id, inCatalogue: false);
-        File.AppendAllText(Path.Combine(gameDir, "Game.exe"), "tamper");
-
-        var launched = new List<string>();
-        using var vm = await CreateSutAsync(
-            launchProcess: path => { launched.Add(path); return null; });
-
-        await vm.PlayCommand.ExecuteAsync("Demo");
-
-        launched.ShouldBeEmpty();
-        _messageDialog.DidNotReceive().Confirm(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<MessageDialogIcon>(), Arg.Any<CancellationToken>());
-        _messageDialog.ReceivedCalls().ShouldHaveSingleItem();
-        _messageDialog.Received(1).Show(settings.Strings.HashMismatchTitle,
-            string.Format(settings.Strings.GameIntegrityMismatchMessage, "Demo"), MessageDialogIcon.Error);
-    }
-
-    [Fact]
-    public async Task UninstallCoreAsync_WhenCompleted_RemovesIntegrityManifest()
+    public async Task UninstallCoreAsync_WhenCompleted_RemovesManifest()
     {
         using var temp = new TempDirectoryFixture("uninstall-removes-manifest");
         var (vm, _) = await CreateSutWithInstalledGameAsync(temp);
@@ -1387,7 +1272,7 @@ public class GamesViewModelTests
     }
 
     [Fact]
-    public async Task UninstallCoreAsync_WhenRegistryRemovalFails_DoesNotRemoveIntegrityManifest()
+    public async Task UninstallCoreAsync_WhenRegistryRemovalFails_DoesNotRemoveManifest()
     {
         using var temp = new TempDirectoryFixture("uninstall-keeps-manifest-on-reg-fail");
         var (vm, _) = await CreateSutWithInstalledGameAsync(temp);
@@ -1398,83 +1283,5 @@ public class GamesViewModelTests
 
         result.Outcome.ShouldBe(UninstallOutcome.RegistryUpdateFailed);
         await _manifestStore.DidNotReceive().RemoveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task PlayCommand_WhileVerificationIsInProgressForSameGame_IgnoresConcurrentClick()
-    {
-        InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-double-click");
-        var id = Guid.NewGuid();
-        SetupInstalledGameWithManifest(temp, id);
-        var gate = new TaskCompletionSource<InstalledGameManifestLookup>();
-        _manifestStore.ReadAsync("demo", Arg.Any<CancellationToken>()).Returns(gate.Task);
-
-        var launched = new List<string>();
-        using var vm = await CreateSutAsync(launchProcess: path => { launched.Add(path); return null; });
-
-        var first = vm.PlayCommand.ExecuteAsync("Demo");
-        var second = vm.PlayCommand.ExecuteAsync("Demo");
-
-        await second;
-        gate.SetResult(InstalledGameManifestLookup.NotFound());
-        await first;
-
-        launched.ShouldHaveSingleItem();
-        await _manifestStore.Received(1).ReadAsync("demo", Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task PlayCommand_WhenVerificationExceedsStatusDelay_SetsIsLaunchingUntilFinished()
-    {
-        InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-slow-status");
-        var id = Guid.NewGuid();
-        SetupInstalledGameWithManifest(temp, id);
-        var gate = new TaskCompletionSource<InstalledGameManifestLookup>();
-        _manifestStore.ReadAsync("demo", Arg.Any<CancellationToken>()).Returns(gate.Task);
-
-        using var vm = await CreateSutAsync(
-            launchProcess: _ => null,
-            launchStatusDelay: TimeSpan.FromMilliseconds(20));
-
-        var installed = vm.InstalledGames.Single();
-        installed.IsLaunching.ShouldBeFalse();
-
-        var launchTask = vm.PlayCommand.ExecuteAsync("Demo");
-        await WaitUntilAsync(() => installed.IsLaunching);
-
-        installed.IsLaunching.ShouldBeTrue();
-
-        gate.SetResult(InstalledGameManifestLookup.NotFound());
-        await launchTask;
-
-        installed.IsLaunching.ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task PlayCommand_WhenVerificationFinishesBeforeStatusDelay_NeverSetsIsLaunching()
-    {
-        InitEnglishStrings();
-        using var temp = new TempDirectoryFixture("play-fast-no-flicker");
-        var id = Guid.NewGuid();
-        SetupInstalledGameWithManifest(temp, id);
-
-        using var vm = await CreateSutAsync(
-            launchProcess: _ => null,
-            launchStatusDelay: TimeSpan.FromSeconds(10));
-
-        var installed = vm.InstalledGames.Single();
-        var sawLaunching = false;
-        installed.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(InstalledGameInfo.IsLaunching) && installed.IsLaunching)
-                sawLaunching = true;
-        };
-
-        await vm.PlayCommand.ExecuteAsync("Demo");
-
-        sawLaunching.ShouldBeFalse();
-        installed.IsLaunching.ShouldBeFalse();
     }
 }

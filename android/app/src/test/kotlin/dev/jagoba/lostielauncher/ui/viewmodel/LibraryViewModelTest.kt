@@ -1,6 +1,7 @@
 package dev.jagoba.lostielauncher.ui.viewmodel
 
 import androidx.lifecycle.SavedStateHandle
+import dev.jagoba.lostielauncher.model.DownloadCommandResult
 import dev.jagoba.lostielauncher.model.DownloadSnapshot
 import dev.jagoba.lostielauncher.model.DownloadStatus
 import dev.jagoba.lostielauncher.model.GameInstallationResult
@@ -766,38 +767,19 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun `reinstall navigation opens download confirmation even when the game is already downloaded`() =
-        runTest(dispatcher) {
-            val remote = testGame()
-            content.games = listOf(remote)
-            installation.current.value = InstalledGamesState.Available(listOf(installedAs(remote)))
-            val sut = createSut(backgroundScope)
-            runCurrent()
-            sut.state.value.games.single().status shouldBe LibraryCardStatus.DOWNLOADED
-
-            navigation.navigate(LauncherSection.LIBRARY, remote.gameId, LibraryNavigationAction.REINSTALL)
-            runCurrent()
-
-            sut.state.value.pendingDownloadGameId shouldBe remote.gameId
-            navigation.state.value.pendingLibraryAction shouldBe null
-        }
-
-    @Test
-    fun `reinstall navigation reports busy when another download is in progress`() = runTest(dispatcher) {
-        val active = testGame(name = "Downloading")
-        val target = testGame(name = "Installed")
-        content.games = listOf(active, target)
-        installation.current.value = InstalledGamesState.Available(listOf(installedAs(target)))
-        downloads.current.value = listOf(testDownload(active, DownloadStatus.DOWNLOADING))
+    fun `a download rejected because another is in progress explains it`() = runTest(dispatcher) {
+        val remote = testGame()
+        content.games = listOf(remote)
+        downloads.result = DownloadCommandResult.BUSY
         val sut = createSut(backgroundScope)
         runCurrent()
-
-        navigation.navigate(LauncherSection.LIBRARY, target.gameId, LibraryNavigationAction.REINSTALL)
+        sut.requestDownload(remote.gameId)
         runCurrent()
 
-        sut.state.value.pendingDownloadGameId shouldBe null
+        sut.confirmDownload()
+        runCurrent()
+
         sut.state.value.notice shouldBe LibraryNotice.DOWNLOAD_BUSY
-        navigation.state.value.pendingLibraryAction shouldBe null
     }
 
     @Test

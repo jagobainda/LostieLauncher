@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jagoba.lostielauncher.model.GameInfo
-import dev.jagoba.lostielauncher.model.GameLaunchFeedbackOptions
 import dev.jagoba.lostielauncher.model.GameLaunchResult
 import dev.jagoba.lostielauncher.model.GameLocationReference
 import dev.jagoba.lostielauncher.model.GameRunningSignal
@@ -28,14 +27,12 @@ import dev.jagoba.lostielauncher.util.policy.GameIdentityMatcher
 import dev.jagoba.lostielauncher.util.version.VersionUtils
 import java.util.UUID
 import javax.inject.Inject
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class InstalledGameUiState(
@@ -44,10 +41,8 @@ data class InstalledGameUiState(
     val hasUpdate: Boolean,
     val isUpdating: Boolean,
     val isUninstalling: Boolean,
-    val isLaunching: Boolean = false,
 ) {
-    val canPlay: Boolean
-        get() = !isUpdating && !isUninstalling && !isLaunching && (!hasUpdate || !game.type.isNullOrEmpty())
+    val canPlay: Boolean get() = !isUpdating && !isUninstalling && (!hasUpdate || !game.type.isNullOrEmpty())
     val canUpdate: Boolean get() = !isUpdating && !isUninstalling && hasUpdate
     val canSwitchSpecialVersion: Boolean get() = !isUpdating && !isUninstalling && remote != null
     val canUninstall: Boolean get() = !isUninstalling
@@ -56,7 +51,6 @@ data class InstalledGameUiState(
 enum class GamesNotice {
     NOT_SUPPORTED_YET,
     GAME_NOT_FOUND,
-    INTEGRITY_MISMATCH,
     LAUNCH_FAILED,
     GAME_RUNNING,
     POSSIBLY_RUNNING,
@@ -72,7 +66,6 @@ data class GamesUiState(
     val games: List<InstalledGameUiState> = emptyList(),
     val pendingUninstall: GameTarget? = null,
     val blockingLocation: GameLocationReference? = null,
-    val reinstallGameId: String? = null,
     val notice: GamesNotice? = null,
     val noticeGameName: String? = null,
 ) {
@@ -95,14 +88,12 @@ class GamesViewModel @Inject constructor(
     private val coordinator: LauncherDataCoordinator,
     private val navigation: NavigationStore,
     private val downloads: DownloadManager,
-    private val launchFeedback: GameLaunchFeedbackOptions,
     private val logger: Logger,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(restoreUiState(savedState))
     private val uninstalling = MutableStateFlow<Set<String>>(emptySet())
     private val launching = mutableSetOf<String>()
-    private val slowLaunches = MutableStateFlow<Set<String>>(emptySet())
     val state: StateFlow<GamesUiState> = mutableState.asStateFlow()
 
     init {
@@ -114,11 +105,10 @@ class GamesViewModel @Inject constructor(
                     .map { rows -> rows.filter { it.status.isActive }.mapTo(mutableSetOf()) { it.gameId } }
                     .distinctUntilChanged(),
                 uninstalling,
-                slowLaunches,
-            ) { installed, catalogue, activeGameIds, uninstallingNames, launchingNames ->
+            ) { installed, catalogue, activeGameIds, uninstallingNames ->
                 val known = installed as? InstalledGamesState.Available
                 val games = known?.games.orEmpty().map { local ->
-                    toUiState(local, catalogue.games, activeGameIds, uninstallingNames, launchingNames)
+                    toUiState(local, catalogue.games, activeGameIds, uninstallingNames)
                 }
                 GamesProjection(catalogue.isLoading, known != null, games)
             }.collect { projection ->
@@ -159,50 +149,19 @@ class GamesViewModel @Inject constructor(
         val name = row.game.name
         if (!row.canPlay || !launching.add(name)) return
         logger.debug("Launching game: $gameName.")
-        val status = viewModelScope.launch {
-            delay(launchFeedback.statusDelay)
-            slowLaunches.update { it + name }
-        }
         viewModelScope.launch {
             try {
-                when (launch.launch(target(row.game))) {
-                    GameLaunchResult.Launched -> updatePrompt {
-                        it.copy(notice = null, noticeGameName = null, reinstallGameId = null)
-                    }
-
-                    GameLaunchResult.GameNotFound -> updatePrompt {
-                        it.copy(notice = GamesNotice.GAME_NOT_FOUND, noticeGameName = null, reinstallGameId = null)
-                    }
-
-                    GameLaunchResult.IntegrityMismatch -> updatePrompt {
-                        it.copy(
-                            notice = GamesNotice.INTEGRITY_MISMATCH,
-                            noticeGameName = row.game.name,
-                            reinstallGameId = row.remote?.gameId,
-                        )
-                    }
-
-                    GameLaunchResult.LaunchFailed -> updatePrompt {
-                        it.copy(notice = GamesNotice.LAUNCH_FAILED, noticeGameName = null, reinstallGameId = null)
-                    }
-
-                    GameLaunchResult.NotSupportedYet -> updatePrompt {
-                        it.copy(notice = GamesNotice.NOT_SUPPORTED_YET, noticeGameName = null, reinstallGameId = null)
-                    }
+                val notice = when (launch.launch(target(row.game))) {
+                    GameLaunchResult.Launched -> null
+                    GameLaunchResult.GameNotFound -> GamesNotice.GAME_NOT_FOUND
+                    GameLaunchResult.LaunchFailed -> GamesNotice.LAUNCH_FAILED
+                    GameLaunchResult.NotSupportedYet -> GamesNotice.NOT_SUPPORTED_YET
                 }
+                updatePrompt { it.copy(notice = notice, noticeGameName = null) }
             } finally {
-                status.cancel()
-                slowLaunches.update { it - name }
                 launching.remove(name)
             }
         }
-    }
-
-    fun confirmReinstall() {
-        val gameId = mutableState.value.reinstallGameId ?: return
-        dismissPrompt()
-        logger.debug("Reinstalling game after integrity mismatch: $gameId.")
-        navigation.navigate(LauncherSection.LIBRARY, gameId, LibraryNavigationAction.REINSTALL)
     }
 
     fun requestUninstall(gameName: String) {
@@ -268,7 +227,6 @@ class GamesViewModel @Inject constructor(
         updatePrompt {
             it.copy(
                 pendingUninstall = null,
-                reinstallGameId = null,
                 notice = null,
                 noticeGameName = null,
             )
@@ -291,7 +249,6 @@ class GamesViewModel @Inject constructor(
         savedState[PENDING_UNINSTALL_NAME_KEY] = updated.pendingUninstall?.name
         savedState[BLOCKING_LOCATION_TOKEN_KEY] = updated.blockingLocation?.token
         savedState[BLOCKING_LOCATION_DISPLAY_KEY] = updated.blockingLocation?.displayName
-        savedState[REINSTALL_GAME_ID_KEY] = updated.reinstallGameId
         savedState[NOTICE_KEY] = updated.notice?.name
         savedState[NOTICE_GAME_NAME_KEY] = updated.noticeGameName
     }
@@ -301,7 +258,6 @@ class GamesViewModel @Inject constructor(
         catalogue: List<GameInfo>,
         activeGameIds: Set<String>,
         uninstallingNames: Set<String>,
-        launchingNames: Set<String>,
     ): InstalledGameUiState {
         val remote = GameIdentityMatcher.findRemote(local, catalogue)
         return InstalledGameUiState(
@@ -310,7 +266,6 @@ class GamesViewModel @Inject constructor(
             hasUpdate = remote != null && VersionUtils.isNewerVersion(remote.version, local.version),
             isUpdating = remote != null && remote.gameId in activeGameIds,
             isUninstalling = local.name in uninstallingNames,
-            isLaunching = local.name in launchingNames,
         )
     }
 
@@ -324,7 +279,6 @@ class GamesViewModel @Inject constructor(
         const val PENDING_UNINSTALL_NAME_KEY = "games.pendingUninstall.name"
         const val BLOCKING_LOCATION_TOKEN_KEY = "games.blockingLocation.token"
         const val BLOCKING_LOCATION_DISPLAY_KEY = "games.blockingLocation.displayName"
-        const val REINSTALL_GAME_ID_KEY = "games.reinstallGameId"
         const val NOTICE_KEY = "games.notice"
         const val NOTICE_GAME_NAME_KEY = "games.noticeGameName"
 
@@ -340,7 +294,6 @@ class GamesViewModel @Inject constructor(
                 blockingLocation = locationToken?.let {
                     GameLocationReference(it, savedState.get<String>(BLOCKING_LOCATION_DISPLAY_KEY))
                 },
-                reinstallGameId = savedState.get<String>(REINSTALL_GAME_ID_KEY),
                 notice = GamesNotice.entries.firstOrNull { it.name == noticeName },
                 noticeGameName = savedState.get<String>(NOTICE_GAME_NAME_KEY),
             )
