@@ -93,8 +93,6 @@ internal object EusStrings : Strings {
     override val gameExeNotFoundMessage = "Jokoaren exekutagarria ez da aurkitu. Saiatu berrinstalatzea."
     override val hashMismatchTitle = "Osotasun errorea"
     override val hashMismatchMessage = "Deskargatutako fitxategia hondatuta edo aldatuta dago. Mesedez, saiatu berriro. Arazoa jarraitzen badu, ireki issue bat launcher-aren GitHub biltegian."
-    override val gameIntegrityMismatchMessage = "{0} jokoaren fitxategiak aldatuta edo hondatuta daude, beraz ezin da ireki. Berrinstalatu berriro jolasteko."
-    override val gameIntegrityMismatchReinstallMessage = "{0} jokoaren fitxategiak aldatuta edo hondatuta daude, beraz ezin da ireki. Orain berrinstalatu nahi duzu?"
     override val welcomeDialogTitle = "Ongi etorri Lostie Launcher-era!"
     override val welcomeDialogDescription = "Deskargatu, eguneratu eta jolastu zure joko gogokoak leku batean. Sinplea, azkarra eta konplikazio gabe.\n\nKonturik, analitikarik eta jarraipenik gabe. Launcher-a erabiltzean eskaerak egiten zaizkie gure zerbitzariei (bertsio berezi bat deskargatzean gakoa barne), Twitch-i kanala zuzenean dagoen egiaztatzeko eta GitHub-i Kirin-en bertsioetarako, eta zerbitzu bakoitzak konexio-datu teknikoak jasotzen ditu, hala nola zure IP helbidea. Diagnostiko-erregistroak zure gailuan soilik gordetzen dira gehienez 6 hilabetez.\n\nProiektu hau opensource. Zalantzak nola funtzionatzen duen jakin nahi? Bilatu iturburu kodea"
     override val welcomeDialogContinue = "Jarraitu"

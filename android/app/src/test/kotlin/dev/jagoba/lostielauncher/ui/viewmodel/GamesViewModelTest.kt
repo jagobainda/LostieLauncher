@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import dev.jagoba.lostielauncher.model.DownloadStatus
 import dev.jagoba.lostielauncher.model.GameInfo
-import dev.jagoba.lostielauncher.model.GameLaunchFeedbackOptions
 import dev.jagoba.lostielauncher.model.GameLaunchResult
 import dev.jagoba.lostielauncher.model.GameLocationReference
 import dev.jagoba.lostielauncher.model.GameRunningSignal
@@ -24,13 +23,11 @@ import io.kotest.matchers.shouldBe
 import io.mockk.mockk
 import io.mockk.verify
 import java.util.UUID
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -40,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments.arguments
 import org.junit.jupiter.params.provider.MethodSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -388,181 +386,84 @@ class GamesViewModelTest {
     }
 
     @Test
-    fun `integrity mismatch offers reinstall, survives process death and navigates to library on confirmation`() =
-        runTest(dispatcher) {
-            val remote = testGame()
-            content.games = listOf(remote)
-            coordinator.refreshCatalogue()
-            installation.current.value = InstalledGamesState.Available(listOf(installedAs(remote)))
-            launch.launchResult = GameLaunchResult.IntegrityMismatch
-            val saved = SavedStateHandle()
-            val sut = createSut(saved)
-            runCurrent()
-
-            sut.play(remote.name)
-            runCurrent()
-
-            sut.state.value.notice shouldBe GamesNotice.INTEGRITY_MISMATCH
-            sut.state.value.noticeGameName shouldBe remote.name
-            sut.state.value.reinstallGameId shouldBe remote.gameId
-
-            val restored = createSut(saved)
-            runCurrent()
-            restored.state.value.notice shouldBe GamesNotice.INTEGRITY_MISMATCH
-            restored.state.value.noticeGameName shouldBe remote.name
-            restored.state.value.reinstallGameId shouldBe remote.gameId
-
-            restored.confirmReinstall()
-            runCurrent()
-            restored.state.value.notice shouldBe null
-            restored.state.value.reinstallGameId shouldBe null
-            navigation.state.value.section shouldBe LauncherSection.LIBRARY
-            navigation.state.value.pendingLibraryAction shouldBe
-                PendingLibraryAction(remote.gameId, LibraryNavigationAction.REINSTALL)
-        }
-
-    @Test
-    fun `a slow launch shows its status after the delay while other games stay playable`() = runTest(dispatcher) {
+    fun `repeated taps are ignored while a launch runs and other games stay playable`() = runTest(dispatcher) {
         val (slow, other) = installTwoGames()
         launch.pending = CompletableDeferred()
         val sut = createSut()
         runCurrent()
 
         sut.play(slow.name)
-        advanceTimeBy(STATUS_DELAY.inWholeMilliseconds - 1)
+        sut.play(slow.name)
         runCurrent()
-        sut.row(slow.name).isLaunching shouldBe false
-        advanceTimeBy(1)
-        runCurrent()
-
-        sut.row(slow.name).isLaunching shouldBe true
-        sut.row(slow.name).canPlay shouldBe false
-        sut.row(slow.name).canUninstall shouldBe true
-        sut.row(other.name).isLaunching shouldBe false
-        sut.row(other.name).canPlay shouldBe true
         sut.play(slow.name)
         runCurrent()
         launch.launches shouldBe 1
-    }
 
-    @Test
-    fun `a second tap before the status delay does not start another launch`() = runTest(dispatcher) {
-        val (slow, _) = installTwoGames()
-        launch.pending = CompletableDeferred()
-        val sut = createSut()
+        sut.play(other.name)
         runCurrent()
-        sut.play(slow.name)
-        runCurrent()
-
-        sut.row(slow.name).canPlay shouldBe true
-        sut.play(slow.name)
-        runCurrent()
-
-        launch.launches shouldBe 1
-    }
-
-    @Test
-    fun `an instant launch never shows its status`() = runTest(dispatcher) {
-        val (slow, _) = installTwoGames()
-        launch.launchResult = GameLaunchResult.Launched
-        val sut = createSut()
-        runCurrent()
-
-        sut.state.test {
-            awaitItem()
-            sut.play(slow.name)
-            advanceTimeBy(STATUS_DELAY.inWholeMilliseconds * 2)
-            runCurrent()
-
-            expectNoEvents()
-        }
-        launch.launches shouldBe 1
-        sut.row(slow.name).isLaunching shouldBe false
+        launch.launches shouldBe 2
     }
 
     @ParameterizedTest
     @MethodSource("launchResults")
-    fun `a slow launch clears its status when it finishes with any result`(result: GameLaunchResult) =
-        runTest(dispatcher) {
-            val (slow, _) = installTwoGames()
-            val pending = CompletableDeferred<GameLaunchResult>()
-            launch.pending = pending
-            val sut = createSut()
-            runCurrent()
-            sut.play(slow.name)
-            advanceTimeBy(STATUS_DELAY.inWholeMilliseconds)
-            runCurrent()
-            sut.row(slow.name).isLaunching shouldBe true
-
-            pending.complete(result)
-            runCurrent()
-
-            sut.row(slow.name).isLaunching shouldBe false
-            sut.row(slow.name).canPlay shouldBe true
-        }
-
-    @Test
-    fun `a cancelled launch clears its status and allows playing again`() = runTest(dispatcher) {
-        val (slow, _) = installTwoGames()
-        val pending = CompletableDeferred<GameLaunchResult>()
-        launch.pending = pending
+    fun `a finished launch reports its result and allows playing again`(
+        result: GameLaunchResult,
+        notice: GamesNotice?,
+    ) = runTest(dispatcher) {
+        val (game, _) = installTwoGames()
+        launch.launchResult = result
         val sut = createSut()
         runCurrent()
-        sut.play(slow.name)
-        advanceTimeBy(STATUS_DELAY.inWholeMilliseconds)
-        runCurrent()
 
-        pending.cancel()
+        sut.play(game.name)
         runCurrent()
+        sut.state.value.notice shouldBe notice
 
-        sut.row(slow.name).isLaunching shouldBe false
-        launch.pending = null
-        sut.play(slow.name)
+        sut.play(game.name)
         runCurrent()
         launch.launches shouldBe 2
     }
 
     @Test
-    fun `a launch that throws clears its status`() {
+    fun `a cancelled launch allows playing again`() = runTest(dispatcher) {
+        val (game, _) = installTwoGames()
+        val pending = CompletableDeferred<GameLaunchResult>()
+        launch.pending = pending
+        val sut = createSut()
+        runCurrent()
+        sut.play(game.name)
+        runCurrent()
+
+        pending.cancel()
+        runCurrent()
+
+        launch.pending = null
+        sut.play(game.name)
+        runCurrent()
+        launch.launches shouldBe 2
+    }
+
+    @Test
+    fun `a launch that throws allows playing again`() {
         val failure = IllegalStateException("launch crashed")
         lateinit var sut: GamesViewModel
-        lateinit var slowName: String
+        lateinit var gameName: String
 
         shouldThrow<IllegalStateException> {
             runTest(dispatcher) {
-                slowName = installTwoGames().first.name
-                val pending = CompletableDeferred<GameLaunchResult>()
-                launch.pending = pending
+                gameName = installTwoGames().first.name
+                launch.pending = CompletableDeferred<GameLaunchResult>().apply { completeExceptionally(failure) }
                 sut = createSut()
                 runCurrent()
-                sut.play(slowName)
-                advanceTimeBy(STATUS_DELAY.inWholeMilliseconds)
-                runCurrent()
-                sut.row(slowName).isLaunching shouldBe true
-
-                pending.completeExceptionally(failure)
+                sut.play(gameName)
                 runCurrent()
             }
         } shouldBe failure
 
-        sut.row(slowName).isLaunching shouldBe false
-    }
-
-    @Test
-    fun `integrity mismatch without a catalogue entry does not set a reinstall target`() = runTest(dispatcher) {
-        coordinator.refreshCatalogue()
-        installation.current.value =
-            InstalledGamesState.Available(listOf(LocalGame(UUID.randomUUID(), "Offline Game", "v1", null)))
-        launch.launchResult = GameLaunchResult.IntegrityMismatch
-        val sut = createSut()
-        runCurrent()
-
-        sut.play("Offline Game")
-        runCurrent()
-
-        sut.state.value.notice shouldBe GamesNotice.INTEGRITY_MISMATCH
-        sut.state.value.noticeGameName shouldBe "Offline Game"
-        sut.state.value.reinstallGameId shouldBe null
+        launch.pending = null
+        sut.play(gameName)
+        dispatcher.scheduler.runCurrent()
+        launch.launches shouldBe 2
     }
 
     private fun createSut(savedState: SavedStateHandle = SavedStateHandle()) = GamesViewModel(
@@ -572,7 +473,6 @@ class GamesViewModelTest {
         coordinator,
         navigation,
         downloads,
-        GameLaunchFeedbackOptions(STATUS_DELAY),
         logger,
         savedState,
     )
@@ -586,18 +486,13 @@ class GamesViewModelTest {
         return slow to other
     }
 
-    private fun GamesViewModel.row(name: String) = state.value.games.single { it.game.name == name }
-
     private companion object {
-        val STATUS_DELAY = 400.milliseconds
-
         @JvmStatic
         fun launchResults() = listOf(
-            GameLaunchResult.Launched,
-            GameLaunchResult.GameNotFound,
-            GameLaunchResult.IntegrityMismatch,
-            GameLaunchResult.LaunchFailed,
-            GameLaunchResult.NotSupportedYet,
+            arguments(GameLaunchResult.Launched, null),
+            arguments(GameLaunchResult.GameNotFound, GamesNotice.GAME_NOT_FOUND),
+            arguments(GameLaunchResult.LaunchFailed, GamesNotice.LAUNCH_FAILED),
+            arguments(GameLaunchResult.NotSupportedYet, GamesNotice.NOT_SUPPORTED_YET),
         )
     }
 }

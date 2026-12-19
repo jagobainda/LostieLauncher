@@ -25,7 +25,6 @@ public class MainViewModelTests : IAsyncDisposable
     public MainViewModelTests(WpfApplicationFixture _)
     {
         _settingsService.Load().Returns(new AppSettings());
-        _manifestStore.ReadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(InstalledGameManifestLookup.NotFound());
         _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<InstalledGameManifest>());
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
         _contentService.GetLocalGamesAsync().Returns([]);

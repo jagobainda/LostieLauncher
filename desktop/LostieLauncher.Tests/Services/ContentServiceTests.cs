@@ -1107,7 +1107,7 @@ public class ContentServiceTests : IDisposable
         """;
         await File.WriteAllTextAsync(Path.Combine(_temp.Path, "local_games.json"), tamperedJson);
         _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns([
-            new InstalledGameManifest("demo", id, "Demo", "1.0.0", null, new Dictionary<string, InstalledGameFileDigest>())
+            new InstalledGameManifest("demo", id, "Demo", "1.0.0", null)
         ]);
         var sut = CreateSut();
 
@@ -1126,8 +1126,8 @@ public class ContentServiceTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_temp.Path, "Present Game"));
         await File.WriteAllTextAsync(Path.Combine(_temp.Path, "local_games.json"), "{corrupt");
         _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns([
-            new InstalledGameManifest("present-game", id, "Present Game", "1.2.0", null, new Dictionary<string, InstalledGameFileDigest>()),
-            new InstalledGameManifest("deleted-game", Guid.NewGuid(), "Deleted Game", "1.0.0", null, new Dictionary<string, InstalledGameFileDigest>())
+            new InstalledGameManifest("present-game", id, "Present Game", "1.2.0", null),
+            new InstalledGameManifest("deleted-game", Guid.NewGuid(), "Deleted Game", "1.0.0", null)
         ]);
         var sut = CreateSut();
 
