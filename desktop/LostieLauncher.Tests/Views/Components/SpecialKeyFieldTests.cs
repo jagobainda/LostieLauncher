@@ -67,6 +67,25 @@ public class SpecialKeyFieldTests(AvaloniaApplicationFixture fixture)
         window.Close();
     });
 
+    [Theory]
+    [InlineData(Key.Delete, 24, $"{ValidKey} ignored")]
+    [InlineData(Key.Back, 8, $"ignored {ValidKey}")]
+    public Task HiddenKey_AfterAControlDeletion_ReturnsTheRemainingKeyWithoutUndo(Key key, int caret, string text) => fixture.Dispatch(() =>
+    {
+        var (window, field) = ShowField();
+        field.KeyBox.Focus();
+        window.KeyTextInput(text);
+        field.KeyBox.CaretIndex = caret;
+
+        window.KeyPress(key, RawInputModifiers.Control, PhysicalKey.None, null);
+        window.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.None, null);
+
+        field.TryGetKey(optional: false, out var result).ShouldBeTrue();
+        result.ShouldBe(ValidKey);
+        (field.KeyBox.CanUndo, field.KeyBox.CanCopy, DescribeToggle(field).Item1).ShouldBe((false, false, true));
+        window.Close();
+    });
+
     [Fact]
     public Task KeyBox_DeclaresAPasswordWithoutInputMethod() => fixture.Dispatch(() =>
     {

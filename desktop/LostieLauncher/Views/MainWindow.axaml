@@ -1,8 +1,11 @@
-<Window xmlns="https://github.com/avaloniaui"
+<Window x:Class="LostieLauncher.Views.MainWindow"
+        xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="LostieLauncher.Views.MainWindow"
-        Width="1000"
+        xmlns:controls="clr-namespace:LostieLauncher.Controls"
+        xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
+        x:DataType="viewmodels:MainViewModel"
         Height="650"
+        Width="1000"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
         WindowDecorations="None"
@@ -10,10 +13,242 @@
         Icon="avares://LostieLauncher/Assets/app.ico"
         Title="Lostie Launcher">
 
+    <Window.Resources>
+        <ControlTheme x:Key="NavItemStyle" TargetType="RadioButton">
+            <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryFgDimBrush}" />
+            <Setter Property="Width" Value="60" />
+            <Setter Property="Height" Value="60" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel>
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Border Name="ActiveIndicator"
+                                Width="3"
+                                HorizontalAlignment="Left"
+                                Background="{DynamicResource PrimaryFgBrush}"
+                                IsVisible="False" />
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource OverlayLightBrush}" />
+            </Style>
+            <Style Selector="^:checked">
+                <Setter Property="Foreground" Value="{DynamicResource PrimaryFgBrush}" />
+                <Setter Property="Background" Value="{DynamicResource OverlaySubtleBrush}" />
+            </Style>
+            <Style Selector="^:checked /template/ Border#ActiveIndicator">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="NavActionButtonStyle" TargetType="Button">
+            <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryFgDimBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="60" />
+            <Setter Property="Height" Value="60" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource OverlayLightBrush}" />
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.3" />
+            </Style>
+        </ControlTheme>
+    </Window.Resources>
+
+    <Window.DataTemplates>
+        <DataTemplate DataType="viewmodels:HomeViewModel">
+            <TextBlock Text="HomeView" Foreground="{DynamicResource SecondaryFgBrush}" />
+        </DataTemplate>
+        <DataTemplate DataType="viewmodels:GamesViewModel">
+            <TextBlock Text="GamesView" Foreground="{DynamicResource SecondaryFgBrush}" />
+        </DataTemplate>
+        <DataTemplate DataType="viewmodels:LibraryViewModel">
+            <TextBlock Text="LibraryView" Foreground="{DynamicResource SecondaryFgBrush}" />
+        </DataTemplate>
+        <DataTemplate DataType="viewmodels:FaqsViewModel">
+            <TextBlock Text="FaqsView" Foreground="{DynamicResource SecondaryFgBrush}" />
+        </DataTemplate>
+        <DataTemplate DataType="viewmodels:SettingsViewModel">
+            <TextBlock Text="SettingsView" Foreground="{DynamicResource SecondaryFgBrush}" />
+        </DataTemplate>
+    </Window.DataTemplates>
+
     <Border BorderBrush="{DynamicResource PrimaryFgBrush}" BorderThickness="1">
-        <TextBlock Text="MainWindow pendiente de Fase 6"
-                   Foreground="{DynamicResource SecondaryFgBrush}"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center" />
+        <Grid RowDefinitions="50,*">
+
+            <Grid Grid.Row="0"
+                  Background="Transparent"
+                  PointerPressed="TitleBar_PointerPressed">
+
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="16,0,0,0">
+                    <Image Source="avares://LostieLauncher/Assets/app.ico"
+                           Width="22" Height="22"
+                           VerticalAlignment="Center"
+                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <TextBlock Text="{Binding CurrentTitle}"
+                               Foreground="{DynamicResource SecondaryFgBrush}"
+                               VerticalAlignment="Center"
+                               Margin="8,0,0,0"
+                               FontSize="13"
+                               FontWeight="SemiBold" />
+                    <Border Margin="10,0,0,0"
+                            Height="22"
+                            Padding="8,0"
+                            CornerRadius="4"
+                            BorderThickness="1"
+                            BorderBrush="#FFFFC107"
+                            Background="{DynamicResource OverlaySubtleBrush}"
+                            VerticalAlignment="Center"
+                            IsVisible="{Binding IsOfflineMode}"
+                            ToolTip.Tip="{Binding Strings.ServerMaintenanceNotificationTitle, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <controls:LauncherIcon Kind="CloudOffOutline"
+                                                   Width="12" Height="12"
+                                                   Foreground="#FFFFC107"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding Strings.OfflineModeLabel, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                       Foreground="{DynamicResource SecondaryFgBrush}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Theme="{StaticResource TitleBarButtonStyle}"
+                            Command="{Binding RefreshDataCommand}"
+                            ToolTip.Tip="{Binding Strings.TooltipRefresh, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                            IsVisible="{Binding IsRefreshVisible}">
+                        <controls:LauncherIcon Pack="Lucide" Kind="RefreshCw" Width="14" Height="14" />
+                    </Button>
+                    <StackPanel Orientation="Horizontal"
+                                VerticalAlignment="Stretch"
+                                IsVisible="{Binding IsSettingsActive}">
+                        <Button Theme="{StaticResource TitleBarButtonStyle}"
+                                Command="{Binding OpenGitHubCommand}"
+                                ToolTip.Tip="GitHub">
+                            <controls:LauncherIcon Pack="SimpleIcons" Kind="GitHub" Width="14" Height="14" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal"
+                                VerticalAlignment="Stretch"
+                                IsVisible="{Binding IsHomeActive}">
+                        <Button Theme="{StaticResource TitleBarButtonStyle}"
+                                Command="{Binding OpenTwitchCommand}"
+                                ToolTip.Tip="Twitch">
+                            <Grid>
+                                <controls:LauncherIcon Pack="SimpleIcons" Kind="Twitch" Width="14" Height="14" />
+                                <Ellipse Width="6" Height="6"
+                                         Fill="{DynamicResource LiveIndicatorBrush}"
+                                         HorizontalAlignment="Right"
+                                         VerticalAlignment="Top"
+                                         Margin="0,-3,-3,0"
+                                         IsVisible="{Binding IsTwitchLive}" />
+                            </Grid>
+                        </Button>
+                        <Button Theme="{StaticResource TitleBarButtonStyle}"
+                                Command="{Binding OpenYouTubeCommand}"
+                                ToolTip.Tip="YouTube">
+                            <controls:LauncherIcon Pack="SimpleIcons" Kind="YouTube" Width="14" Height="14" />
+                        </Button>
+                        <Button Theme="{StaticResource TitleBarButtonStyle}"
+                                Command="{Binding OpenTwitterCommand}"
+                                ToolTip.Tip="Twitter / X">
+                            <controls:LauncherIcon Pack="SimpleIcons" Kind="X" Width="14" Height="14" />
+                        </Button>
+                    </StackPanel>
+                    <Button Click="MinimizeButton_Click"
+                            ToolTip.Tip="{Binding Strings.TooltipMinimize, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                            Theme="{StaticResource TitleBarButtonStyle}">
+                        <controls:LauncherIcon Pack="Lucide" Kind="Minus" Width="12" Height="12" />
+                    </Button>
+                    <Button Click="CloseButton_Click"
+                            Theme="{StaticResource CloseButtonStyle}">
+                        <controls:LauncherIcon Pack="Lucide" Kind="X" Width="12" Height="12" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" ColumnDefinitions="90,*">
+
+                <Grid Grid.Column="0" Background="{DynamicResource SecondaryBgBrush}" Margin="15">
+                    <StackPanel VerticalAlignment="Top">
+                        <controls:LauncherRadioButton Theme="{StaticResource NavItemStyle}"
+                                                      GroupName="Navigation"
+                                                      IsChecked="{Binding IsHomeActive, Mode=OneWay}"
+                                                      Command="{Binding NavigateToHomeCommand}"
+                                                      ToolTip.Tip="{Binding Strings.TitleHome, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                            <controls:LauncherIcon Pack="Lucide" Kind="House" Width="22" Height="22" />
+                        </controls:LauncherRadioButton>
+                        <controls:LauncherRadioButton Theme="{StaticResource NavItemStyle}"
+                                                      GroupName="Navigation"
+                                                      IsChecked="{Binding IsGamesActive, Mode=OneWay}"
+                                                      Command="{Binding NavigateToGamesCommand}"
+                                                      ToolTip.Tip="{Binding Strings.TitleGames, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                            <controls:LauncherIcon Pack="Lucide" Kind="Play" Width="22" Height="22" />
+                        </controls:LauncherRadioButton>
+                        <controls:LauncherRadioButton Theme="{StaticResource NavItemStyle}"
+                                                      GroupName="Navigation"
+                                                      IsChecked="{Binding IsLibraryActive, Mode=OneWay}"
+                                                      Command="{Binding NavigateToLibraryCommand}"
+                                                      ToolTip.Tip="{Binding Strings.TitleLibrary, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                            <controls:LauncherIcon Pack="Lucide" Kind="Download" Width="22" Height="22" />
+                        </controls:LauncherRadioButton>
+                        <Button Theme="{StaticResource NavActionButtonStyle}"
+                                Command="{Binding OpenSavedGamesCommand}"
+                                ToolTip.Tip="{Binding Strings.TooltipOpenSavedGames, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                            <controls:LauncherIcon Pack="Lucide" Kind="Save" Width="22" Height="22" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Bottom">
+                        <controls:LauncherRadioButton Theme="{StaticResource NavItemStyle}"
+                                                      GroupName="Navigation"
+                                                      IsChecked="{Binding IsFaqsActive, Mode=OneWay}"
+                                                      Command="{Binding NavigateToFaqsCommand}"
+                                                      ToolTip.Tip="{Binding Strings.TitleFaqs, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                            <controls:LauncherIcon Pack="Lucide" Kind="CircleQuestionMark" Width="22" Height="22" />
+                        </controls:LauncherRadioButton>
+                        <controls:LauncherRadioButton Theme="{StaticResource NavItemStyle}"
+                                                      GroupName="Navigation"
+                                                      IsChecked="{Binding IsSettingsActive, Mode=OneWay}"
+                                                      Command="{Binding NavigateToSettingsCommand}"
+                                                      ToolTip.Tip="{Binding Strings.TitleSettings, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                            <controls:LauncherIcon Pack="Lucide" Kind="Cog" Width="22" Height="22" />
+                        </controls:LauncherRadioButton>
+                    </StackPanel>
+                </Grid>
+
+                <ContentControl x:Name="ContentHost"
+                                Grid.Column="1"
+                                Content="{Binding CurrentViewModel}"
+                                Margin="0,15,15,15"
+                                Focusable="True"
+                                GettingFocus="ContentHost_GettingFocus" />
+            </Grid>
+        </Grid>
     </Border>
 </Window>

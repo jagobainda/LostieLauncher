@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Platform;
 using Avalonia.Threading;
 using System.Runtime.InteropServices;
 
@@ -18,22 +17,21 @@ internal static class SynchronousDialog
         var visibleOwner = FindVisibleOwner(owner);
         var previousDialog = _openDialog;
         nint? nextForegroundWindow = null;
+        var ownerFocus = visibleOwner?.FocusManager?.GetFocusedElement();
         var ownerHandle = visibleOwner?.TryGetPlatformHandle()?.Handle ?? 0;
         bool? keepOwnerDisabled = null;
         var frame = new DispatcherFrame();
         using var registration = cancellationToken.Register(() => frame.Continue = false);
 
+        dialog.EnableSystemMenu();
+        dialog.EnableArrowNavigation();
+        dialog.EnableKeyboardToolTips();
         _openDialog = dialog;
         try
         {
             if (visibleOwner is null)
             {
-                if (ScreenUnderCursor(dialog) is { } screen)
-                {
-                    dialog.Position = screen.WorkingArea.Position;
-                    dialog.LimitTo(screen);
-                }
-
+                dialog.MoveToScreenUnderCursor();
                 dialog.Topmost = true;
                 dialog.Closed += (_, _) => frame.Continue = false;
                 dialog.Show();
@@ -60,6 +58,7 @@ internal static class SynchronousDialog
 
         if (keepOwnerDisabled == true) EnableWindow(ownerHandle, false);
         if (nextForegroundWindow is { } window) SetForegroundWindow(window);
+        if (visibleOwner is { IsActive: true }) ownerFocus?.Focus();
     }
 
     private static Window? FindVisibleOwner(Window? owner)
@@ -76,27 +75,6 @@ internal static class SynchronousDialog
 
         return GetForegroundWindow();
     }
-
-    private static Screen? ScreenUnderCursor(Window dialog) =>
-        (GetCursorPos(out var cursor) ? dialog.Screens.ScreenFromPoint(new PixelPoint(cursor.X, cursor.Y)) : null) ?? dialog.Screens.Primary;
-
-    private static void LimitTo(this Window dialog, Screen screen)
-    {
-        dialog.MaxWidth = Math.Min(dialog.MaxWidth, screen.WorkingArea.Width / screen.Scaling);
-        dialog.MaxHeight = Math.Min(dialog.MaxHeight, screen.WorkingArea.Height / screen.Scaling);
-        dialog.MinWidth = Math.Min(dialog.MinWidth, dialog.MaxWidth);
-        dialog.MinHeight = Math.Min(dialog.MinHeight, dialog.MaxHeight);
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct CursorPosition
-    {
-        public int X;
-        public int Y;
-    }
-
-    [DllImport("user32.dll", ExactSpelling = true)]
-    private static extern bool GetCursorPos(out CursorPosition position);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern bool ShowWindow(nint window, int command);

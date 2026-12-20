@@ -43,6 +43,31 @@ public class SynchronousDialogTests(AvaloniaApplicationFixture fixture)
         dialog.IsVisible.ShouldBeFalse();
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ShowAndWait_WhenTheDialogCloses_ReturnsTheFocusToTheOwner(bool focusInsideDialog) => fixture.Dispatch(() =>
+    {
+        var button = new Button();
+        var insideButton = new Button();
+        var owner = new Window { Content = button };
+        var dialog = new Window { Content = insideButton };
+        owner.Show();
+        Dispatcher.UIThread.RunJobs();
+        button.Focus();
+        dialog.Opened += (_, _) => owner.FocusManager!.Focus(null);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (focusInsideDialog) insideButton.Focus();
+            dialog.Close();
+        });
+
+        dialog.ShowAndWait(owner);
+
+        owner.FocusManager!.GetFocusedElement().ShouldBe(button);
+        owner.Close();
+    });
+
     [Fact]
     public Task ShowAndWait_WhenTheOwnerIsHidden_ReturnsAndClosesTheDialog() => fixture.Dispatch(() =>
     {

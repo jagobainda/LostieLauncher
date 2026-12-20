@@ -87,15 +87,44 @@ public partial class App : Application
         var updateService = Services.GetRequiredService<IUpdateService>();
         _ = Task.Run(() => updateService.CheckForUpdatesAsync(notifyWhenUpToDate: false));
 
+        var mainViewModel = Services.GetRequiredService<MainViewModel>();
+
         Services.GetRequiredService<ITrayIconService>().Initialize(RestoreMainWindow, RequestShutdown);
 
-        var mainWindow = Services.GetRequiredService<MainWindow>();
-        desktop.MainWindow = mainWindow;
+        desktop.MainWindow = Services.GetRequiredService<MainWindow>();
 
         if (StartupWindowPolicy.ShouldShowOnStartup(SettingsViewModel.Instance.StartMinimized, SettingsViewModel.Instance.HasSeenWelcome))
-            mainWindow.Show();
+        {
+            var splash = new SplashWindow(() => ShowMainWindow(mainViewModel));
+            splash.Closed += (_, _) => Dispatcher.UIThread.Post(CompleteStartup);
+            splash.Show();
+        }
         else
+        {
             Logs.DebugLogManager("Window kept hidden on startup (StartMinimized).");
+            CompleteStartup();
+        }
+    }
+
+    private static void ShowMainWindow(MainViewModel mainViewModel)
+    {
+        var mainWindow = Services.GetRequiredService<MainWindow>();
+
+        if (!SettingsViewModel.Instance.HasSeenWelcome)
+        {
+            Logs.InfoLogManager("First launch detected — navigating to library and showing welcome dialog.");
+            mainViewModel.NavigateToLibraryCommand.Execute(null);
+        }
+
+        mainWindow.Show();
+    }
+
+    private void CompleteStartup()
+    {
+        CompleteWelcomeIfNeeded(
+            SettingsViewModel.Instance.HasSeenWelcome,
+            () => WelcomeDialog.Show(Services.GetRequiredService<MainWindow>()),
+            SettingsViewModel.Instance.MarkWelcomeSeen);
 
         _startupCompleted = true;
     }
