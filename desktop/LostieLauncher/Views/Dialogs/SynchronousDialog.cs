@@ -26,6 +26,7 @@ internal static class SynchronousDialog
         dialog.EnableSystemMenu();
         dialog.EnableArrowNavigation();
         dialog.EnableKeyboardToolTips();
+        dialog.KeepFocusWhenScrolling();
         _openDialog = dialog;
         try
         {

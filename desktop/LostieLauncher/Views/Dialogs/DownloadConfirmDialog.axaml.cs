@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using LostieLauncher.Content;
-using LostieLauncher.Core;
 using LostieLauncher.Models;
 
 namespace LostieLauncher.Views.Dialogs;
@@ -42,12 +41,7 @@ public partial class DownloadConfirmDialog : Window
         DownloadButton.Content = strings.BtnDownload;
         CancelButton.Content = strings.BtnCancel;
 
-        if (CdnLogoUrl.Resolve(Endpoints.CdnBaseUri, game.Logo) is { } logoUri)
-        {
-            GameLogoImage.Uri = logoUri;
-            GameLogoImage.IsVisible = true;
-            GameLogoFallback.IsVisible = false;
-        }
+        GameLogoImage.Logo = game.Logo;
 
         KeyboardShortcuts.RegisterDialog(
             this,

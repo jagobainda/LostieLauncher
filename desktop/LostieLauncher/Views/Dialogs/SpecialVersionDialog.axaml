@@ -40,7 +40,7 @@
                 </Button>
             </Grid>
 
-            <ScrollViewer Grid.Row="1" Focusable="True" IsTabStop="False" Margin="20,0,20,0" VerticalAlignment="Center" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="1" Margin="20,0,20,0" VerticalAlignment="Center" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock x:Name="DescriptionText"
                                Foreground="{DynamicResource SecondaryFgDimBrush}"

@@ -1,0 +1,28 @@
+<UserControl x:Class="LostieLauncher.Views.Components.NewsCardSkeleton"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="{DynamicResource OverlaySubtleBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,10">
+        <Grid RowDefinitions="Auto,Auto,Auto">
+            <DockPanel Grid.Row="0">
+                <Border Theme="{StaticResource SkeletonBlockStyle}"
+                        Width="60" Height="18" CornerRadius="4"
+                        DockPanel.Dock="Left" VerticalAlignment="Center" />
+                <Border Theme="{StaticResource SkeletonBlockStyle}"
+                        Width="60" Height="12" CornerRadius="3"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </DockPanel>
+
+            <Border Grid.Row="1"
+                    Theme="{StaticResource SkeletonBlockStyle}"
+                    Height="18" CornerRadius="3"
+                    Width="200" HorizontalAlignment="Left"
+                    Margin="0,10,0,4" />
+
+            <StackPanel Grid.Row="2">
+                <Border Theme="{StaticResource SkeletonBlockStyle}" Height="12" CornerRadius="3" />
+                <Border Theme="{StaticResource SkeletonBlockStyle}" Height="12" CornerRadius="3"
+                        Width="220" HorizontalAlignment="Left" Margin="0,4,0,0" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

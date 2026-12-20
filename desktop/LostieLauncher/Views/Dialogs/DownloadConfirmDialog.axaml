@@ -39,7 +39,7 @@
                 </Button>
             </Grid>
 
-            <ScrollViewer Grid.Row="1" Focusable="True" IsTabStop="False" VerticalScrollBarVisibility="Auto" Margin="20,0,20,0">
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="20,0,20,0">
                 <StackPanel>
                     <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,16">
                         <Border Grid.Column="0"
@@ -55,11 +55,11 @@
                                                        Width="28" Height="28"
                                                        Foreground="{DynamicResource OverlayMediumBrush}"
                                                        HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center" />
+                                                       VerticalAlignment="Center"
+                                                       IsVisible="{Binding #GameLogoImage.Uri, Converter={x:Static ObjectConverters.IsNull}}" />
                                 <controls:RemoteImage x:Name="GameLogoImage"
                                                       Stretch="Uniform"
-                                                      RenderOptions.BitmapInterpolationMode="HighQuality"
-                                                      IsVisible="False" />
+                                                      RenderOptions.BitmapInterpolationMode="HighQuality" />
                             </Grid>
                         </Border>
 

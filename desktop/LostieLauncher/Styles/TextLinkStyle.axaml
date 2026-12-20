@@ -1,0 +1,16 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:LostieLauncher.Controls">
+    <ControlTheme x:Key="{x:Type controls:TextLink}" TargetType="controls:TextLink">
+        <Setter Property="AutomationProperties.ControlTypeOverride" Value="Hyperlink" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryFgBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Style Selector="^:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryFgHoverBrush}" />
+        </Style>
+        <Style Selector="^:focus-visible">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlFocusVisualPrimaryBrush}" />
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>

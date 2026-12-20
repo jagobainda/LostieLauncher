@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using LostieLauncher.Core;
 using LostieLauncher.Services;
 
 namespace LostieLauncher.Controls;
@@ -8,12 +9,20 @@ public sealed class RemoteImage : Image
 {
     internal const string LoaderResourceKey = "RemoteImageLoader";
 
-    public static readonly StyledProperty<Uri?> UriProperty = AvaloniaProperty.Register<RemoteImage, Uri?>(nameof(Uri));
+    public static readonly StyledProperty<string?> LogoProperty = AvaloniaProperty.Register<RemoteImage, string?>(nameof(Logo));
+
+    public static readonly DirectProperty<RemoteImage, Uri?> UriProperty = AvaloniaProperty.RegisterDirect<RemoteImage, Uri?>(nameof(Uri), image => image.Uri);
+
+    public string? Logo
+    {
+        get => GetValue(LogoProperty);
+        set => SetValue(LogoProperty, value);
+    }
 
     public Uri? Uri
     {
-        get => GetValue(UriProperty);
-        set => SetValue(UriProperty, value);
+        get;
+        private set => SetAndRaise(UriProperty, ref field, value);
     }
 
     protected override Type StyleKeyOverride => typeof(Image);
@@ -22,7 +31,8 @@ public sealed class RemoteImage : Image
     {
         base.OnPropertyChanged(change);
 
-        if (change.Property == UriProperty) _ = LoadAsync(change.GetNewValue<Uri?>());
+        if (change.Property == LogoProperty) Uri = CdnLogoUrl.Resolve(Endpoints.CdnBaseUri, Logo);
+        else if (change.Property == UriProperty) _ = LoadAsync(Uri);
     }
 
     private async Task LoadAsync(Uri? uri)

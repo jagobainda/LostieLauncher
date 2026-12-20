@@ -44,8 +44,6 @@
 
             <ScrollViewer Grid.Row="1"
                           AutomationProperties.Name="{Binding #DescriptionText.Text}"
-                          Focusable="True"
-                          IsTabStop="False"
                           VerticalAlignment="Center"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"

@@ -16,6 +16,7 @@ public partial class MainWindow : Window
         this.EnableSystemMenu();
         this.EnableArrowNavigation();
         this.EnableKeyboardToolTips();
+        this.KeepFocusWhenScrolling();
     }
 
     public MainWindow(MainViewModel viewModel) : this()

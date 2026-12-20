@@ -159,14 +159,14 @@ public class KeyDialogTests(AvaloniaApplicationFixture fixture)
     {
         var loader = Substitute.For<IRemoteImageLoader>();
         loader.LoadAsync(Arg.Any<Uri>()).Returns(Task.FromResult<Bitmap?>(null));
-        var shown = (Logo: !isAllowed, Fallback: isAllowed);
+        var shown = (Logo: (Uri?)null, Fallback: isAllowed);
         Application.Current!.Resources[RemoteImage.LoaderResourceKey] = loader;
 
         try
         {
             ShowDownloadConfirm(TestData.Game(logo: logo), dialog =>
             {
-                shown = (dialog.GameLogoImage.IsVisible, dialog.GameLogoFallback.IsVisible);
+                shown = (dialog.GameLogoImage.Uri, dialog.GameLogoFallback.IsVisible);
                 dialog.Close();
             });
         }
@@ -175,7 +175,7 @@ public class KeyDialogTests(AvaloniaApplicationFixture fixture)
             Application.Current.Resources.Remove(RemoteImage.LoaderResourceKey);
         }
 
-        shown.ShouldBe((isAllowed, !isAllowed));
+        shown.ShouldBe((isAllowed ? new Uri(Endpoints.CdnBaseUri, logo) : null, !isAllowed));
         loader.ReceivedCalls().Count().ShouldBe(isAllowed ? 1 : 0);
         if (isAllowed) loader.Received(1).LoadAsync(new Uri(Endpoints.CdnBaseUri, logo));
     });

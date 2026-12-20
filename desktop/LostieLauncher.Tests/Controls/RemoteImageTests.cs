@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using LostieLauncher.Controls;
 using LostieLauncher.Services;
 
@@ -9,48 +10,93 @@ namespace LostieLauncher.Tests.Controls;
 [Collection(AvaloniaCollection.Name)]
 public class RemoteImageTests(AvaloniaApplicationFixture fixture)
 {
-    private static readonly Uri First = new("https://cdn.jagoba.dev/first.png");
-    private static readonly Uri Second = new("https://cdn.jagoba.dev/second.png");
+    private const string FirstLogo = "/public/imgs/1.png";
+    private const string SecondLogo = "/public/imgs/2.png";
+    private static readonly Uri First = new("https://ericlostie-launcher.jagoba.dev/public/imgs/1.png");
+    private static readonly Uri Second = new("https://ericlostie-launcher.jagoba.dev/public/imgs/2.png");
 
     private readonly IRemoteImageLoader _loader = Substitute.For<IRemoteImageLoader>();
 
     [Fact]
-    public Task Uri_WhenTheImageLoads_ShowsIt() => DispatchWithLoader(() =>
+    public Task Logo_WhenTheImageLoads_ShowsIt() => DispatchWithLoader(() =>
     {
         using var bitmap = CreateBitmap();
         _loader.LoadAsync(First).Returns(Task.FromResult<Bitmap?>(bitmap));
 
-        var image = new RemoteImage { Uri = First };
+        var image = new RemoteImage { Logo = FirstLogo };
 
-        image.Source.ShouldBe(bitmap);
-        image.Uri = null;
-        image.Source.ShouldBeNull();
+        (image.Uri, image.Source).ShouldBe((First, bitmap));
+        image.Logo = null;
+        (image.Uri, image.Source).ShouldBe((null, null));
     });
 
-    [Fact]
-    public Task Uri_WhenTheImageFails_LeavesTheSpaceEmpty() => DispatchWithLoader(() =>
+    [Theory]
+    [InlineData("https://evil.example/x.png")]
+    [InlineData("https://ericlostie-launcher.jagoba.dev@evil.example/x.png")]
+    [InlineData("https://ericlostie-launcher.jagoba.dev.evil.example/x.png")]
+    [InlineData("https://ericlostie-launcher.jagoba.dev:8443/x.png")]
+    [InlineData("https://user:pass@ericlostie-launcher.jagoba.dev/x.png")]
+    [InlineData("http://ericlostie-launcher.jagoba.dev/x.png")]
+    [InlineData("//evil.example/x.png")]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public Task Logo_WhenItIsNotAnImageOfTheCdn_DownloadsNothingAndRemovesThePreviousOne(string? logo) => DispatchWithLoader(() =>
     {
-        _loader.LoadAsync(First).Returns(Task.FromResult<Bitmap?>(null));
+        using var bitmap = CreateBitmap();
+        _loader.LoadAsync(First).Returns(Task.FromResult<Bitmap?>(bitmap));
+        var image = new RemoteImage { Logo = FirstLogo };
+        _loader.ClearReceivedCalls();
 
-        new RemoteImage { Uri = First }.Source.ShouldBeNull();
+        image.Logo = logo;
+
+        (image.Uri, image.Source).ShouldBe((null, null));
+        _loader.ReceivedCalls().ShouldBeEmpty();
     });
 
     [Fact]
-    public Task Uri_WhenChangedWhileLoading_IgnoresThePreviousImage() => DispatchWithLoader(() =>
+    public Task Logo_WhenTheNewImageFails_DoesNotKeepThePreviousOne() => DispatchWithLoader(() =>
+    {
+        using var bitmap = CreateBitmap();
+        _loader.LoadAsync(First).Returns(Task.FromResult<Bitmap?>(bitmap));
+        _loader.LoadAsync(Second).Returns(Task.FromResult<Bitmap?>(null));
+        var image = new RemoteImage { Logo = FirstLogo };
+
+        image.Logo = SecondLogo;
+
+        (image.Uri, image.Source).ShouldBe((Second, null));
+    });
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public Task Logo_WhenChangedWhileLoading_OnlyShowsTheLastImage(bool firstFinishesFirst, bool secondLoads) => DispatchWithLoader(() =>
     {
         using var firstBitmap = CreateBitmap();
         using var secondBitmap = CreateBitmap();
         var firstLoad = new TaskCompletionSource<Bitmap?>();
+        var secondLoad = new TaskCompletionSource<Bitmap?>();
         _loader.LoadAsync(First).Returns(firstLoad.Task);
-        _loader.LoadAsync(Second).Returns(Task.FromResult<Bitmap?>(secondBitmap));
-        var image = new RemoteImage { Uri = First };
+        _loader.LoadAsync(Second).Returns(secondLoad.Task);
+        var image = new RemoteImage { Logo = FirstLogo };
+        image.Logo = SecondLogo;
+        var expected = secondLoads ? secondBitmap : null;
 
-        image.Uri = Second;
-        firstLoad.SetResult(firstBitmap);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        if (firstFinishesFirst) Finish(firstLoad, firstBitmap);
+        image.Source.ShouldBeNull();
+        Finish(secondLoad, expected);
+        if (!firstFinishesFirst) Finish(firstLoad, firstBitmap);
 
-        image.Source.ShouldBe(secondBitmap);
+        image.Source.ShouldBe(expected);
     });
+
+    private static void Finish(TaskCompletionSource<Bitmap?> load, Bitmap? image)
+    {
+        load.SetResult(image);
+        Dispatcher.UIThread.RunJobs();
+    }
 
     private Task DispatchWithLoader(Action action) => fixture.Dispatch(() =>
     {

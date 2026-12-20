@@ -42,8 +42,6 @@
             </Grid>
 
             <ScrollViewer Grid.Row="1"
-                          Focusable="True"
-                          IsTabStop="False"
                           VerticalScrollBarVisibility="Auto"
                           Margin="24,8,24,0">
                 <StackPanel>

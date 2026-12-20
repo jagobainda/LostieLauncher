@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -184,6 +185,25 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
         window.MouseUp(text.TranslatePoint(new Point(5, 5), window)!.Value, MouseButton.Left);
 
         window.FocusManager!.GetFocusedElement().ShouldBe(games);
+    });
+
+    [Fact]
+    public Task ScrollBarOfTheContent_WhenPressed_KeepsTheFocusWhereItWas() => WithWindow((window, _) =>
+    {
+        var games = Named(window, Strings.TitleGames);
+        var scroller = new ScrollViewer { Content = new Border { Height = 5000 } };
+        window.ContentHost.Content = scroller;
+        Dispatcher.UIThread.RunJobs();
+        var bar = scroller.GetVisualDescendants().OfType<ScrollBar>().Single();
+        var point = bar.TranslatePoint(new Point(4, bar.Bounds.Height - 20), window)!.Value;
+        games.Focus();
+
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+
+        scroller.Offset.Y.ShouldBeGreaterThan(0);
+        games.IsFocused.ShouldBeTrue();
     });
 
     [Fact]

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -177,6 +178,22 @@ public class DialogKeyboardTests(AvaloniaApplicationFixture fixture)
         (afterDown, afterUp, message.Offset.Y).ShouldBe((16, 0, bottom));
         bottom.ShouldBeGreaterThan(16);
         message.IsFocused.ShouldBeTrue();
+    });
+
+    [Fact]
+    public Task Press_OnTheScrollBarOfALongMessage_KeepsTheFocus() => WithDialog("LongQuestion", dialog =>
+    {
+        var message = dialog.GetVisualDescendants().OfType<ScrollViewer>().Single();
+        var bar = message.GetVisualDescendants().OfType<ScrollBar>().Single();
+        var point = bar.TranslatePoint(new Point(4, bar.Bounds.Height - 10), dialog)!.Value;
+        Find(dialog, "No").Focus();
+
+        dialog.MouseMove(point);
+        dialog.MouseDown(point, MouseButton.Left);
+        dialog.MouseUp(point, MouseButton.Left);
+
+        message.Offset.Y.ShouldBeGreaterThan(0);
+        Focused(dialog).ShouldBe("No");
     });
 
     [Theory]

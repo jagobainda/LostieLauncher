@@ -1,0 +1,29 @@
+<UserControl x:Class="LostieLauncher.Views.Components.GameCardSkeleton"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="0,0,0,10">
+        <Border Background="{DynamicResource SecondaryBgBrush}" CornerRadius="6" Padding="16">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Grid.Column="0"
+                        Theme="{StaticResource SkeletonBlockStyle}"
+                        Width="110" Height="80" CornerRadius="6"
+                        VerticalAlignment="Center" />
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,16,0" ClipToBounds="True">
+                    <Border Theme="{StaticResource SkeletonBlockStyle}"
+                            Height="18" CornerRadius="3"
+                            Width="180" HorizontalAlignment="Left" />
+                    <Border Theme="{StaticResource SkeletonBlockStyle}"
+                            Height="12" CornerRadius="3"
+                            Width="120" HorizontalAlignment="Left"
+                            Margin="0,8,0,0" />
+                </StackPanel>
+
+                <Border Grid.Column="2"
+                        Theme="{StaticResource SkeletonBlockStyle}"
+                        Width="110" Height="32" CornerRadius="4"
+                        VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
