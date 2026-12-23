@@ -81,10 +81,10 @@
             <partials:HomeView />
         </DataTemplate>
         <DataTemplate DataType="viewmodels:GamesViewModel">
-            <TextBlock Text="GamesView" Foreground="{DynamicResource SecondaryFgBrush}" />
+            <partials:GamesView />
         </DataTemplate>
         <DataTemplate DataType="viewmodels:LibraryViewModel">
-            <TextBlock Text="LibraryView" Foreground="{DynamicResource SecondaryFgBrush}" />
+            <partials:LibraryView />
         </DataTemplate>
         <DataTemplate DataType="viewmodels:FaqsViewModel">
             <partials:FaqsView />

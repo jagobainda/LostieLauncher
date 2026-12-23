@@ -11,6 +11,7 @@ using LostieLauncher.Models;
 using LostieLauncher.Services;
 using LostieLauncher.ViewModels;
 using LostieLauncher.Views;
+using LostieLauncher.Views.Components;
 using LostieLauncher.Views.Dialogs;
 using LostieLauncher.Views.Partials;
 
@@ -191,6 +192,8 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
 
     [Theory]
     [InlineData(typeof(HomeViewModel), typeof(HomeView))]
+    [InlineData(typeof(GamesViewModel), typeof(GamesView))]
+    [InlineData(typeof(LibraryViewModel), typeof(LibraryView))]
     [InlineData(typeof(FaqsViewModel), typeof(FaqsView))]
     [InlineData(typeof(SettingsViewModel), typeof(SettingsView))]
     public Task Content_ForEachMigratedView_ShowsIt(Type viewModelType, Type viewType) => WithWindow((window, viewModel) =>
@@ -199,6 +202,132 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         window.ContentHost.GetVisualDescendants().OfType<UserControl>().First().ShouldBeOfType(viewType);
+    });
+
+    [Fact]
+    public Task Games_WhileLoadingThenEmpty_CanNavigateToLibrary() => WithWindow((window, viewModel) =>
+    {
+        viewModel.NavigateToGamesCommand.Execute(null);
+        var games = viewModel.CurrentViewModel.ShouldBeOfType<GamesViewModel>();
+        games.IsLoading = true;
+        Dispatcher.UIThread.RunJobs();
+        window.ContentHost.GetVisualDescendants().OfType<GameCardSkeleton>().Count(card => card.IsEffectivelyVisible).ShouldBe(5);
+
+        games.IsLoading = false;
+        Dispatcher.UIThread.RunJobs();
+        var button = window.ContentHost.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible);
+        button.Content.ShouldBe(Strings.GamesGoToLibrary);
+        button.Focus();
+        Press(window, Key.Space);
+
+        viewModel.IsLibraryActive.ShouldBeTrue();
+    });
+
+    [Fact]
+    public Task Games_InstalledGameShowsUpdate_TracksProgressAndActions() => WithWindow((window, viewModel) =>
+    {
+        viewModel.NavigateToGamesCommand.Execute(null);
+        var games = viewModel.CurrentViewModel.ShouldBeOfType<GamesViewModel>();
+        var game = new InstalledGameInfo { Nombre = "Test", HasUpdate = true, UpdateVersion = "2.0" };
+        games.InstalledGames = [game];
+        Dispatcher.UIThread.RunJobs();
+
+        var card = window.ContentHost.GetVisualDescendants().OfType<GameCardComponent>().Single();
+        game.IsUpdating = true;
+        game.DownloadStatus = GameDownloadStatus.Downloading;
+        game.DownloadProgressValue = 37;
+        Dispatcher.UIThread.RunJobs();
+
+        card.CardMode.ShouldBe(GameCardMode.Games);
+        card.GameTitle.ShouldBe(game.Nombre);
+        card.UpdateVersion.ShouldBe(game.UpdateVersion);
+        card.IsUpdating.ShouldBeTrue();
+        card.DownloadStatus.ShouldBe(game.DownloadStatus);
+        card.DownloadProgress.ShouldBe(37);
+        card.PlayCommand.ShouldBeSameAs(games.PlayCommand);
+        card.UpdateCommand.ShouldBeSameAs(games.UpdateCommand);
+        card.OpenFolderCommand.ShouldBeSameAs(games.OpenFolderCommand);
+        card.OpenHelpFolderCommand.ShouldBeSameAs(games.OpenHelpFolderCommand);
+        card.SwitchToSpecialVersionCommand.ShouldBeSameAs(games.SwitchToSpecialVersionCommand);
+        card.UninstallCommand.ShouldBeSameAs(games.UninstallCommand);
+    });
+
+    [Fact]
+    public Task Library_EmptyOfflineAfterLoading_ShowsMaintenanceAndRetry() => WithWindow((window, viewModel) =>
+    {
+        viewModel.NavigateToLibraryCommand.Execute(null);
+        var library = viewModel.CurrentViewModel.ShouldBeOfType<LibraryViewModel>();
+        library.IsLoading = true;
+        Dispatcher.UIThread.RunJobs();
+        window.ContentHost.GetVisualDescendants().OfType<GameCardSkeleton>().Count(card => card.IsEffectivelyVisible).ShouldBe(6);
+
+        library.IsOfflineMode = true;
+        library.IsLoading = false;
+        Dispatcher.UIThread.RunJobs();
+
+        var content = window.ContentHost.GetVisualDescendants();
+        var messages = content.OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).Select(text => text.Text);
+        messages.ShouldContain(Strings.HomeContentUnavailable);
+        messages.ShouldContain(Strings.ServerMaintenanceNotificationMessage);
+        messages.ShouldNotContain(Strings.LibraryNoContent);
+        var retry = content.OfType<Button>().Single(button => button.IsEffectivelyVisible);
+        retry.Content.ShouldBe(Strings.BtnRetry);
+        retry.Command.ShouldBeSameAs(library.RetryCommand);
+    });
+
+    [Fact]
+    public Task Library_ClickingCardBackground_FocusesScrollerBeforeListInTabOrder() => WithWindow((window, viewModel) =>
+    {
+        viewModel.NavigateToLibraryCommand.Execute(null);
+        var library = viewModel.CurrentViewModel.ShouldBeOfType<LibraryViewModel>();
+        library.Games = [new GameInfo { Nombre = "Test" }];
+        Dispatcher.UIThread.RunJobs();
+        var card = window.ContentHost.GetVisualDescendants().OfType<GameCardComponent>().Single();
+        var point = card.TranslatePoint(new Point(210, 14), window)!.Value;
+
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+
+        card.FindAncestorOfType<ScrollViewer>()!.IsFocused.ShouldBeTrue();
+        Press(window, Key.Tab);
+        card.FindAncestorOfType<ItemsControl>()!.IsFocused.ShouldBeTrue();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Library_ReinstallRequestedBeforeOrAfterBinding_BringsLastCardIntoView(bool pending) => WithWindow((window, viewModel) =>
+    {
+        viewModel.NavigateToLibraryCommand.Execute(null);
+        var library = viewModel.CurrentViewModel.ShouldBeOfType<LibraryViewModel>();
+        library.Games = [.. Enumerable.Range(1, 15).Select(index => new GameInfo { Nombre = $"Game {index}" })];
+        library.IsContentStale = true;
+        Dispatcher.UIThread.RunJobs();
+        var view = window.ContentHost.GetVisualDescendants().OfType<LibraryView>().Single();
+        var scroll = view.GetVisualDescendants().OfType<ScrollViewer>().Single(scroll => scroll.IsEffectivelyVisible);
+        scroll.Offset.Y.ShouldBe(0);
+        if (pending) view.DataContext = null;
+        _contentService.IsServerActionBlockedAsync().Returns(_ =>
+        {
+            if (pending) view.DataContext = library;
+            return false;
+        });
+
+        var last = library.Games.Last();
+        library.ReinstallAsync(new GameDownloadArgs(last.GameId, last.Version, last.RutaRelativa)).IsCompletedSuccessfully.ShouldBeTrue();
+        Dispatcher.UIThread.RunJobs();
+
+        var card = view.GetVisualDescendants().OfType<GameCardComponent>().Last();
+        card.GameId.ShouldBe(last.GameId);
+        card.CardMode.ShouldBe(GameCardMode.Library);
+        card.DownloadCommand.ShouldBeSameAs(library.StartDownloadCommand);
+        card.LibraryUpdateCommand.ShouldBeSameAs(library.StartUpdateCommand);
+        card.PauseDownloadCommand.ShouldBeSameAs(library.PauseDownloadCommand);
+        card.CancelDownloadCommand.ShouldBeSameAs(library.CancelDownloadCommand);
+        view.GetVisualDescendants().OfType<ContentStatusBanner>().Single().IsOutOfDateWarningVisible.ShouldBeTrue();
+        scroll.Offset.Y.ShouldBeGreaterThan(0);
+        card.TranslatePoint(new Point(0, card.Bounds.Height), scroll)!.Value.Y.ShouldBeLessThanOrEqualTo(scroll.Bounds.Height + 1);
     });
 
     [Theory]

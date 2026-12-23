@@ -105,6 +105,40 @@ public class SynchronousDialogTests(AvaloniaApplicationFixture fixture)
         owner.Close();
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ShowAndWait_WhenDownloadEnds_DismissesConfirmationBeforeAnyError(bool downloadFailed) => fixture.Dispatch(() =>
+    {
+        using var dismissal = new CancellationTokenSource();
+        var owner = ShowOwner();
+        var confirmation = new Window();
+        var closed = false;
+        var dismissed = false;
+        var errorOwner = (WindowBase?)null;
+        confirmation.Closed += (_, _) => closed = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            dismissal.Cancel();
+            dismissed = closed && !confirmation.IsVisible;
+            if (!downloadFailed) return;
+
+            var error = new Window();
+            Dispatcher.UIThread.Post(() =>
+            {
+                errorOwner = error.Owner;
+                error.Close();
+            });
+            error.ShowAndWait(owner);
+        });
+
+        confirmation.ShowAndWait(owner, dismissal.Token);
+
+        owner.Close();
+        dismissed.ShouldBeTrue();
+        if (downloadFailed) errorOwner.ShouldBe(owner);
+    });
+
     [Fact]
     public Task ShowAndWait_WithAnotherDialogOpen_IsOwnedByItAndOutlivesItsCancellation() => fixture.Dispatch(() =>
     {

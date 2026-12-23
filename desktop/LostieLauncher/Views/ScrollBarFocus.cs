@@ -14,6 +14,6 @@ internal static class ScrollBarFocus
         if (e.NavigationMethod != NavigationMethod.Pointer) return;
 
         if (e.NewFocusedElement is ScrollViewer scroller && scroller.GetVisualDescendants().OfType<ScrollBar>().Any(bar => bar.IsPointerOver)) e.TryCancel();
-        else if (e.NewFocusedElement is ItemsControl { Parent: ScrollViewer list }) e.TrySetNewFocusedElement(list);
+        else if (e.NewFocusedElement is ItemsControl items and not SelectingItemsControl && items.FindAncestorOfType<ScrollViewer>() is { } list) e.TrySetNewFocusedElement(list);
     }
 }

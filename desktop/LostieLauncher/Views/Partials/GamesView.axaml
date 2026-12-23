@@ -1,17 +1,15 @@
 <UserControl x:Class="LostieLauncher.Views.Partials.GamesView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
              xmlns:components="clr-namespace:LostieLauncher.Views.Components"
              xmlns:models="clr-namespace:LostieLauncher.Models"
-             xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
-             d:DataContext="{d:DesignInstance Type=viewmodels:GamesViewModel}"
-             mc:Ignorable="d">
+             xmlns:controls="clr-namespace:LostieLauncher.Controls"
+             x:DataType="viewmodels:GamesViewModel"
+             UseLayoutRounding="False">
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                      IsVisible="{Binding IsLoading}">
             <StackPanel Margin="20">
                 <components:GameCardSkeleton />
                 <components:GameCardSkeleton />
@@ -21,33 +19,33 @@
             </StackPanel>
         </ScrollViewer>
 
-        <Grid Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}"
+        <Grid IsVisible="{Binding IsEmpty}"
               VerticalAlignment="Center" HorizontalAlignment="Center">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <iconPacks:PackIconMaterial Kind="GamepadVariantOutline"
-                                           Width="48" Height="48"
-                                           HorizontalAlignment="Center"
-                                           Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                <controls:LauncherIcon Kind="GamepadVariantOutline"
+                                       Width="48" Height="48"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" />
                 <TextBlock Text="{Binding Strings.GamesNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                            Foreground="{DynamicResource SecondaryFgDimBrush}"
                            FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,12" />
                 <Button Content="{Binding Strings.GamesGoToLibrary, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                         Command="{Binding NavigateToLibraryCommand}"
-                        Style="{StaticResource AccentButtonStyle}"
+                        Theme="{StaticResource AccentButtonStyle}"
                         HorizontalAlignment="Center"
                         Padding="20,8" />
             </StackPanel>
         </Grid>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding IsListVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <ItemsControl ItemsSource="{Binding InstalledGames}" Margin="20">
+                      IsVisible="{Binding IsListVisible}">
+            <ItemsControl ItemsSource="{Binding InstalledGames}" Focusable="True" Margin="20">
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type models:InstalledGameInfo}">
+                    <DataTemplate DataType="models:InstalledGameInfo">
                         <components:GameCardComponent
                             CardMode="Games"
                             GameTitle="{Binding Nombre}"
-                            GameLogo="{Binding Logo, Converter={StaticResource CdnLogoToImageSourceConverter}}"
+                            GameLogo="{Binding Logo}"
                             InstalledVersion="{Binding InstalledVersion}"
                             HasUpdate="{Binding HasUpdate}"
                             UpdateVersion="{Binding UpdateVersion}"
@@ -64,12 +62,12 @@
                             Tipo="{Binding Tipo}"
                             IsSpecialVersion="{Binding IsSpecialVersion}"
                             CanSwitchSpecialVersion="{Binding CanSwitchSpecialVersion}"
-                            PlayCommand="{Binding DataContext.PlayCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            UpdateCommand="{Binding DataContext.UpdateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            OpenFolderCommand="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            OpenHelpFolderCommand="{Binding DataContext.OpenHelpFolderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            SwitchToSpecialVersionCommand="{Binding DataContext.SwitchToSpecialVersionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            UninstallCommand="{Binding DataContext.UninstallCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                            PlayCommand="{Binding $parent[ItemsControl].((viewmodels:GamesViewModel)DataContext).PlayCommand}"
+                            UpdateCommand="{Binding $parent[ItemsControl].((viewmodels:GamesViewModel)DataContext).UpdateCommand}"
+                            OpenFolderCommand="{Binding $parent[ItemsControl].((viewmodels:GamesViewModel)DataContext).OpenFolderCommand}"
+                            OpenHelpFolderCommand="{Binding $parent[ItemsControl].((viewmodels:GamesViewModel)DataContext).OpenHelpFolderCommand}"
+                            SwitchToSpecialVersionCommand="{Binding $parent[ItemsControl].((viewmodels:GamesViewModel)DataContext).SwitchToSpecialVersionCommand}"
+                            UninstallCommand="{Binding $parent[ItemsControl].((viewmodels:GamesViewModel)DataContext).UninstallCommand}" />
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

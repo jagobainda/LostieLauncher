@@ -21,7 +21,11 @@ internal static class SynchronousDialog
         var ownerHandle = visibleOwner?.TryGetPlatformHandle()?.Handle ?? 0;
         bool? keepOwnerDisabled = null;
         var frame = new DispatcherFrame();
-        using var registration = cancellationToken.Register(() => frame.Continue = false);
+        using var registration = cancellationToken.Register(() =>
+        {
+            frame.Continue = false;
+            if (Dispatcher.UIThread.CheckAccess() && _openDialog == dialog && dialog.IsVisible) CloseDialog();
+        });
 
         dialog.EnableSystemMenu();
         dialog.EnableArrowNavigation();
@@ -53,13 +57,18 @@ internal static class SynchronousDialog
         }
         finally
         {
-            _openDialog = previousDialog;
-            dialog.Close();
+            if (_openDialog == dialog) CloseDialog();
         }
 
-        if (keepOwnerDisabled == true) EnableWindow(ownerHandle, false);
-        if (nextForegroundWindow is { } window) SetForegroundWindow(window);
-        if (visibleOwner is { IsActive: true }) ownerFocus?.Focus();
+        void CloseDialog()
+        {
+            _openDialog = previousDialog;
+            dialog.Close();
+
+            if (keepOwnerDisabled == true) EnableWindow(ownerHandle, false);
+            if (nextForegroundWindow is { } window) SetForegroundWindow(window);
+            if (visibleOwner is { IsActive: true }) ownerFocus?.Focus();
+        }
     }
 
     private static Window? FindVisibleOwner(Window? owner)

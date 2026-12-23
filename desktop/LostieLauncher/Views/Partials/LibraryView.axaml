@@ -1,17 +1,15 @@
 <UserControl x:Class="LostieLauncher.Views.Partials.LibraryView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
              xmlns:components="clr-namespace:LostieLauncher.Views.Components"
              xmlns:models="clr-namespace:LostieLauncher.Models"
-             xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
-             d:DataContext="{d:DesignInstance Type=viewmodels:LibraryViewModel}"
-             mc:Ignorable="d">
+             xmlns:controls="clr-namespace:LostieLauncher.Controls"
+             x:DataType="viewmodels:LibraryViewModel"
+             UseLayoutRounding="False">
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                      IsVisible="{Binding IsLoading}">
             <StackPanel Margin="20">
                 <components:GameCardSkeleton />
                 <components:GameCardSkeleton />
@@ -22,29 +20,29 @@
             </StackPanel>
         </ScrollViewer>
 
-        <Grid Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}"
+        <Grid IsVisible="{Binding IsEmpty}"
               VerticalAlignment="Center" HorizontalAlignment="Center">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
-                <iconPacks:PackIconMaterial Kind="CloudOffOutline"
-                                           Width="48" Height="48"
-                                           HorizontalAlignment="Center"
-                                           Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                <controls:LauncherIcon Kind="CloudOffOutline"
+                                       Width="48" Height="48"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" />
                 <TextBlock Text="{Binding Strings.LibraryNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                            Foreground="{DynamicResource SecondaryFgDimBrush}"
                            FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0"
-                           Visibility="{Binding IsEmptyUnavailable, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                           IsVisible="{Binding !IsEmptyUnavailable}" />
                 <TextBlock Text="{Binding Strings.HomeContentUnavailable, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                            Foreground="{DynamicResource SecondaryFgDimBrush}"
                            FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0"
-                           Visibility="{Binding IsEmptyUnavailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                           IsVisible="{Binding IsEmptyUnavailable}" />
                 <TextBlock Text="{Binding Strings.ServerMaintenanceNotificationMessage, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                            Foreground="{DynamicResource SecondaryFgDimBrush}"
                            FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
                            HorizontalAlignment="Center" Margin="0,8,0,0"
-                           Visibility="{Binding IsOfflineMode, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                           IsVisible="{Binding IsOfflineMode}" />
                 <Button Content="{Binding Strings.BtnRetry, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                         Command="{Binding RetryCommand}"
-                        Style="{StaticResource AccentButtonStyle}"
+                        Theme="{StaticResource AccentButtonStyle}"
                         HorizontalAlignment="Center"
                         Margin="0,16,0,0"
                         Padding="20,8" />
@@ -52,18 +50,18 @@
         </Grid>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding IsListVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                      IsVisible="{Binding IsListVisible}">
             <StackPanel Margin="20">
                 <components:ContentStatusBanner IsOfflineMode="{Binding IsOfflineMode}"
                                                 IsOutOfDateWarningVisible="{Binding IsOutOfDateWarningVisible}" />
-                <ItemsControl x:Name="GamesItemsControl" ItemsSource="{Binding Games}">
+                <ItemsControl x:Name="GamesItemsControl" ItemsSource="{Binding Games}" Focusable="True">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type models:GameInfo}">
+                        <DataTemplate DataType="models:GameInfo">
                             <components:GameCardComponent
                                 CardMode="Library"
                                 GameId="{Binding GameId}"
                                 GameTitle="{Binding Nombre}"
-                                GameLogo="{Binding Logo, Converter={StaticResource CdnLogoToImageSourceConverter}}"
+                                GameLogo="{Binding Logo}"
                                 GameSize="{Binding PesoFormateado}"
                                 LatestVersion="{Binding Version}"
                                 RutaRelativa="{Binding RutaRelativa}"
@@ -72,10 +70,10 @@
                                 DownloadProgress="{Binding DownloadProgressValue}"
                                 DownloadSpeedText="{Binding DownloadSpeedText}"
                                 DownloadRemainingText="{Binding DownloadRemainingText}"
-                                DownloadCommand="{Binding DataContext.StartDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                LibraryUpdateCommand="{Binding DataContext.StartUpdateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                PauseDownloadCommand="{Binding DataContext.PauseDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CancelDownloadCommand="{Binding DataContext.CancelDownloadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                DownloadCommand="{Binding $parent[ItemsControl].((viewmodels:LibraryViewModel)DataContext).StartDownloadCommand}"
+                                LibraryUpdateCommand="{Binding $parent[ItemsControl].((viewmodels:LibraryViewModel)DataContext).StartUpdateCommand}"
+                                PauseDownloadCommand="{Binding $parent[ItemsControl].((viewmodels:LibraryViewModel)DataContext).PauseDownloadCommand}"
+                                CancelDownloadCommand="{Binding $parent[ItemsControl].((viewmodels:LibraryViewModel)DataContext).CancelDownloadCommand}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
