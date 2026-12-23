@@ -22,7 +22,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     [InlineData("Nueva web 🎮 y más", 15, FontWeight.SemiBold, 144.29667)]
     [InlineData("Nueva web 🎮 y más", 13, FontWeight.Normal, 122.26333)]
     [InlineData("Nueva web ☀\uFE0E y más", 15, FontWeight.SemiBold, 144.29667)]
-    public Task Text_HasTheWidthOfWpf(string text, double size, FontWeight weight, double width) => fixture.Dispatch(() =>
+    public Task Text_WithEachSizeAndWeight_HasTheExpectedWidth(string text, double size, FontWeight weight, double width) => fixture.Dispatch(() =>
     {
         var simple = Create(size, weight);
         simple.Text = text;
@@ -39,7 +39,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task Text_WhenItWraps_AsksForTheWidthOfItsLongestLineAsInWpf() => fixture.Dispatch(() =>
+    public Task Text_WhenItWraps_AsksForTheWidthOfItsLongestLine() => fixture.Dispatch(() =>
     {
         var block = Create(12, FontWeight.Normal);
         block.Text = "Los servidores estarán parados unas horas durante la noche del domingo; las descargas en curso se podrán reanudar después.";
@@ -50,7 +50,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task Text_WhenItsWidthChanges_KeepsTheWidthOfWpf() => fixture.Dispatch(() =>
+    public Task Text_WhenTheAvailableWidthChanges_KeepsTheWidthOfItsLines() => fixture.Dispatch(() =>
     {
         var block = Create(13, FontWeight.Normal);
         block.Text = $"{Phrase} {Url}";
@@ -61,7 +61,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task Text_WithEmojiInSemiBold_BreaksItsLinesLikeWpfAtEveryWidth() => fixture.Dispatch(() =>
+    public Task Text_WithEmojiInSemiBold_BreaksItsLinesBetweenWordsAtEveryWidth() => fixture.Dispatch(() =>
     {
         var block = Create(15, FontWeight.SemiBold);
         block.Text = "desde la web 🎮 y cuéntanos";
@@ -96,7 +96,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     [InlineData("한국어")]
     [InlineData("★ ♥ ✓ →")]
     [InlineData("မြန်မာ")]
-    public Task Text_WithCharactersOfOtherFonts_KeepsTheHeightOfWpf(string text) => fixture.Dispatch(() =>
+    public Task Text_WithCharactersOfOtherFonts_KeepsTheLineHeightOfItsFont(string text) => fixture.Dispatch(() =>
     {
         var block = Create(13, FontWeight.Normal);
         block.Text = text;
@@ -112,7 +112,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task FontFamily_WhenItChanges_KeepsTheHeightOfWpf() => fixture.Dispatch(() =>
+    public Task FontFamily_WhenItChanges_UpdatesTheHeight() => fixture.Dispatch(() =>
     {
         var block = Create(14, FontWeight.Normal);
         block.Text = "Texto";
@@ -127,7 +127,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task FontFamily_WhenSetAfterTheSize_HasTheHeightOfWpf() => fixture.Dispatch(() =>
+    public Task FontFamily_WhenSetBeforeOrAfterTheSize_HasTheSameHeight() => fixture.Dispatch(() =>
     {
         var sizeFirst = new WrappingTextBlock { Text = "Texto", FontSize = 14, FontFamily = new FontFamily("Consolas"), UseLayoutRounding = false };
         var familyFirst = new WrappingTextBlock { Text = "Texto", FontFamily = new FontFamily("Consolas"), FontSize = 14, UseLayoutRounding = false };
@@ -138,7 +138,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task Font_WhenInherited_HasTheHeightOfWpf() => fixture.Dispatch(() =>
+    public Task Font_WhenInherited_HasTheHeightOfTheInheritedFont() => fixture.Dispatch(() =>
     {
         var block = new WrappingTextBlock { Text = "Texto", UseLayoutRounding = false };
         var parent = new StackPanel { Children = { block } };

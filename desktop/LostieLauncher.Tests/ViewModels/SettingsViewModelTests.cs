@@ -8,7 +8,7 @@ using LostieLauncher.ViewModels;
 namespace LostieLauncher.Tests.ViewModels;
 
 [Collection(AvaloniaCollection.Name)]
-public class SettingsViewModelTests
+public class SettingsViewModelTests(AvaloniaApplicationFixture fixture)
 {
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
@@ -18,8 +18,6 @@ public class SettingsViewModelTests
     private readonly IDownloadLocationNotifier _downloadLocationNotifier = Substitute.For<IDownloadLocationNotifier>();
     private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
     private readonly IFolderPicker _folderPicker = Substitute.For<IFolderPicker>();
-
-    public SettingsViewModelTests(AvaloniaApplicationFixture _) { }
 
     private SettingsViewModel CreateSut(AppSettings? initial = null, bool startupEnabled = false)
     {
@@ -33,7 +31,7 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public void Constructor_LoadsValuesFromSettingsService()
+    public Task Constructor_LoadsValuesFromSettingsService() => fixture.Dispatch(() =>
     {
         var stored = new AppSettings
         {
@@ -52,7 +50,7 @@ public class SettingsViewModelTests
         vm.AutoUpdate.ShouldBeTrue();
         vm.DownloadDirectory.ShouldBe(@"C:\games");
         vm.StartWithWindows.ShouldBeTrue();
-    }
+    });
 
     [Fact]
     public void Constructor_EnsuresGamesRootDirectoryExists()
@@ -112,7 +110,7 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public void Theme_WhenTheNewThemeCannotBeLoaded_RevertsToTheDefaultTheme()
+    public Task Theme_WhenTheNewThemeCannotBeLoaded_RevertsToTheDefaultTheme() => fixture.Dispatch(() =>
     {
         var vm = CreateSut(new AppSettings { Theme = AppTheme.Empoleon });
 
@@ -123,7 +121,7 @@ public class SettingsViewModelTests
             .ToList();
         themes.ShouldHaveSingleItem().Source.ShouldBe(new Uri($"avares://LostieLauncher/Themes/{AppSettings.DefaultTheme}.axaml"));
         Application.Current.Resources.TryGetResource("PrimaryBgColor", null, out _).ShouldBeTrue();
-    }
+    });
 
     [Fact]
     public void Language_WhenChanged_PersistsSettings()

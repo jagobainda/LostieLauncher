@@ -42,7 +42,7 @@ public class ArrowNavigationTests(AvaloniaApplicationFixture fixture)
     [InlineData(Key.End, RawInputModifiers.Control, true)]
     [InlineData(Key.End, RawInputModifiers.Control | RawInputModifiers.Shift, true)]
     [InlineData(Key.End, RawInputModifiers.None, false)]
-    public Task End_InsideAScrollViewer_OnlyScrollsWithControlAsInWpf(Key key, RawInputModifiers modifiers, bool scrolls) => fixture.Dispatch(() =>
+    public Task End_InsideAScrollViewer_OnlyScrollsWithControl(Key key, RawInputModifiers modifiers, bool scrolls) => fixture.Dispatch(() =>
     {
         var button = new Button { Height = 30 };
         var scroller = new ScrollViewer { Content = new StackPanel { Children = { button, new Border { Height = 600 } } } };

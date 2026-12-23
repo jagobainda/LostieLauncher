@@ -208,7 +208,7 @@ public class LinkTextBlockTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task ToolTip_WhenThePointerStaysNearTheLink_KeepsOpenAsInWpf() => fixture.Dispatch(() =>
+    public Task ToolTip_WhenThePointerStaysNearTheLink_KeepsOpen() => fixture.Dispatch(() =>
     {
         var (window, text) = Show("Before ", LongLink, " after");
         var link = text.Links.Single();
@@ -404,6 +404,7 @@ public class LinkTextBlockTests(AvaloniaApplicationFixture fixture)
 
         for (var i = 0; i < 200 && !done(); i++)
         {
+            window.InvalidateVisual();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Thread.Sleep(5);
             Dispatcher.UIThread.RunJobs();

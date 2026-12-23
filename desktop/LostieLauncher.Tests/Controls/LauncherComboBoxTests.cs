@@ -25,7 +25,7 @@ public class LauncherComboBoxTests(AvaloniaApplicationFixture fixture)
     [InlineData(Key.Left, RawInputModifiers.None, 0, false)]
     [InlineData(Key.End, RawInputModifiers.None, 3, false)]
     [InlineData(Key.Home, RawInputModifiers.None, 0, false)]
-    public Task ClosedList_WhenAKeyIsPressed_BehavesAsInWpf(Key key, RawInputModifiers modifiers, int expectedIndex, bool expectedOpen) => fixture.Dispatch(() =>
+    public Task ClosedList_WhenAKeyIsPressed_SelectsOrOpensWithItsKeys(Key key, RawInputModifiers modifiers, int expectedIndex, bool expectedOpen) => fixture.Dispatch(() =>
     {
         var (window, comboBox) = ShowComboBox(selectedIndex: 1);
 
@@ -57,7 +57,7 @@ public class LauncherComboBoxTests(AvaloniaApplicationFixture fixture)
     [InlineData(Key.Space, RawInputModifiers.None, 1, true)]
     [InlineData(Key.Left, RawInputModifiers.None, 1, true)]
     [InlineData(Key.Home, RawInputModifiers.None, 1, true)]
-    public Task OpenList_WithAnotherItemFocused_BehavesAsInWpf(Key key, RawInputModifiers modifiers, int expectedIndex, bool expectedOpen) => fixture.Dispatch(() =>
+    public Task OpenList_WithAnotherItemFocused_AcceptsCancelsOrStaysOpenWithEachKey(Key key, RawInputModifiers modifiers, int expectedIndex, bool expectedOpen) => fixture.Dispatch(() =>
     {
         var (window, comboBox) = ShowComboBox(selectedIndex: 1);
         Open(comboBox, focusedIndex: 2);
@@ -169,7 +169,7 @@ public class LauncherComboBoxTests(AvaloniaApplicationFixture fixture)
     [InlineData(2, 2)]
     [InlineData(5, 4)]
     [InlineData(9, 4)]
-    public Task LongList_WhenOpened_PlacesTheSelectedItemFirstAsInWpf(int selectedIndex, int expectedFirst) => WithLongList(selectedIndex, (_, comboBox) =>
+    public Task LongList_WhenOpened_ScrollsTheSelectedItemToTheTop(int selectedIndex, int expectedFirst) => WithLongList(selectedIndex, (_, comboBox) =>
         FirstVisible(comboBox).ShouldBe(expectedFirst));
 
     [Theory]
@@ -181,7 +181,7 @@ public class LauncherComboBoxTests(AvaloniaApplicationFixture fixture)
     [InlineData("PageDown,Down,PageUp", 1, 1)]
     [InlineData("End,Up", 8, 4)]
     [InlineData("End,Home", 0, 0)]
-    public Task LongList_WhenKeysArePressed_MovesAndScrollsByItemsAsInWpf(string keys, int expectedFocused, int expectedFirst) => WithLongList(selectedIndex: 0, (window, comboBox) =>
+    public Task LongList_WhenKeysArePressed_MovesAndScrollsByItems(string keys, int expectedFocused, int expectedFirst) => WithLongList(selectedIndex: 0, (window, comboBox) =>
     {
         foreach (var key in keys.Split(',').Select(Enum.Parse<Key>)) Press(window, key);
         Dispatcher.UIThread.RunJobs();
@@ -208,7 +208,7 @@ public class LauncherComboBoxTests(AvaloniaApplicationFixture fixture)
     [InlineData("S,Y", 7)]
     [InlineData("S,S", 7)]
     [InlineData("X", 0)]
-    public Task Typing_WithTheListClosed_SelectsTheItemAsInWpf(string typed, int expected) => fixture.Dispatch(() =>
+    public Task Typing_WithTheListClosed_SelectsTheMatchingItem(string typed, int expected) => fixture.Dispatch(() =>
     {
         var (window, comboBox) = ShowComboBox(selectedIndex: 0, Enum.GetNames<AppTheme>());
 

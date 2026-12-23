@@ -13,7 +13,7 @@ public class ComponentAppearanceTests(AvaloniaApplicationFixture fixture)
 {
     public static readonly TheoryData<AppTheme> Themes = [.. Enum.GetValues<AppTheme>()];
 
-    public static readonly TheoryData<Type, double> WpfHeights = new()
+    public static readonly TheoryData<Type, double> ExpectedHeights = new()
     {
         { typeof(NewsCardComponent), 146.45 },
         { typeof(FaqCardComponent), 158.78 },
@@ -29,7 +29,7 @@ public class ComponentAppearanceTests(AvaloniaApplicationFixture fixture)
     {
         TestData.SettingsViewModel();
         var components = new StackPanel();
-        components.Children.AddRange(WpfHeights.Select(row => Create(row.Data.Item1)));
+        components.Children.AddRange(ExpectedHeights.Select(row => Create(row.Data.Item1)));
         components.Children.Add(new ContentStatusBanner { IsOfflineMode = true, IsOutOfDateWarningVisible = true });
         var window = ThemedWindow.Create(components, theme);
         window.Show();
@@ -55,8 +55,8 @@ public class ComponentAppearanceTests(AvaloniaApplicationFixture fixture)
     });
 
     [Theory]
-    [MemberData(nameof(WpfHeights))]
-    public Task Component_HasTheHeightOfWpf(Type type, double height) => fixture.Dispatch(() =>
+    [MemberData(nameof(ExpectedHeights))]
+    public Task Component_WithItsContent_HasTheExpectedHeight(Type type, double height) => fixture.Dispatch(() =>
     {
         TestData.SettingsViewModel();
         var component = Create(type);
@@ -68,11 +68,11 @@ public class ComponentAppearanceTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task Components_WithTextThatWraps_BreakItsLinesLikeWpf() => fixture.Dispatch(() =>
+    public Task Components_WithTextThatWraps_UseWrappingTextBlocks() => fixture.Dispatch(() =>
     {
         TestData.SettingsViewModel();
         var components = new StackPanel();
-        components.Children.AddRange(WpfHeights.Select(row => Create(row.Data.Item1)));
+        components.Children.AddRange(ExpectedHeights.Select(row => Create(row.Data.Item1)));
         components.Children.Add(new ContentStatusBanner { IsOfflineMode = true, IsOutOfDateWarningVisible = true });
         var window = ThemedWindow.Create(components, AppTheme.Volcarona);
         window.Show();
@@ -115,7 +115,7 @@ public class ComponentAppearanceTests(AvaloniaApplicationFixture fixture)
         window.Close();
     });
 
-    private static Control Create(Type type)
+    internal static Control Create(Type type)
     {
         var component = (Control)Activator.CreateInstance(type)!;
         switch (component)

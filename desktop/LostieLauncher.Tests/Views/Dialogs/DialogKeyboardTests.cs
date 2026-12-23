@@ -47,7 +47,7 @@ public class DialogKeyboardTests(AvaloniaApplicationFixture fixture)
     [InlineData("Welcome", "Cerrar", Key.Down, "ComboBox")]
     [InlineData("Welcome", "ContinueButton", Key.Left, "ContinueButton")]
     [InlineData("Welcome", "ContinueButton", Key.Down, "Cerrar")]
-    public Task Arrow_FromEachControl_MovesTheFocusAsInWpf(string kind, string from, Key key, string to) => WithDialog(kind, dialog =>
+    public Task Arrow_FromEachControl_MovesTheFocusToTheExpectedControl(string kind, string from, Key key, string to) => WithDialog(kind, dialog =>
     {
         (Reach(), Reach(RawInputModifiers.Control), Reach(RawInputModifiers.Shift), Reach(RawInputModifiers.Alt)).ShouldBe((to, to, to, from));
 

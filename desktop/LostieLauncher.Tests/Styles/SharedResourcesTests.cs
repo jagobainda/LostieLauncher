@@ -98,8 +98,6 @@ public class SharedResourcesTests(AvaloniaApplicationFixture fixture)
     });
 
     [Theory]
-    [InlineData("BooleanToVisibilityConverter", typeof(BoolToVisibilityConverter))]
-    [InlineData("InverseBooleanToVisibilityConverter", typeof(BoolToVisibilityConverter))]
     [InlineData("StringToVisibilityConverter", typeof(StringToVisibilityConverter))]
     [InlineData("EnumDescriptionConverter", typeof(EnumDescriptionConverter))]
     public Task ApplicationResources_WhenAConverterIsRequested_ResolveIt(string key, Type converterType) => fixture.Dispatch(() =>
@@ -108,14 +106,6 @@ public class SharedResourcesTests(AvaloniaApplicationFixture fixture)
 
         found.ShouldBeTrue();
         converter.ShouldBeOfType(converterType);
-    });
-
-    [Fact]
-    public Task ApplicationResources_InverseBooleanToVisibilityConverter_IsInverted() => fixture.Dispatch(() =>
-    {
-        Application.Current!.TryGetResource("InverseBooleanToVisibilityConverter", null, out var converter);
-
-        converter.ShouldBeOfType<BoolToVisibilityConverter>().Invert.ShouldBeTrue();
     });
 
     [Fact]

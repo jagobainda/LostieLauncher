@@ -16,6 +16,6 @@ public class LauncherProgressBarTests
     [InlineData(-120, 3.48, 576)]
     [InlineData(-120, 4.48, -120)]
     [InlineData(576, 0, -120)]
-    public void GlowOffset_LikeTheWpfProgressBar_SweepsAt200PixelsPerSecondAndPausesOneSecond(double from, double seconds, double offset) =>
+    public void GlowOffset_FromEachStart_SweepsAt200PixelsPerSecondAndPausesOneSecond(double from, double seconds, double offset) =>
         LauncherProgressBar.GlowOffset(456, 120, from, TimeSpan.FromSeconds(seconds)).ShouldBe(offset, 1e-6);
 }

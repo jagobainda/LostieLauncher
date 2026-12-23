@@ -16,7 +16,7 @@ namespace LostieLauncher.Tests.Views;
 public class ScrollBarFocusTests(AvaloniaApplicationFixture fixture)
 {
     [Fact]
-    public Task Press_OnTheContentOfAScrollViewer_MovesTheFocusToItAsInWpf() => WithScroller(() => new TextBlock { Text = "Text" }, (window, scroller, button, text) =>
+    public Task Press_OnTheContentOfAScrollViewer_MovesTheFocusToIt() => WithScroller(() => new TextBlock { Text = "Text" }, (window, scroller, button, text) =>
     {
         Click(window, text);
 
@@ -28,7 +28,7 @@ public class ScrollBarFocusTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task Press_OnAListInsideAScrollViewer_FocusesTheScrollViewerAsInWpf() => fixture.Dispatch(() =>
+    public Task Press_OnAListInsideAScrollViewer_FocusesTheScrollViewer() => fixture.Dispatch(() =>
     {
         TestData.SettingsViewModel();
         var card = new Border { Height = 50, Background = Brushes.Gray };

@@ -6,7 +6,6 @@
 	<Nullable>enable</Nullable>
 	<ImplicitUsings>enable</ImplicitUsings>
 	<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-	<DefaultItemExcludes>$(DefaultItemExcludes);_wpf-legacy\**</DefaultItemExcludes>
 
 	<VersionPrefix>0.9.3</VersionPrefix>
 	<VersionSuffix></VersionSuffix>

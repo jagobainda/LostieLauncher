@@ -4,9 +4,6 @@
 # monorepo baseline in ../.editorconfig (charset, CRLF, indentation, final
 # newline) and adds the C#, XAML and MSBuild rules that `dotnet format`
 # enforces as a CI gate.
-#
-# ⚠ This file is authoritative for the WPF project. Do not move these rules back
-# to the repository root: the Android side has its own conventions.
 
 # ── C# ──────────────────────────────────────────────────────────────────────
 [*.cs]

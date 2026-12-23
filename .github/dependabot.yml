@@ -15,6 +15,11 @@ updates:
                   - "Microsoft.Extensions.*"
               update-types:
                   - major
+          avalonia-major:
+              patterns:
+                  - "Avalonia*"
+              update-types:
+                  - major
       ignore:
           - dependency-name: Velopack
 

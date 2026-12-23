@@ -19,7 +19,7 @@ public class LauncherCheckBoxTests(AvaloniaApplicationFixture fixture)
     [InlineData(Key.OemMinus, true, false)]
     [InlineData(Key.OemMinus, false, false)]
     [InlineData(Key.Subtract, true, false)]
-    public Task KeyPress_WhenFocused_ChangesTheStateAsInWpf(Key key, bool isChecked, bool expected) => fixture.Dispatch(() =>
+    public Task KeyPress_WhenFocused_TogglesWithSpaceAndSetsTheStateWithPlusAndMinus(Key key, bool isChecked, bool expected) => fixture.Dispatch(() =>
     {
         var checkBox = new LauncherCheckBox { IsChecked = isChecked };
         var window = new Window { Content = checkBox };

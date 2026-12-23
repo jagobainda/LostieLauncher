@@ -15,8 +15,6 @@
                 <ResourceInclude Source="/Styles/Icons.axaml" />
             </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ToolTipContentMaxWidth">Infinity</x:Double>
-            <converters:BoolToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
-            <converters:BoolToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" Invert="True" />
             <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
             <converters:EnumDescriptionConverter x:Key="EnumDescriptionConverter" />
         </ResourceDictionary>

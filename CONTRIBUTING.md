@@ -10,10 +10,10 @@ must meet to be merged into the project.
 LostieLauncher is a **monorepo** holding two applications that share a product
 but not a stack:
 
-| Side                   | Stack                     | Status                  |
-| ---------------------- | ------------------------- | ----------------------- |
-| [`desktop/`](desktop/) | WPF · .NET 11 · C# · MVVM | Shipping                |
-| [`android/`](android/) | Kotlin · Compose · MVVM   | In development          |
+| Side                   | Stack                          | Status                  |
+| ---------------------- | ------------------------------ | ----------------------- |
+| [`desktop/`](desktop/) | Avalonia · .NET 11 · C# · MVVM | Shipping                |
+| [`android/`](android/) | Kotlin · Compose · MVVM        | In development          |
 
 Before you start, review the [product overview](README.md), then follow the
 setup instructions for your platform below.
@@ -95,8 +95,9 @@ and platform-specific architecture, UI, localization and test rules.
 | Downloads and game launch | [Desktop architecture](desktop/.agents/architecture.md) | [Android game operations](android/.agents/game-runtime.md) |
 | Tests | [Desktop testing](desktop/.agents/testing.md) | [Android testing](android/.agents/testing.md) |
 
-Desktop uses CommunityToolkit.Mvvm, Microsoft dependency injection and named
-HTTP clients, SharpCompress for extraction, and Velopack for launcher updates.
+Desktop uses Avalonia with its Fluent base theme, CommunityToolkit.Mvvm,
+Microsoft dependency injection and named HTTP clients, SharpCompress for
+extraction, and Velopack for launcher updates.
 Android uses Compose and Material 3, Hilt, OkHttp/Retrofit, Coil, DataStore for
 settings, Room and WorkManager for downloads, and a shared JSON game registry.
 Android's five top-level sections use `NavigationStore` without a navigation
@@ -209,14 +210,17 @@ MockK, Kotest assertions and Turbine. See the
 and platform boundaries.
 
 Desktop tests live in `desktop/LostieLauncher.Tests/`, whose folder structure
-mirrors the production project (`Services/`, `ViewModels/`, `Utils/`, `Models/`,
-`Helpers/`) so you can easily locate the matching test.
+mirrors the production project (`Views/`, `ViewModels/`, `Services/`, `Utils/`,
+`Models/` and so on) so you can easily locate the matching test. Shared test
+helpers live in `Helpers/`.
 
 Test stack:
 
 - **[xUnit v3](https://xunit.net/)** — test framework.
 - **[NSubstitute](https://nsubstitute.github.io/)** — test doubles (mocks).
 - **[Shouldly](https://docs.shouldly.org/)** — readable assertions.
+- **[Avalonia Headless](https://docs.avaloniaui.net/docs/testing/setting-up-the-headless-platform)** —
+  runs the app's windows and views without a desktop session.
 
 Guidelines:
 

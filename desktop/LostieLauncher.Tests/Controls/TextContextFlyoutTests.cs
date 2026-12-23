@@ -36,7 +36,7 @@ public class TextContextFlyoutTests(AvaloniaApplicationFixture fixture)
     [InlineData("test alpha", 7, 2, false, '\0', true, true)]
     [InlineData("test alpha", 2, 7, true, '\0', false, true)]
     [InlineData("test alpha", 2, 7, false, '●', false, false)]
-    public Task Items_WhenTheMenuOpens_AreEnabledAsInWpf(string text, int start, int end, bool isReadOnly, char passwordChar, bool canCut, bool canCopy) => WithTextBox(text, start, end, (window, textBox, flyout) =>
+    public Task Items_WhenTheMenuOpens_AreEnabledOnlyIfTheirActionIsPossible(string text, int start, int end, bool isReadOnly, char passwordChar, bool canCut, bool canCopy) => WithTextBox(text, start, end, (window, textBox, flyout) =>
     {
         (textBox.IsReadOnly, textBox.PasswordChar) = (isReadOnly, passwordChar);
 
@@ -53,7 +53,7 @@ public class TextContextFlyoutTests(AvaloniaApplicationFixture fixture)
     [InlineData(true, 2, 7, 4, true, 2, 7)]
     [InlineData(true, 2, 7, 9, false, 2, 7)]
     [InlineData(true, 0, 0, 4, false, 0, 0)]
-    public Task RightClick_OpensTheMenuAndMovesTheCaretAsInWpf(bool isReadOnly, int start, int end, int clicked, bool expectedOpen, int expectedStart, int expectedEnd) => WithTextBox("test alpha", start, end, (window, textBox, flyout) =>
+    public Task RightClick_InAndOutOfTheSelection_OpensTheMenuAndPlacesTheCaret(bool isReadOnly, int start, int end, int clicked, bool expectedOpen, int expectedStart, int expectedEnd) => WithTextBox("test alpha", start, end, (window, textBox, flyout) =>
     {
         textBox.IsReadOnly = isReadOnly;
         window.FocusManager!.Focus(null);

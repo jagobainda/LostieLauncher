@@ -69,7 +69,7 @@ public class FaqsViewTests(AvaloniaApplicationFixture fixture)
     [InlineData(20, true)]
     [InlineData(4, false)]
     [InlineData(36, false)]
-    public Task SearchField_WhenClicked_OnlyTakesTheFocusOnTheTextLineAsInWpf(double y, bool expected) => WithView((window, view, _) =>
+    public Task SearchField_WhenClicked_OnlyTakesTheFocusOnTheTextLine(double y, bool expected) => WithView((window, view, _) =>
     {
         var field = view.SearchBox.FindAncestorOfType<Border>()!;
 

@@ -91,7 +91,7 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
     });
 
     [Fact]
-    public Task ToolTips_OnAnyControl_WaitAsLongAsInWpf() => WithWindow((window, _) =>
+    public Task ToolTips_OnAnyControl_WaitOneSecond() => WithWindow((window, _) =>
         ToolTip.GetShowDelay(Named(window, Strings.TitleHome)).ShouldBe(1000));
 
     [Fact]
@@ -148,7 +148,7 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
     [InlineData(null, Key.Left, "TitleHome")]
     [InlineData(null, Key.Right, "TitleHome")]
     [InlineData(null, Key.Down, "TooltipRefresh")]
-    public Task Arrow_FromEachEdge_MovesTheFocusAsInWpf(string? from, Key key, string? to) => WithWindow((window, _) =>
+    public Task Arrow_FromEachEdge_MovesTheFocusToTheExpectedControl(string? from, Key key, string? to) => WithWindow((window, _) =>
     {
         Control Find(string? name) => name is null ? window.ContentHost : Named(window, Text(name));
         Find(from).Focus();
@@ -159,7 +159,7 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
     });
 
     [Fact]
-    public Task Arrow_AfterPassingThroughTheContent_StartsFromTheFirstButtonAsInWpf() => WithWindow((window, _) =>
+    public Task Arrow_AfterPassingThroughTheContent_StartsFromTheFirstButton() => WithWindow((window, _) =>
     {
         Named(window, Strings.TitleLibrary).Focus();
 
@@ -372,7 +372,7 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
     });
 
     [Fact]
-    public Task ClearSearch_FromTheKeyboard_LeavesTheFocusInTheContentAsInWpf() => WithWindow((window, viewModel) =>
+    public Task ClearSearch_FromTheKeyboard_LeavesTheFocusInTheContent() => WithWindow((window, viewModel) =>
     {
         Navigate(viewModel, typeof(FaqsViewModel));
         ((FaqsViewModel)viewModel.CurrentViewModel!).SearchText = "la";

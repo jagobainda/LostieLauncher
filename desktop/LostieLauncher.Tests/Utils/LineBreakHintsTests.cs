@@ -29,7 +29,7 @@ public class LineBreakHintsTests
     [InlineData("a\u2060(b)\u2060c", "a\u2060(b)\u2060c")]
     [InlineData("a\u200B(b)", "a\u200B\u200B(b)")]
     [InlineData(null, "")]
-    public void Add_MarksTheBreaksThatDifferFromWpf(string? text, string expected)
+    public void Add_WithEachText_MarksWhereItsLinesCanAndCannotBreak(string? text, string expected)
     {
         var marked = LineBreakHints.Add(text);
 

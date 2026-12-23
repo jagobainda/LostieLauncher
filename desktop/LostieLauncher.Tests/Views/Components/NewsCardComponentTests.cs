@@ -73,7 +73,7 @@ public class NewsCardComponentTests(AvaloniaApplicationFixture fixture)
     [InlineData(402, 163.74)]
     [InlineData(403, 163.74)]
     [InlineData(404, 146.45)]
-    public Task Card_WhenALineFitsByHundredthsOfAPixel_HasTheHeightOfWpf(double textWidth, double height) => fixture.Dispatch(() =>
+    public Task Card_WhenALineFitsByHundredthsOfAPixel_HasTheExpectedHeight(double textWidth, double height) => fixture.Dispatch(() =>
     {
         var (window, card) = Show("Descarga (https://lostiefangames.blogspot.com/2026/12/pokemon-anil-v4.html), y luego www.lostie.es/juegos/pokemon_anil_version_definitiva/2026 o \"lostie.gg/a+b,c;d=e%20f~g\".");
 

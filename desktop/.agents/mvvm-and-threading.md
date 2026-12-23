@@ -11,7 +11,7 @@ Use CommunityToolkit.Mvvm as the existing ViewModels do.
 - Communicate through state notifications or explicit events. A ViewModel
   does not reach into a View.
 - Code-behind handles visual concerns: initialization, injected DataContext,
-  window chrome, keyboard bindings, dependency properties and scrolling.
+  window chrome, keyboard bindings, styled properties and scrolling.
   A ViewModel requests a visual effect with an event; unsubscribe when the
   DataContext changes, following `LibraryView`.
 
@@ -25,19 +25,23 @@ Use CommunityToolkit.Mvvm as the existing ViewModels do.
   `IUiDispatcher`: `Invoke` runs on the UI thread and waits, `TryInvoke` does
   the same and returns whether there was a UI to run on, `Post` queues without
   waiting, and `CheckAccess()` tells whether the caller is already on the UI
-  thread. ViewModels and UI adapters do not use `Application.Current`'s
-  dispatcher, `Dispatcher.CurrentDispatcher` or another dispatcher of their own:
+  thread. ViewModels and services do not marshal through `Dispatcher.UIThread`
+  or another dispatcher of their own:
 
 ```csharp
 if (!_uiDispatcher.TryInvoke(() => InstalledGames.Add(info))) return;
 ```
 
-- Without an `Application`, `WpfUiDispatcher` reports `CheckAccess()` as true,
-  skips `TryInvoke` work and returns false, runs `Invoke` work on the calling
-  thread and discards `Post` work. ViewModels that must do nothing without a
-  UI use `TryInvoke`; dialog adapters use `Invoke`.
+- Without an `Application`, `AvaloniaUiDispatcher` reports `CheckAccess()` as
+  true, skips `TryInvoke` work and returns false, runs `Invoke` work on the
+  calling thread and discards `Post` work. ViewModels that must do nothing
+  without a UI use `TryInvoke`; `UpdateNotifier` and `DownloadLocationNotifier`
+  use `Invoke`.
+- Dialogs are synchronous: `SynchronousDialog` and `FolderPicker` keep the UI
+  thread running with `Dispatcher.UIThread.PushFrame` until the user answers.
+  Open them on the UI thread, through their adapters.
 - ViewModels change the main window through `IMainWindowState`, never through
-  `Application.Current.MainWindow`.
+  the application lifetime's `MainWindow`.
 - Use `Interlocked` / `Volatile` for shared counters where appropriate.
 - Tests inject `SynchronousUiDispatcher` from [testing.md](testing.md), which
-  runs the work inline, instead of pumping a real WPF dispatcher.
+  runs the work inline, instead of pumping the real UI dispatcher.

@@ -21,7 +21,7 @@ public class GameCardComponentTests(AvaloniaApplicationFixture fixture)
     [InlineData(GameDownloadStatus.VerifyingIntegrity)]
     [InlineData(GameDownloadStatus.Downloaded)]
     [InlineData(GameDownloadStatus.UpdateAvailable)]
-    public Task LibraryCard_InEachStatus_ShowsTheButtonsAndTextsOfWpf(GameDownloadStatus status) => fixture.Dispatch(() =>
+    public Task LibraryCard_InEachStatus_ShowsItsButtonsAndTexts(GameDownloadStatus status) => fixture.Dispatch(() =>
     {
         var strings = TestData.SettingsViewModel().Strings;
         var card = LibraryCard(status);
@@ -57,7 +57,7 @@ public class GameCardComponentTests(AvaloniaApplicationFixture fixture)
     [InlineData(false, false, true, false, false)]
     [InlineData(false, false, true, true, true)]
     [InlineData(false, false, false, true, true)]
-    public Task PlayButton_WhenUpdatingLaunchingOrOutdated_IsDisabledLikeWpf(bool isUpdating, bool isLaunching, bool hasUpdate, bool isSpecialVersion, bool enabled) => fixture.Dispatch(() =>
+    public Task PlayButton_WhenUpdatingLaunchingOrOutdated_IsDisabled(bool isUpdating, bool isLaunching, bool hasUpdate, bool isSpecialVersion, bool enabled) => fixture.Dispatch(() =>
     {
         var strings = TestData.SettingsViewModel().Strings;
         var card = GamesCard();
@@ -73,7 +73,7 @@ public class GameCardComponentTests(AvaloniaApplicationFixture fixture)
     [Theory]
     [InlineData(false, false, true, false)]
     [InlineData(true, true, false, true)]
-    public Task GamesCard_WithItsFlags_ShowsAndEnablesTheSecondaryButtonsLikeWpf(bool hasUpdate, bool hasHelpFolder, bool canSwitch, bool isUpdating) => fixture.Dispatch(() =>
+    public Task GamesCard_WithItsFlags_ShowsAndEnablesTheSecondaryButtons(bool hasUpdate, bool hasHelpFolder, bool canSwitch, bool isUpdating) => fixture.Dispatch(() =>
     {
         var strings = TestData.SettingsViewModel().Strings;
         var card = GamesCard();
@@ -321,7 +321,7 @@ public class GameCardComponentTests(AvaloniaApplicationFixture fixture)
     [InlineData(GameCardMode.Games, false, false, 122)]
     [InlineData(GameCardMode.Games, true, false, 134.83)]
     [InlineData(GameCardMode.Games, true, true, 136.17)]
-    public Task Card_HasTheHeightOfWpf(GameCardMode mode, bool isLaunching, bool hasType, double height) => fixture.Dispatch(() =>
+    public Task Card_InEachMode_HasTheExpectedHeight(GameCardMode mode, bool isLaunching, bool hasType, double height) => fixture.Dispatch(() =>
     {
         TestData.SettingsViewModel();
         var card = mode == GameCardMode.Library ? LibraryCard(GameDownloadStatus.Downloading) : GamesCard();
