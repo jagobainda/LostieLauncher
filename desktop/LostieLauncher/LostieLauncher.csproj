@@ -7,8 +7,8 @@
 	<ImplicitUsings>enable</ImplicitUsings>
 	<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
 
-	<VersionPrefix>0.9.4</VersionPrefix>
-	<VersionSuffix></VersionSuffix>
+	<VersionPrefix>0.10.0</VersionPrefix>
+	<VersionSuffix>pre.1</VersionSuffix>
 	<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
 	<ApplicationIcon>Assets\app.ico</ApplicationIcon>
