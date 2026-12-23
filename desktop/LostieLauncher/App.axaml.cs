@@ -92,6 +92,7 @@ public partial class App : Application
         Services.GetRequiredService<ITrayIconService>().Initialize(RestoreMainWindow, RequestShutdown);
 
         desktop.MainWindow = Services.GetRequiredService<MainWindow>();
+        TrackMainWindowVisibility(desktop.MainWindow, Services.GetRequiredService<GlobalViewModel>());
 
         if (StartupWindowPolicy.ShouldShowOnStartup(SettingsViewModel.Instance.StartMinimized, SettingsViewModel.Instance.HasSeenWelcome))
         {
@@ -104,6 +105,17 @@ public partial class App : Application
             Logs.DebugLogManager("Window kept hidden on startup (StartMinimized).");
             CompleteStartup();
         }
+    }
+
+    internal static void TrackMainWindowVisibility(Window mainWindow, GlobalViewModel globalViewModel)
+    {
+        void Update() => globalViewModel.IsMainWindowVisible = mainWindow.IsLoaded && mainWindow.IsVisible;
+
+        mainWindow.Loaded += (_, _) => Update();
+        mainWindow.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Visual.IsVisibleProperty) Update();
+        };
     }
 
     private static void ShowMainWindow(MainViewModel mainViewModel)

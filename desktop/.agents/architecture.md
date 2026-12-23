@@ -46,6 +46,10 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
   downloads with the `Content` client. XAML creates the control, so `App`
   hands it the loader as an application resource. Do not extend that pattern.
 - These adapters are the deliberate exception to the service/UI boundary.
+- `GlobalViewModel` implements `ILauncherActivity`, so services can prompt only
+  while the main window is open and no download or game is active, without
+  depending on a ViewModel. A modal dialog does not block a main window that is
+  shown after it.
 - Extract pure decisions into `Utils/` policies, using existing types such as
   `ShutdownWarningPolicy`, `DownloadPathUtils` and `VersionUtils` as examples.
 - Log through `Logs` in `Utils/LogUtils.cs`: debug for diagnostic detail,

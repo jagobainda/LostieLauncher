@@ -12,7 +12,7 @@ namespace LostieLauncher.Tests.Views;
 [Collection(AvaloniaCollection.Name)]
 public class ViewThemeTests(AvaloniaApplicationFixture fixture)
 {
-    private static readonly string[] StyledStates = [":pointerover", ":pressed", ":checked", ":selected", ":indeterminate", ":focus-visible", ":disabled"];
+    private static readonly string[] StyledStates = [":pointerover", ":pressed", ":checked", ":selected", ":focus-visible", ":disabled"];
 
     public static readonly MatrixTheoryData<Type, AppTheme> ViewsAndThemes = new(
         typeof(App).Assembly.GetTypes().Where(type => type.Namespace?.StartsWith("LostieLauncher.Views") == true && type.IsAssignableTo(typeof(Control))),

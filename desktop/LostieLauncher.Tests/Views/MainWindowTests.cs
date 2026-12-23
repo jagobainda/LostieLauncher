@@ -21,6 +21,7 @@ namespace LostieLauncher.Tests.Views;
 public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
 {
     private readonly IContentService _contentService = Substitute.For<IContentService>();
+    private readonly IDownloadLocationService _downloadLocationService = Substitute.For<IDownloadLocationService>();
     private HomeViewModel? _home;
 
     public void Dispose()
@@ -297,7 +298,7 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task Library_ReinstallRequestedBeforeOrAfterBinding_BringsLastCardIntoView(bool pending) => WithWindow((window, viewModel) =>
+    public Task Library_UpdateRequestedBeforeOrAfterBinding_BringsLastCardIntoView(bool pending) => WithWindow((window, viewModel) =>
     {
         viewModel.NavigateToLibraryCommand.Execute(null);
         var library = viewModel.CurrentViewModel.ShouldBeOfType<LibraryViewModel>();
@@ -308,14 +309,15 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
         var scroll = view.GetVisualDescendants().OfType<ScrollViewer>().Single(scroll => scroll.IsEffectivelyVisible);
         scroll.Offset.Y.ShouldBe(0);
         if (pending) view.DataContext = null;
-        _contentService.IsServerActionBlockedAsync().Returns(_ =>
+        _downloadLocationService.Probe(Arg.Any<string>()).Returns(new DirectoryProbeResult(DirectoryProbeOutcome.CannotCreate, string.Empty, null));
+        _contentService.GetGameDirectory(Arg.Any<string>()).Returns(_ =>
         {
-            if (pending) view.DataContext = library;
-            return false;
+            if (library.PendingScrollGameId is not null) view.DataContext = library;
+            return string.Empty;
         });
 
         var last = library.Games.Last();
-        library.ReinstallAsync(new GameDownloadArgs(last.GameId, last.Version, last.RutaRelativa)).IsCompletedSuccessfully.ShouldBeTrue();
+        library.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs(last.GameId, last.Version, last.RutaRelativa)).IsCompletedSuccessfully.ShouldBeTrue();
         Dispatcher.UIThread.RunJobs();
 
         var card = view.GetVisualDescendants().OfType<GameCardComponent>().Last();
@@ -604,7 +606,7 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
 
         var settings = TestData.SettingsViewModel(settingsService: settingsService, global: global);
         var library = new LibraryViewModel(_contentService, settingsService, Substitute.For<IDownloadService>(), global, new DownloadOptions(BaseUrl: "https://download.test"),
-            Substitute.For<IDownloadLocationService>(), Substitute.For<IDownloadLocationNotifier>(), manifestStore, messageDialog, Substitute.For<ILibraryDialogs>());
+            _downloadLocationService, Substitute.For<IDownloadLocationNotifier>(), manifestStore, messageDialog, Substitute.For<ILibraryDialogs>());
         _home = new HomeViewModel(_contentService, Substitute.For<ITwitchLiveService>(), settings);
         var games = new GamesViewModel(_contentService, library, global, manifestStore, Substitute.For<INetworkCostService>(), messageDialog, new SynchronousUiDispatcher(), Substitute.For<IMainWindowState>());
         return new MainViewModel(global, _home, games, library, new FaqsViewModel(settings), settings);

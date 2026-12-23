@@ -7,10 +7,8 @@ namespace LostieLauncher.Services;
 
 public interface IInstalledGameManifestStore
 {
-    public Task<InstalledGameManifestLookup> ReadAsync(string gameId, CancellationToken ct = default);
     public Task<IReadOnlyList<InstalledGameManifest>> ReadAllAsync(CancellationToken ct = default);
     public Task WriteAsync(InstalledGameManifest manifest, CancellationToken ct = default);
-    public Task<bool> ReplaceAsync(InstalledGameManifest current, InstalledGameManifest replacement, CancellationToken ct = default);
     public Task RemoveAsync(string gameId, CancellationToken ct = default);
 }
 
@@ -28,35 +26,6 @@ public sealed class FileInstalledGameManifestStore(
     private readonly InstalledGameManifestOptions _options = options;
     private readonly ISettingsService _settingsService = settingsService;
     private readonly SemaphoreSlim _gate = new(1, 1);
-
-    public async Task<InstalledGameManifestLookup> ReadAsync(string gameId, CancellationToken ct = default)
-    {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var path = GetManifestPath(gameId);
-            if (path is null || !File.Exists(path)) return InstalledGameManifestLookup.NotFound();
-
-            try
-            {
-                var manifest = await DecodeFileAsync(path, gameId, ct).ConfigureAwait(false);
-                if (manifest is not null) return InstalledGameManifestLookup.Found(manifest);
-
-                Logs.ErrorLogManager($"Invalid game integrity manifest for {gameId}.");
-                return InstalledGameManifestLookup.Corrupted();
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Logs.ErrorLogManager(ex);
-                return InstalledGameManifestLookup.Corrupted();
-            }
-        }
-        finally { _gate.Release(); }
-    }
 
     public async Task<IReadOnlyList<InstalledGameManifest>> ReadAllAsync(CancellationToken ct = default)
     {
@@ -80,7 +49,7 @@ public sealed class FileInstalledGameManifestStore(
                 {
                     var decoded = await DecodeFileAsync(file, expectedGameId, ct).ConfigureAwait(false);
                     if (decoded is not null) manifests.Add(decoded);
-                    else Logs.ErrorLogManager($"Ignoring invalid game integrity manifest '{fileName}'.");
+                    else Logs.ErrorLogManager($"Ignoring invalid internal game manifest '{fileName}'.");
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -108,26 +77,6 @@ public sealed class FileInstalledGameManifestStore(
                 ?? throw new IOException($"Invalid manifest id: '{manifest.GameId}'.");
 
             await EncodeFileAsync(path, manifest, ct).ConfigureAwait(false);
-        }
-        finally { _gate.Release(); }
-    }
-
-    public async Task<bool> ReplaceAsync(InstalledGameManifest current, InstalledGameManifest replacement, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(current);
-        ArgumentNullException.ThrowIfNull(replacement);
-
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var path = GetManifestPath(current.GameId);
-            if (path is null || !File.Exists(path)) return false;
-
-            var existing = await DecodeFileAsync(path, current.GameId, ct).ConfigureAwait(false);
-            if (existing is null || !InstalledGameIntegrity.AreManifestsEqual(existing, current)) return false;
-
-            await EncodeFileAsync(path, replacement, ct).ConfigureAwait(false);
-            return true;
         }
         finally { _gate.Release(); }
     }
@@ -186,17 +135,12 @@ public sealed class FileInstalledGameManifestStore(
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-        var sortedFiles = new SortedDictionary<string, ManifestFileEntry>(StringComparer.Ordinal);
-        foreach (var (relativePath, digest) in manifest.Files)
-            sortedFiles[relativePath] = new ManifestFileEntry(digest.Size, digest.Sha256.ToLowerInvariant(), digest.LastModifiedUtcTicks);
-
         var payload = new ManifestPayload(
             manifest.GameId,
             manifest.Id.ToString(),
             manifest.Name,
             manifest.Version,
-            manifest.Tipo,
-            sortedFiles);
+            manifest.Tipo);
 
         await AtomicFileWriter.WriteAllTextAsync(path, JsonSerializer.Serialize(payload, JsonOptions), ct).ConfigureAwait(false);
     }
@@ -210,26 +154,10 @@ public sealed class FileInstalledGameManifestStore(
             string.IsNullOrWhiteSpace(payload.Name) ||
             !string.Equals(GameInfo.CreateGameId(payload.Name), expectedGameId, StringComparison.Ordinal) ||
             payload.Version is null ||
-            payload.Files is null ||
             !Guid.TryParse(payload.Id, out var id))
             return null;
 
-        var files = new Dictionary<string, InstalledGameFileDigest>(payload.Files.Count, StringComparer.Ordinal);
-        foreach (var (relativePath, entry) in payload.Files)
-        {
-            if (!InstalledGameIntegrity.IsValidRelativePath(relativePath) ||
-                entry is null ||
-                entry.Size < 0 ||
-                !InstalledGameIntegrity.IsValidSha256(entry.Sha256))
-                return null;
-
-            files[relativePath] = new InstalledGameFileDigest(
-                entry.Size,
-                entry.Sha256.ToLowerInvariant(),
-                entry.LastModifiedUtcTicks);
-        }
-
-        return new InstalledGameManifest(payload.GameId, id, payload.Name, payload.Version, payload.Tipo, files);
+        return new InstalledGameManifest(payload.GameId, id, payload.Name, payload.Version, payload.Tipo);
     }
 
     private sealed record ManifestPayload(
@@ -237,8 +165,5 @@ public sealed class FileInstalledGameManifestStore(
         string Id,
         string Name,
         string Version,
-        string? Tipo,
-        IDictionary<string, ManifestFileEntry> Files);
-
-    private sealed record ManifestFileEntry(long Size, string Sha256, long? LastModifiedUtcTicks = null);
+        string? Tipo);
 }

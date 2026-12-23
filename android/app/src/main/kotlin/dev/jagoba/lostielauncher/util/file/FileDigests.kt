@@ -6,19 +6,11 @@ import java.util.Locale
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal data class FileDigestResult(val size: Long, val sha256: String)
-
 internal object FileDigests {
     val SHA256_FORMAT = Regex("[0-9a-fA-F]{64}")
 
-    fun newSha256(): MessageDigest = MessageDigest.getInstance("SHA-256")
-
-    fun toHex(digest: MessageDigest): String =
-        digest.digest().joinToString("") { String.format(Locale.ROOT, "%02x", it) }
-
-    suspend fun sha256(file: File, bufferSizeBytes: Int): FileDigestResult {
-        val digest = newSha256()
-        var size = 0L
+    suspend fun sha256(file: File, bufferSizeBytes: Int): String {
+        val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(bufferSizeBytes)
             while (true) {
@@ -26,9 +18,8 @@ internal object FileDigests {
                 val read = input.read(buffer)
                 if (read < 0) break
                 digest.update(buffer, 0, read)
-                size += read
             }
         }
-        return FileDigestResult(size, toHex(digest))
+        return digest.digest().joinToString("") { String.format(Locale.ROOT, "%02x", it) }
     }
 }

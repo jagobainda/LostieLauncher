@@ -10,6 +10,8 @@ public interface IUpdateNotifier
     public void NotifyDownloadInProgress();
 
     public bool PromptApply(string version);
+
+    public bool PromptRequired(string version, Action onAccepted, CancellationToken cancellationToken);
 }
 
 public sealed class UpdateNotifier(IUiDispatcher uiDispatcher) : IUpdateNotifier
@@ -37,5 +39,15 @@ public sealed class UpdateNotifier(IUiDispatcher uiDispatcher) : IUpdateNotifier
         var strings = SettingsViewModel.Instance.Strings;
         var result = CustomMessageBox.Show(strings.UpdateAvailableTitle, string.Format(strings.UpdateAvailableMessage, version), CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Update);
         return result == true;
+    });
+
+    public bool PromptRequired(string version, Action onAccepted, CancellationToken cancellationToken) => uiDispatcher.Invoke(() =>
+    {
+        var strings = SettingsViewModel.Instance.Strings;
+        var result = CustomMessageBox.Show(strings.UpdateAvailableTitle, string.Format(strings.UpdateRequiredMessage, version), CustomMessageBoxButton.OK, CustomMessageBoxIcon.Update, isDismissible: false, cancellationToken: cancellationToken);
+        if (result != true) return false;
+
+        onAccepted();
+        return true;
     });
 }

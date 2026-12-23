@@ -15,11 +15,11 @@ import org.junit.jupiter.params.provider.EnumSource
 class StringsTest {
 
     @Test
-    @DisplayName("declares the 91 keys kept from the desktop and the 43 Android-only keys")
+    @DisplayName("declares the 91 keys kept from the desktop and the 41 Android-only keys")
     fun `has the expected number of keys`() {
         val keys = KEYS
 
-        keys.size shouldBe 134
+        keys.size shouldBe 132
         keys.containsAll(
             setOf(
                 "statusNotSupportedYet",
@@ -61,8 +61,6 @@ class StringsTest {
                 "installationCompleteMessage",
                 "statusInstallationPending",
                 "specialVersionBusyMessage",
-                "gameIntegrityMismatchMessage",
-                "gameIntegrityMismatchReinstallMessage",
                 "downloadDialogPathHint",
             ),
         ) shouldBe true
@@ -161,7 +159,7 @@ class StringsTest {
     }
 
     @Test
-    @DisplayName("carries a placeholder in the uninstall, update, Kirin and integrity messages")
+    @DisplayName("carries a placeholder in the uninstall, update and Kirin messages")
     fun `the keys with placeholders are the expected ones`() {
         val withPlaceholders = KEY_GETTERS
             .filter { placeholdersOf(it.valueIn(stringsFor(AppLanguage.Default))).isNotEmpty() }
@@ -179,8 +177,6 @@ class StringsTest {
             "kirinMissingMessage",
             "kirinOutdatedMessage",
             "kirinUpdateRecommendedMessage",
-            "gameIntegrityMismatchMessage",
-            "gameIntegrityMismatchReinstallMessage",
         )
     }
 

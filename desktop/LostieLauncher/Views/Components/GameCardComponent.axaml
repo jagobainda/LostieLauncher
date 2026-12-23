@@ -100,35 +100,20 @@
         <ControlTheme x:Key="DownloadProgressBarStyle" TargetType="ProgressBar">
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Grid ClipToBounds="True">
+                    <Grid>
                         <Border Background="{DynamicResource OverlayLightBrush}" CornerRadius="2" />
                         <Border Name="PART_Indicator"
                                 Background="{DynamicResource PrimaryFgBrush}"
                                 CornerRadius="2"
                                 HorizontalAlignment="Left" />
-                        <Border Name="PART_GlowRect"
-                                Width="120"
-                                HorizontalAlignment="Left"
-                                Background="{DynamicResource PrimaryFgBrush}"
-                                CornerRadius="2"
-                                IsVisible="False" />
                     </Grid>
                 </ControlTemplate>
             </Setter>
-            <Style Selector="^:indeterminate /template/ Border#PART_Indicator">
-                <Setter Property="Background" Value="Transparent" />
-            </Style>
-            <Style Selector="^:indeterminate /template/ Border#PART_GlowRect">
-                <Setter Property="IsVisible" Value="True" />
-            </Style>
         </ControlTheme>
     </UserControl.Resources>
 
     <UserControl.Styles>
         <Style Selector="components|GameCardComponent[IsUpdating=True] Button#PlayButton">
-            <Setter Property="IsEnabled" Value="False" />
-        </Style>
-        <Style Selector="components|GameCardComponent[IsLaunching=True] Button#PlayButton">
             <Setter Property="IsEnabled" Value="False" />
         </Style>
         <Style Selector="components|GameCardComponent[HasUpdate=True][IsSpecialVersion=False] Button#PlayButton">
@@ -247,27 +232,19 @@
                                 <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource PausedVisibility}" />
                                 <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource ExtractingVisibility}" />
                                 <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource VerifyingIntegrityVisibility}" />
-                                <Binding ElementName="Root" Path="IsLaunching" />
                             </MultiBinding>
                         </StackPanel.IsVisible>
 
-                        <controls:LauncherProgressBar Height="4"
-                                                      Minimum="0" Maximum="100"
-                                                      Value="{Binding #Root.DownloadProgress}"
-                                                      IsIndeterminate="{Binding #Root.IsLaunching}"
-                                                      Theme="{StaticResource DownloadProgressBarStyle}" />
+                        <ProgressBar Height="4"
+                                     Minimum="0" Maximum="100"
+                                     Value="{Binding #Root.DownloadProgress}"
+                                     Theme="{StaticResource DownloadProgressBarStyle}" />
 
                         <Grid Margin="0,3,0,0">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding #Root.DownloadProgress, StringFormat='{}{0:0}%'}"
-                                           Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11">
-                                    <TextBlock.IsVisible>
-                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                            <Binding ElementName="Root" Path="DownloadStatus" Converter="{x:Static ObjectConverters.NotEqual}" ConverterParameter="{x:Static models:GameDownloadStatus.VerifyingIntegrity}" />
-                                            <Binding ElementName="Root" Path="!IsLaunching" />
-                                        </MultiBinding>
-                                    </TextBlock.IsVisible>
-                                </TextBlock>
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11"
+                                           IsVisible="{Binding #Root.DownloadStatus, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static models:GameDownloadStatus.VerifyingIntegrity}}" />
                                 <TextBlock Text="{Binding #Root.DownloadRemainingText}"
                                            Foreground="{DynamicResource SecondaryFgDimBrush}"
                                            FontSize="11" Margin="4,0,0,0"
@@ -276,14 +253,8 @@
                                            Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11" Margin="4,0,0,0"
                                            IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource ExtractingVisibility}}" />
                                 <TextBlock Text="{Binding Strings.StatusVerifying, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
-                                           Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11">
-                                    <TextBlock.IsVisible>
-                                        <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                                            <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource VerifyingIntegrityVisibility}" />
-                                            <Binding ElementName="Root" Path="IsLaunching" />
-                                        </MultiBinding>
-                                    </TextBlock.IsVisible>
-                                </TextBlock>
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11"
+                                           IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource VerifyingIntegrityVisibility}}" />
                             </StackPanel>
                             <TextBlock Text="{Binding #Root.DownloadSpeedText}"
                                        Foreground="{DynamicResource SecondaryFgDimBrush}"

@@ -91,7 +91,7 @@ public class CustomMessageBoxTests(AvaloniaApplicationFixture fixture)
     {
         using var cancellation = new CancellationTokenSource();
 
-        var result = ShowAndAnswer(CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Error, _ => cancellation.Cancel(), cancellation.Token);
+        var result = ShowAndAnswer(CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Error, _ => cancellation.Cancel(), cancellationToken: cancellation.Token);
 
         result.ShouldBe(false);
     });
@@ -102,13 +102,82 @@ public class CustomMessageBoxTests(AvaloniaApplicationFixture fixture)
         var opened = false;
         using var subscription = Window.WindowOpenedEvent.AddClassHandler<CustomMessageBox>((_, _) => opened = true);
 
-        var result = ShowAndAnswer(CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Error, _ => { }, new CancellationToken(canceled: true));
+        var result = ShowAndAnswer(CustomMessageBoxButton.YesNo, CustomMessageBoxIcon.Error, _ => { }, cancellationToken: new CancellationToken(canceled: true));
 
         result.ShouldBe(false);
         opened.ShouldBeFalse();
     });
 
-    private static bool? ShowAndAnswer(CustomMessageBoxButton button, CustomMessageBoxIcon icon, Action<CustomMessageBox> answer, CancellationToken cancellationToken = default)
+    [Fact]
+    public Task Show_WhenNotDismissible_HasNoCloseButtonAndOnlyClosesWhenAccepted() => fixture.Dispatch(() =>
+    {
+        object?[] buttons = [];
+        var afterEscape = false;
+        var afterClose = false;
+
+        var result = ShowAndAnswer(CustomMessageBoxButton.OK, CustomMessageBoxIcon.Update, dialog =>
+        {
+            buttons = [.. VisibleButtons(dialog).Select(button => button.Content)];
+            Press(dialog, Key.Escape);
+            afterEscape = dialog.IsVisible;
+            dialog.Close();
+            afterClose = dialog.IsVisible;
+            Press(dialog, Key.Enter);
+        }, isDismissible: false);
+
+        buttons.ShouldBe(["Aceptar"]);
+        (afterEscape, afterClose).ShouldBe((true, true));
+        result.ShouldBe(true);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Show_WhenNotDismissibleAndCancelled_ClosesAndReturnsFalse(bool fromAnotherThread) => fixture.Dispatch(() =>
+    {
+        using var cancellation = new CancellationTokenSource();
+        CustomMessageBox? shown = null;
+
+        var result = ShowAndAnswer(CustomMessageBoxButton.OK, CustomMessageBoxIcon.Update, dialog =>
+        {
+            shown = dialog;
+            if (fromAnotherThread) ThreadPool.QueueUserWorkItem(_ => cancellation.Cancel());
+            else cancellation.Cancel();
+        }, isDismissible: false, cancellation.Token);
+
+        result.ShouldBe(false);
+        shown.ShouldNotBeNull().IsVisible.ShouldBeFalse();
+    });
+
+    [Fact]
+    public Task Show_WhenNotDismissibleAndTheDialogBelowCloses_IsShownAgain() => fixture.Dispatch(() =>
+    {
+        _ = TestData.SettingsViewModel();
+        var below = new Window();
+        var main = new Window();
+        main.Show();
+        var shown = new List<CustomMessageBox>();
+        using var subscription = Window.WindowOpenedEvent.AddClassHandler<CustomMessageBox>((dialog, _) =>
+        {
+            shown.Add(dialog);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (shown.Count == 1) below.Close();
+                else Press(dialog, Key.Enter);
+            });
+        });
+        bool? result = null;
+        Dispatcher.UIThread.Post(() => result = CustomMessageBox.Show("Title", "Description", owner: main, isDismissible: false));
+
+        below.ShowAndWait(main);
+
+        result.ShouldBe(true);
+        shown.Count.ShouldBe(2);
+        shown.ShouldAllBe(dialog => !dialog.IsVisible);
+        main.Close();
+    });
+
+    private static bool? ShowAndAnswer(CustomMessageBoxButton button, CustomMessageBoxIcon icon, Action<CustomMessageBox> answer, bool isDismissible = true, CancellationToken cancellationToken = default)
     {
         _ = TestData.SettingsViewModel();
         var owner = new Window();
@@ -118,7 +187,7 @@ public class CustomMessageBoxTests(AvaloniaApplicationFixture fixture)
             if (owner.OwnedWindows is [CustomMessageBox dialog]) answer(dialog);
         });
 
-        var result = CustomMessageBox.Show("Title", "Description", button, icon, owner, cancellationToken);
+        var result = CustomMessageBox.Show("Title", "Description", button, icon, owner, isDismissible, cancellationToken);
 
         owner.Close();
         return result;

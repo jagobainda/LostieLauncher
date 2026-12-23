@@ -33,14 +33,8 @@ During an active update, Android's My Games card shows an indeterminate progress
 indicator; desktop only disables the affected actions. In the stacked layout,
 the indicator occupies its own full-width row above the actions, so the card
 grows while the update is active.
-While a game is launching, its My Games card keeps Play enabled for a short
-delay (`LauncherMotion.LaunchStatusDelay`) so an instant launch does not
-flicker; if the launch is still running after it (typically the integrity check
-of a game being verified for the first time), Play is disabled and the card
-shows an indeterminate bar with "Verifying integrity...". The state belongs to
-`GamesViewModel`, is cleared when the launch ends with any result, failure or
-cancellation, and does not survive process death. Repeated taps on the same
-game are ignored while its launch runs; other cards stay usable.
+Repeated taps on Play are ignored for a game while its launch runs; other cards
+stay usable.
 Install/uninstall takeover animations respond to transitions, including a
 departing-game row so removal does not skip the visible exit feedback.
 
@@ -98,8 +92,10 @@ When the feed's `minimumVersion` makes the update required, the prompt offers
 only OK and cannot be dismissed; refusing the unknown-sources permission or
 cancelling the system installer returns to it. If the download or validation
 fails, acknowledging the error lets the launcher be used for the rest of the
-session and the prompt returns on the next start. This differs deliberately
-from desktop, where Velopack does not force updates.
+session and the prompt returns on the next start. Desktop applies the same rule
+from its own `minimum-version.json`, with deliberate differences: it downloads
+the update before prompting, so OK only installs it and restarts, and it holds
+the prompt while its main window is hidden or a download or game is active.
 
 Settings keeps appearance, games auto-update and launcher version/update checks.
 The auto-update row can toggle as a whole and preserves switch semantics.

@@ -59,15 +59,13 @@ public class StringsTests
     [InlineData(typeof(Por))]
     [InlineData(typeof(Val))]
     [InlineData(typeof(Fra))]
-    public void GameIntegrityMismatchMessages_InEveryLanguage_ArePopulatedAndPreserveGamePlaceholder(Type stringsType)
+    public void UpdateRequiredMessage_InEveryLanguage_NamesTheVersion(Type stringsType)
     {
         var strings = (IStrings)Activator.CreateInstance(stringsType)!;
 
-        strings.GameIntegrityMismatchMessage.ShouldNotBeNullOrWhiteSpace();
-        strings.GameIntegrityMismatchMessage.ShouldContain("{0}");
-        strings.GameIntegrityMismatchReinstallMessage.ShouldNotBeNullOrWhiteSpace();
-        strings.GameIntegrityMismatchReinstallMessage.ShouldContain("{0}");
-        string.Format(strings.GameIntegrityMismatchMessage, "Demo").ShouldContain("Demo");
-        string.Format(strings.GameIntegrityMismatchReinstallMessage, "Demo").ShouldContain("Demo");
+        var message = string.Format(strings.UpdateRequiredMessage, "1.2.3");
+
+        message.ShouldContain("1.2.3");
+        message.ShouldNotBe(string.Format(strings.UpdateAvailableMessage, "1.2.3"));
     }
 }

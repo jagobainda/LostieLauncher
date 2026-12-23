@@ -10,6 +10,7 @@ public interface IUpdateGateway
 public interface IUpdatePackage
 {
     public string Version { get; }
+    public string? InstalledVersion { get; }
     public Task DownloadAsync();
     public void ApplyAndRestart();
 }
@@ -34,6 +35,8 @@ public sealed class VelopackUpdateGateway : IUpdateGateway
     private sealed class VelopackUpdatePackage(UpdateManager mgr, UpdateInfo updateInfo) : IUpdatePackage
     {
         public string Version => updateInfo.TargetFullRelease.Version.ToString();
+
+        public string? InstalledVersion => mgr.CurrentVersion?.ToString();
 
         public Task DownloadAsync() => mgr.DownloadUpdatesAsync(updateInfo);
 

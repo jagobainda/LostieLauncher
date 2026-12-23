@@ -35,7 +35,8 @@
                                FontSize="13"
                                FontWeight="SemiBold" />
                 </StackPanel>
-                <Button Click="CloseButton_Click"
+                <Button x:Name="CloseButton"
+                        Click="CloseButton_Click"
                         HorizontalAlignment="Right"
                         Theme="{StaticResource CloseButtonStyle}">
                     <controls:LauncherIcon Kind="WindowClose" Width="12" Height="12" />

@@ -19,17 +19,12 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher _uiDispatcher;
     private readonly IMainWindowState _mainWindowState;
     private readonly Func<string, Process?>? _launchProcess;
-    private readonly Func<GameDownloadArgs, Task>? _requestReinstall;
 
     private readonly Dictionary<InstalledGameInfo, (GameInfo Remote, PropertyChangedEventHandler Handler)> _remoteSubscriptions = [];
-    private readonly HashSet<string> _verifyingGames = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _slowLaunches = new(StringComparer.OrdinalIgnoreCase);
 
     private const string HelpFolderName = "ayuda";
     private static readonly TimeSpan DefaultUninstallDeparture = GameCardTakeoverPolicy.EjectLoop + GameCardTakeoverPolicy.TakeoverFade;
-    private static readonly TimeSpan DefaultLaunchStatusDelay = TimeSpan.FromMilliseconds(400);
     private readonly TimeSpan _uninstallDeparture;
-    private readonly TimeSpan _launchStatusDelay;
     private bool _disposed;
 
     public event Action? NavigateToLibraryRequested;
@@ -71,9 +66,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         IUiDispatcher uiDispatcher,
         IMainWindowState mainWindowState,
         TimeSpan uninstallDeparture,
-        Func<string, Process?>? launchProcess = null,
-        Func<GameDownloadArgs, Task>? requestReinstall = null,
-        TimeSpan? launchStatusDelay = null)
+        Func<string, Process?>? launchProcess = null)
     {
         ArgumentNullException.ThrowIfNull(messageDialog);
         ArgumentNullException.ThrowIfNull(uiDispatcher);
@@ -85,12 +78,10 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         _manifestStore = manifestStore;
         _networkCostService = networkCostService;
         _uninstallDeparture = uninstallDeparture;
-        _launchStatusDelay = launchStatusDelay ?? DefaultLaunchStatusDelay;
         _messageDialog = messageDialog;
         _uiDispatcher = uiDispatcher;
         _mainWindowState = mainWindowState;
         _launchProcess = launchProcess;
-        _requestReinstall = requestReinstall;
         _libraryViewModel.GameInstalled += OnGameInstalled;
         _libraryViewModel.PropertyChanged += OnLibraryPropertyChanged;
         InitialLoadTask = LoadInstalledGamesAsync(waitForLibrary: true);
@@ -217,8 +208,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             Tipo = local.Tipo,
             IsInCatalogue = remote != null,
             PlaytimeMinutes = playtimeMinutes,
-            HasHelpFolder = SafeHasHelpFolder(local.Nombre),
-            IsLaunching = _slowLaunches.Contains(local.Nombre)
+            HasHelpFolder = SafeHasHelpFolder(local.Nombre)
         };
     }
 
@@ -383,53 +373,26 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             (title, message) => _messageDialog.Show(title, message, MessageDialogIcon.Error),
             (title, message) => _messageDialog.Confirm(title, message, MessageDialogIcon.Error));
 
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task PlayAsync(string gameName)
+    [RelayCommand]
+    private void Play(string gameName)
     {
-        if (!_verifyingGames.Add(gameName)) return;
-
-        using var statusCts = new CancellationTokenSource();
-        var statusTask = ShowLaunchStatusAfterDelayAsync(gameName, statusCts.Token);
+        Logs.DebugLogManager($"Launching game: {gameName}.");
         string gameDir;
-        var verified = false;
-        var gameGuid = Guid.Empty;
         try
         {
-            Logs.DebugLogManager($"Launching game: {gameName}.");
-            try
-            {
-                gameDir = _contentService.GetGameDirectory(gameName);
-            }
-            catch (Exception ex)
-            {
-                Logs.ErrorLogManager(ex);
-                ShowGameExeNotFound();
-                return;
-            }
-
-            var installedGame = FindInstalledGame(gameName);
-            gameGuid = installedGame?.Id ?? Guid.Empty;
-
-            if (!Directory.Exists(gameDir))
-            {
-                Logs.InfoLogManager($"Game directory not found for '{gameName}' at: {gameDir}");
-                ShowGameExeNotFound();
-                return;
-            }
-
-            verified = await VerifyInstalledGameIntegrityAsync(gameName, gameDir);
+            gameDir = _contentService.GetGameDirectory(gameName);
         }
-        finally
+        catch (Exception ex)
         {
-            statusCts.Cancel();
-            try { await statusTask; } catch (OperationCanceledException) { }
-            SetGameLaunching(gameName, false);
-            _verifyingGames.Remove(gameName);
+            Logs.ErrorLogManager(ex);
+            ShowGameExeNotFound();
+            return;
         }
 
-        if (!verified)
+        if (!Directory.Exists(gameDir))
         {
-            await HandleIntegrityMismatchAsync(gameName, gameGuid);
+            Logs.InfoLogManager($"Game directory not found for '{gameName}' at: {gameDir}");
+            ShowGameExeNotFound();
             return;
         }
 
@@ -451,97 +414,16 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             {
                 Logs.InfoLogManager($"Game launched: {gameName} (PID: {process.Id}).");
                 _mainWindowState.Minimize();
-                TrackPlaySession(process, gameName, gameGuid, startTime);
+                TrackPlaySession(process, gameName, FindInstalledGame(gameName)?.Id ?? Guid.Empty, startTime);
             }
         }
         catch (Exception ex) { Logs.ErrorLogManager(ex); }
-    }
-
-    private async Task ShowLaunchStatusAfterDelayAsync(string gameName, CancellationToken ct)
-    {
-        await Task.Delay(_launchStatusDelay, ct);
-        if (!_verifyingGames.Contains(gameName)) return;
-
-        SetGameLaunching(gameName, true);
-    }
-
-    private void SetGameLaunching(string gameName, bool isLaunching)
-    {
-        if (isLaunching) _slowLaunches.Add(gameName);
-        else _slowLaunches.Remove(gameName);
-
-        var installed = FindInstalledGame(gameName);
-        installed?.IsLaunching = isLaunching;
     }
 
     private void ShowGameExeNotFound()
     {
         var strings = SettingsViewModel.Instance.Strings;
         _messageDialog.Show(strings.GameExeNotFoundTitle, strings.GameExeNotFoundMessage, MessageDialogIcon.Error);
-    }
-
-    private async Task<bool> VerifyInstalledGameIntegrityAsync(string gameName, string gameDir)
-    {
-        var gameId = GameInfo.CreateGameId(gameName);
-        var lookup = await _manifestStore.ReadAsync(gameId);
-
-        switch (lookup.Status)
-        {
-            case InstalledGameManifestLookupStatus.Found:
-                var manifest = lookup.Manifest!;
-                var verification = await InstalledGameIntegrity.VerifyAsync(gameDir, manifest);
-                if (!verification.IsValid)
-                {
-                    Logs.ErrorLogManager($"Game integrity check failed for {gameName} ({gameId}): {verification.FailureReason}.");
-                    return false;
-                }
-
-                if (verification.WasRefreshed && verification.Manifest is not null)
-                    await RecordModificationTimesAsync(manifest, verification.Manifest);
-
-                return true;
-
-            case InstalledGameManifestLookupStatus.Corrupted:
-                Logs.ErrorLogManager($"Game integrity manifest is unreadable for {gameName} ({gameId}); refusing launch.");
-                return false;
-
-            default:
-                Logs.InfoLogManager($"No integrity manifest found for {gameId}; launching legacy installation.");
-                return true;
-        }
-    }
-
-    private async Task RecordModificationTimesAsync(InstalledGameManifest verified, InstalledGameManifest refreshed)
-    {
-        try
-        {
-            if (!await _manifestStore.ReplaceAsync(verified, refreshed))
-                Logs.InfoLogManager($"Integrity manifest for {verified.GameId} changed during verification; not refreshed.");
-        }
-        catch (Exception ex)
-        {
-            Logs.ErrorLogManager(ex);
-        }
-    }
-
-    private async Task HandleIntegrityMismatchAsync(string gameName, Guid gameGuid)
-    {
-        var strings = SettingsViewModel.Instance.Strings;
-        var libraryGame = FindLibraryGame(gameName, gameGuid);
-        if (libraryGame is null)
-        {
-            _messageDialog.Show(strings.HashMismatchTitle, string.Format(strings.GameIntegrityMismatchMessage, gameName), MessageDialogIcon.Error);
-            return;
-        }
-
-        var confirm = _messageDialog.Confirm(strings.HashMismatchTitle, string.Format(strings.GameIntegrityMismatchReinstallMessage, gameName), MessageDialogIcon.Error);
-        if (confirm != true) return;
-        if (!CanModifyInstalledGame(gameName, isSpecialVersionSwitch: false)) return;
-
-        NavigateToLibraryRequested?.Invoke();
-        var args = CreateDownloadArgs(libraryGame);
-        if (_requestReinstall is not null) await _requestReinstall(args);
-        else await _libraryViewModel.ReinstallAsync(args);
     }
 
     internal void TrackPlaySession(Process process, string gameName, Guid gameGuid, DateTime startTime)

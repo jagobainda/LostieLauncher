@@ -13,7 +13,7 @@ public static class GameArchiveInstaller
 
     public static FileStream OpenArchive(string zipPath) => new(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize);
 
-    internal static async Task<IReadOnlyDictionary<string, InstalledGameFileDigest>> ExtractAsync(
+    internal static async Task ExtractAsync(
         Stream archiveStream,
         string extractDir,
         IProgress<int>? progress,
@@ -46,7 +46,6 @@ public static class GameArchiveInstaller
 
             var tempDirFull = Path.GetFullPath(tempDir) + Path.DirectorySeparatorChar;
             var entryCount = 0;
-            var digests = new Dictionary<string, InstalledGameFileDigest>(StringComparer.OrdinalIgnoreCase);
             using (var archive = factory.OpenArchive(archiveStream, readerOptions))
             {
                 var (entries, declaredBytes) = ReadEntriesWithinLimits(archive, archiveBytes, limits, ct);
@@ -71,17 +70,9 @@ public static class GameArchiveInstaller
                     if (!destPath.StartsWith(tempDirFull, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"Zip Slip attempt detected in entry: {entry.Key}");
                     Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-                    long entrySize;
-                    string sha256;
                     using (var entryStream = entry.OpenEntryStream())
                     using (var outStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                        (entrySize, sha256) = writer.Copy(entryStream, outStream, advance, ct);
-
-                    var relativePath = Path.GetRelativePath(tempDirFull, destPath).Replace('\\', '/');
-                    digests[relativePath] = new InstalledGameFileDigest(
-                        entrySize,
-                        sha256,
-                        InstalledGameIntegrity.GetLastModifiedUtcTicks(destPath));
+                        writer.Copy(entryStream, outStream, advance, ct);
                     advance(EntryProgressCostBytes);
                     entryCount++;
                 }
@@ -91,7 +82,6 @@ public static class GameArchiveInstaller
             ct.ThrowIfCancellationRequested();
             AtomicSwapDirectories(tempDir, backupDir, extractDir);
             Logs.DebugLogManager($"Extraction complete: {entryCount} files installed.");
-            return (IReadOnlyDictionary<string, InstalledGameFileDigest>)digests;
         }
         catch
         {

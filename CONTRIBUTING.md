@@ -103,6 +103,23 @@ settings, Room and WorkManager for downloads, and a shared JSON game registry.
 Android's five top-level sections use `NavigationStore` without a navigation
 back stack. Dependency versions belong in the build sources linked above.
 
+The desktop launcher checks `public/installer/` for Velopack releases. When it
+finds one, it also reads the optional
+`https://ericlostie-launcher.jagoba.dev/public/installer/minimum-version.json`:
+
+```json
+{ "minimumVersion": "0.9.4" }
+```
+
+The update is required when `minimumVersion` is a valid SemVer version without
+a `v` prefix, such as `0.9.4` or `0.9.4-pre.5`, the installed launcher is older
+and the offered release is at least that version. The prompt then has a single
+OK button, cannot be dismissed and waits until the main window is open and no
+download or game is active. A missing or unreadable file leaves the update
+optional. An invalid `minimumVersion`, or one newer than the offered release, is
+logged and ignored.
+Desktop launchers older than 0.9.4 do not read this file.
+
 Android game setup and launcher updates use separate configurations:
 
 - [Kirin module](android/app/src/main/kotlin/dev/jagoba/lostielauncher/core/di/KirinModule.kt):
@@ -336,6 +353,18 @@ file. Velopack offers an update only when the SemVer version is higher, and
 For signing and optional server upload, see the parameters and examples in
 [`build-release.ps1`](desktop/scripts/build-release.ps1). Velopack must handle
 signing both the app and its own binaries.
+
+Publish in this order:
+
+1. Upload the packages and update metadata, and confirm that the release is
+   available in the feed.
+2. Only to force older launchers to update, set `minimumVersion` in
+   `https://ericlostie-launcher.jagoba.dev/public/installer/minimum-version.json`.
+   It must not be newer than the version offered on the `win` channel. Both
+   channels read the same file; a channel whose latest release is older than
+   the minimum ignores it.
+
+`vpk` does not generate or update `minimum-version.json`.
 
 ### Android release
 

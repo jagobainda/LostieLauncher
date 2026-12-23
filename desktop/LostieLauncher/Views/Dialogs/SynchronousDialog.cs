@@ -46,9 +46,15 @@ internal static class SynchronousDialog
             {
                 if (dialog.Screens.ScreenFromWindow(visibleOwner) is { } screen) dialog.LimitTo(screen);
 
-                if (GetActiveWindow() == 0 || visibleOwner.WindowState == WindowState.Minimized) dialog.Closing += (_, _) => nextForegroundWindow ??= HideAndGetForegroundWindow(dialog);
+                if (GetActiveWindow() == 0 || visibleOwner.WindowState == WindowState.Minimized) dialog.Closing += (_, e) =>
+                {
+                    if (!e.Cancel) nextForegroundWindow ??= HideAndGetForegroundWindow(dialog);
+                };
 
-                if (!IsWindowEnabled(ownerHandle)) dialog.Closing += (_, _) => keepOwnerDisabled ??= !IsWindowEnabled(ownerHandle);
+                if (!IsWindowEnabled(ownerHandle)) dialog.Closing += (_, e) =>
+                {
+                    if (!e.Cancel) keepOwnerDisabled ??= !IsWindowEnabled(ownerHandle);
+                };
 
                 dialog.ShowDialog(visibleOwner).ContinueWith(_ => frame.Continue = false, TaskContinuationOptions.ExecuteSynchronously);
             }

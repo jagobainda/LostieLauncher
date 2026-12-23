@@ -93,8 +93,6 @@ internal object GalStrings : Strings {
     override val gameExeNotFoundMessage = "Non se atopou o executable do xogo. Intenta reinstalalo."
     override val hashMismatchTitle = "Erro de integridade"
     override val hashMismatchMessage = "O ficheiro descargado está danado ou foi modificado. Por favor, téntao de novo. Se o problema persiste, abre unha issue no repositorio de GitHub do launcher."
-    override val gameIntegrityMismatchMessage = "Os ficheiros de {0} foron modificados ou están danados, así que non se pode abrir. Reinstálao para volver xogar."
-    override val gameIntegrityMismatchReinstallMessage = "Os ficheiros de {0} foron modificados ou están danados, así que non se pode abrir. Queres reinstalalo agora?"
     override val welcomeDialogTitle = "Benvido ao Lostie Launcher!"
     override val welcomeDialogDescription = "Descarga, actualiza e xoga os teus xogos favoritos nun só lugar. Simple, rápido e sen complicacións.\n\nSen contas, analíticas nin rastrexo. Ao usar o lanzador realízanse peticións aos nosos servidores (incluíndo a clave se descargas unha versión especial), a Twitch para comprobar se a canle está en directo e a GitHub para as versións de Kirin, onde cada servizo recibe os datos técnicos de conexión como o teu enderezo IP. Os rexistros de diagnóstico gárdanse só no teu dispositivo durante un máximo de 6 meses.\n\nEste proxecto é opensource. Dúbidas sobre como funciona? Consulta o código fonte"
     override val welcomeDialogContinue = "Continuar"

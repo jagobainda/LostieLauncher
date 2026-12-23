@@ -1,6 +1,6 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.14"
 javaTarget = "17"
 
@@ -9,16 +9,16 @@ compileSdkMinor = "1"
 minSdk = "26"
 targetSdk = "37"
 
-androidxCore = "1.19.1"
-androidxActivity = "1.13.0"
+androidxCore = "1.20.0"
+androidxActivity = "1.13.1"
 androidxLifecycle = "2.11.1"
 androidxSplashscreen = "1.2.0"
-composeBom = "2026.11.01"
+composeBom = "2026.12.00"
 datastore = "1.3.0"
 room = "2.8.5"
 work = "2.12.0"
 
-hilt = "2.60.1"
+hilt = "2.61"
 androidxHilt = "1.4.0"
 
 coroutines = "1.11.0"
@@ -26,12 +26,12 @@ kotlinxSerialization = "1.13.0"
 
 okhttp = "5.5.1"
 retrofit = "3.0.0"
-coil = "3.6.3"
+coil = "3.7.0"
 
 junit = "6.1.3"
 androidJunitPlugin = "2.0.2"
-mockk = "1.14.12"
-kotest = "6.2.7"
+mockk = "1.14.13"
+kotest = "6.3.0"
 turbine = "1.2.1"
 
 spotless = "8.12.0"
@@ -75,6 +75,7 @@ retrofit-converter-kotlinx-serialization = { module = "com.squareup.retrofit2:co
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 
+kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }

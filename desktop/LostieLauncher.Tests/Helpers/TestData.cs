@@ -78,12 +78,19 @@ public static class TestData
             Logo = logo,
         };
 
-    public static byte[] ZipWithSingleEntry(string entryName = "game.exe", string content = "v2.0")
+    public static byte[] ZipWithSingleEntry(string entryName = "game.exe", string content = "v2.0") => Zip((entryName, content));
+
+    public static byte[] Zip(params (string Name, string Content)[] entries)
     {
         using var buffer = new MemoryStream();
         using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
-        using (var writer = new StreamWriter(archive.CreateEntry(entryName).Open()))
-            writer.Write(content);
+        {
+            foreach (var (name, content) in entries)
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+                writer.Write(content);
+            }
+        }
 
         return buffer.ToArray();
     }

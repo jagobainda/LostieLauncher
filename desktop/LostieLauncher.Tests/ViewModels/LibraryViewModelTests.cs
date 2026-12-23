@@ -901,11 +901,11 @@ public class LibraryViewModelTests
         string extractDir,
         string version,
         byte[] payload,
-        Action? onDownload = null)
+        Action? onDownload = null,
+        string? sha256 = null)
     {
         var strings = InitEnglishStrings();
-        var sha256 = Convert.ToHexString(SHA256.HashData(payload));
-        var game = TestData.Game(name: "Alpha", version: version, sha256: sha256);
+        var game = TestData.Game(name: "Alpha", version: version, sha256: sha256 ?? Convert.ToHexString(SHA256.HashData(payload)));
 
         _settingsService.GetGamesRootDirectory().Returns(rootPath);
         _contentService.GetGameDirectory("Alpha").Returns(extractDir);
@@ -1095,6 +1095,34 @@ public class LibraryViewModelTests
         vm.Games.Single().DownloadStatus.ShouldBe(GameDownloadStatus.Downloaded);
         (await File.ReadAllTextAsync(Path.Combine(extractDir, "Game.exe"))).ShouldBe("game-binary");
         dialogs.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
+    [InlineData("")]
+    [InlineData("not-a-sha256")]
+    public async Task StartSessionAsync_WhenDownloadHasNoMatchingSha256_RejectsItBeforeExtracting(string sha256)
+    {
+        using var root = new TempDirectoryFixture("install-hash-rejected");
+        var extractDir = Directory.CreateDirectory(root.Combine("Alpha")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(extractDir, "Game.exe"), "v1-binary");
+        var (vm, dialogs, strings) = await SetupInstallTestAsync(
+            root.Path, extractDir, "2.0.0", TestData.ZipWithSingleEntry("Game.exe", "v2-binary"), sha256: sha256);
+        var game = vm.Games.Single();
+        var phases = new List<GameDownloadStatus>();
+        game.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(GameInfo.DownloadStatus)) phases.Add(game.DownloadStatus);
+        };
+
+        await vm.StartSessionAsync(game, new GameDownloadArgs("alpha", "2.0.0", "/a/alpha.zip"), "https://download.test/a/alpha.zip", specialConfig: null, isUpdate: true);
+
+        phases.ShouldNotContain(GameDownloadStatus.Extracting);
+        dialogs.ShouldBe([(strings.HashMismatchTitle, strings.HashMismatchMessage)]);
+        (await File.ReadAllTextAsync(Path.Combine(extractDir, "Game.exe"))).ShouldBe("v1-binary");
+        Directory.EnumerateFiles(root.Combine(".downloads")).ShouldBeEmpty();
+        await _manifestStore.DidNotReceive().WriteAsync(Arg.Any<InstalledGameManifest>(), Arg.Any<CancellationToken>());
+        await _contentService.DidNotReceive().RegisterGameAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>());
     }
 
     [Theory]
@@ -1865,7 +1893,7 @@ public class LibraryViewModelTests
     }
 
     [Fact]
-    public async Task StartSessionAsync_WhenInstallSucceeds_WritesManifestWithExtractedDigests()
+    public async Task StartSessionAsync_WhenInstallSucceeds_WritesManifestWithGameMetadata()
     {
         InitEnglishStrings();
         using var root = new TempDirectoryFixture("lib-manifest-write");
@@ -1896,14 +1924,7 @@ public class LibraryViewModelTests
 
         await vm.StartSessionAsync(game, new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa), "https://download.test/a.zip", specialConfig: null, isUpdate: false);
 
-        written.ShouldNotBeNull();
-        written.GameId.ShouldBe("alpha");
-        written.Id.ShouldBe(game.Id);
-        written.Name.ShouldBe("Alpha");
-        written.Version.ShouldBe("1.0.0");
-        written.Tipo.ShouldBeNull();
-        written.Files.ShouldContainKey("game.exe");
-        written.Files["game.exe"].LastModifiedUtcTicks.ShouldNotBeNull();
+        written.ShouldBe(new InstalledGameManifest("alpha", game.Id, "Alpha", "1.0.0", null));
         await _contentService.Received(1).RegisterGameAsync(game.Id, "Alpha", "1.0.0", null);
     }
 
@@ -1978,12 +1999,17 @@ public class LibraryViewModelTests
     }
 
     [Fact]
-    public async Task ReinstallAsync_RequestsScrollToTargetGameAndClearsPendingTarget()
+    public async Task StartUpdateCommand_RequestsScrollToTargetGameAndClearsPendingTarget()
     {
         InitEnglishStrings();
+        using var root = new TempDirectoryFixture("lib-update-scroll");
         var game = TestData.Game(name: "Alpha", version: "1.0.0");
+        _settingsService.GetGamesRootDirectory().Returns(root.Path);
+        _contentService.GetGameDirectory("Alpha").Returns(root.Combine("Alpha"));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([game]));
-        _globalViewModel.IsDownloading = true;
+        _downloadService
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
+            .Returns(DownloadResult.Cancelled());
 
         var vm = CreateSut();
         await vm.LibraryLoadedTask;
@@ -1996,7 +2022,7 @@ public class LibraryViewModelTests
             pendingDuringEvent = vm.PendingScrollGameId;
         };
 
-        await vm.ReinstallAsync(new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa));
+        await vm.StartUpdateCommand.ExecuteAsync(new GameDownloadArgs(game.GameId, game.Version, game.RutaRelativa));
 
         scrolledTo.ShouldBe("alpha");
         pendingDuringEvent.ShouldBe("alpha");

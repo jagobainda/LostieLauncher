@@ -369,15 +369,6 @@ public partial class GameCardComponent : UserControl
         set => SetValue(IsUpdatingProperty, value);
     }
 
-    public static readonly StyledProperty<bool> IsLaunchingProperty =
-        AvaloniaProperty.Register<GameCardComponent, bool>(nameof(IsLaunching));
-
-    public bool IsLaunching
-    {
-        get => GetValue(IsLaunchingProperty);
-        set => SetValue(IsLaunchingProperty, value);
-    }
-
     public static readonly StyledProperty<bool> IsUninstallingProperty =
         AvaloniaProperty.Register<GameCardComponent, bool>(nameof(IsUninstalling));
 

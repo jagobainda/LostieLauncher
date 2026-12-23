@@ -8,7 +8,6 @@ import dev.jagoba.lostielauncher.model.GameLocationReference
 import dev.jagoba.lostielauncher.model.GameTarget
 import dev.jagoba.lostielauncher.model.GameUninstallOutcome
 import dev.jagoba.lostielauncher.model.GameUninstallResult
-import dev.jagoba.lostielauncher.model.InstalledGameFileDigest
 import dev.jagoba.lostielauncher.model.InstalledGameManifest
 import dev.jagoba.lostielauncher.model.InstalledGamesState
 import dev.jagoba.lostielauncher.model.KirinOptions
@@ -25,7 +24,6 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Path
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipEntry
@@ -113,7 +111,7 @@ internal class ArchiveGameInstallationService @Inject constructor(
             deleteArchive(archive)
             return GameInstallationResult.InvalidHash
         }
-        val actualHash = FileDigests.sha256(archive, options.archiveBufferSizeBytes).sha256
+        val actualHash = FileDigests.sha256(archive, options.archiveBufferSizeBytes)
         if (!actualHash.equals(expectedHash, ignoreCase = true)) {
             logger.error("Hash mismatch for ${file.gameId}. Expected: $expectedHash")
             deleteArchive(archive)
@@ -123,7 +121,7 @@ internal class ArchiveGameInstallationService @Inject constructor(
         setPhase(file.gameId, GameInstallationState.Extracting())
         val directory = gameDirectory(file.gameId)
             ?: throw IOException("Invalid game directory: '${file.gameId}' escapes the games root.")
-        val digests = extract(archive, directory, file.gameId)
+        extract(archive, directory, file.gameId)
         deleteArchive(archive)
 
         val game = LocalGame(request.catalogueId ?: MissingGameId, file.displayName, file.version, request.variant)
@@ -135,41 +133,18 @@ internal class ArchiveGameInstallationService @Inject constructor(
             logger.error("Kirin registration failed for ${file.gameId}.", error)
             return GameInstallationResult.RegistryFailed
         }
-        val manifest = withFinalModificationTimes(
-            directory,
-            InstalledGameManifest(file.gameId, game.id, game.name, game.version, game.type, digests),
-        )
         try {
-            manifests.write(manifest)
+            manifests.write(InstalledGameManifest(file.gameId, game.id, game.name, game.version, game.type))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            logger.error("Game integrity manifest could not be written for ${file.gameId}.", error)
+            logger.error("Internal game manifest could not be written for ${file.gameId}.", error)
             return GameInstallationResult.RegistryFailed
         }
         library.registerGame(game)
         refreshInstalled()
         logger.info("Game installed: ${file.gameId} ${file.version}${request.variant?.let { " ($it)" }.orEmpty()}.")
         return GameInstallationResult.Installed(game)
-    }
-
-    private suspend fun withFinalModificationTimes(
-        directory: File,
-        manifest: InstalledGameManifest,
-    ): InstalledGameManifest = when (
-        val verification = InstalledGameIntegrity.verify(
-            directory,
-            manifest,
-            options.archiveBufferSizeBytes,
-            options.archiveExtractionWorkers,
-        )
-    ) {
-        is InstalledGameIntegrityResult.Valid -> verification.manifest
-
-        is InstalledGameIntegrityResult.Mismatch -> {
-            logger.error("Installed files of ${manifest.gameId} changed after extraction: ${verification.reason}.")
-            manifest
-        }
     }
 
     override suspend fun uninstall(game: GameTarget): GameUninstallResult = withContext(dispatchers.io) {
@@ -224,33 +199,26 @@ internal class ArchiveGameInstallationService @Inject constructor(
     private fun gameDirectory(gameId: String): File? =
         File(options.gamesRoot, gameId).takeIf { it.canonicalFile.parentFile == options.gamesRoot.canonicalFile }
 
-    private suspend fun extract(archive: File, directory: File, gameId: String): Map<String, InstalledGameFileDigest> {
+    private suspend fun extract(archive: File, directory: File, gameId: String) {
         val temp = File("${directory.path}.tmp")
         temp.deleteRecursively()
         if (!temp.mkdirs()) throw IOException("Could not create '$temp'.")
         hideGamesFromMediaScanner()
         val archiveSize = archive.length().coerceAtLeast(1L)
-        val digests = try {
+        try {
             ZipFile(archive, ZipEntryNames.LEGACY_CHARSET).use { zip ->
                 extractEntries(zip, temp, gameId, archiveSize)
-            }.also {
-                currentCoroutineContext().ensureActive()
-                swap(temp, directory)
             }
+            currentCoroutineContext().ensureActive()
+            swap(temp, directory)
         } catch (error: Exception) {
             temp.deleteRecursively()
             throw error
         }
         deleteInBackground(previousInstallations(directory))
-        return digests
     }
 
-    private suspend fun extractEntries(
-        zip: ZipFile,
-        temp: File,
-        gameId: String,
-        archiveSize: Long,
-    ): Map<String, InstalledGameFileDigest> {
+    private suspend fun extractEntries(zip: ZipFile, temp: File, gameId: String, archiveSize: Long) {
         val root = temp.toPath().toAbsolutePath().normalize()
         val files = linkedMapOf<File, ZipEntry>()
         val directories = mutableSetOf<Path>()
@@ -299,7 +267,6 @@ internal class ArchiveGameInstallationService @Inject constructor(
         val queue = files.entries.sortedByDescending { it.value.size }
         val next = AtomicInteger()
         val extractedBytes = AtomicLong()
-        val digests = ConcurrentHashMap<String, InstalledGameFileDigest>(files.size)
         coroutineScope {
             repeat(options.archiveExtractionWorkers.coerceAtLeast(1)) {
                 launch {
@@ -307,16 +274,13 @@ internal class ArchiveGameInstallationService @Inject constructor(
                     while (true) {
                         ensureActive()
                         val (target, entry) = queue.getOrNull(next.getAndIncrement()) ?: break
-                        val relativePath = root.relativize(target.toPath()).toString().replace('\\', '/')
-                        digests[relativePath] =
-                            copyEntry(zip, entry, target, buffer, progress, extractedBytes, archiveSize)
+                        copyEntry(zip, entry, target, buffer, progress, extractedBytes, archiveSize)
                         progress.advance(entryCost)
                     }
                 }
             }
         }
         logger.debug("Temp extraction complete: ${files.size} files.")
-        return digests.toMap()
     }
 
     private suspend fun copyEntry(
@@ -327,9 +291,7 @@ internal class ArchiveGameInstallationService @Inject constructor(
         progress: ExtractionProgress,
         extractedBytes: AtomicLong,
         archiveSize: Long,
-    ): InstalledGameFileDigest {
-        val digest = FileDigests.newSha256()
-        var size = 0L
+    ) {
         zip.getInputStream(entry).use { input ->
             target.outputStream().use { output ->
                 var filled = 0
@@ -341,8 +303,6 @@ internal class ArchiveGameInstallationService @Inject constructor(
                     filled += read
                     if (filled == buffer.size) {
                         output.write(buffer, 0, filled)
-                        digest.update(buffer, 0, filled)
-                        size += filled
                         progress.advance(filled.toLong())
                         filled = 0
                     }
@@ -350,17 +310,10 @@ internal class ArchiveGameInstallationService @Inject constructor(
                 if (filled > 0) {
                     currentCoroutineContext().ensureActive()
                     output.write(buffer, 0, filled)
-                    digest.update(buffer, 0, filled)
-                    size += filled
                     progress.advance(filled.toLong())
                 }
             }
         }
-        return InstalledGameFileDigest(
-            size,
-            FileDigests.toHex(digest),
-            InstalledGameIntegrity.lastModifiedMillis(target.toPath()),
-        )
     }
 
     private fun checkExtractionLimits(totalExtracted: Long, archiveSize: Long) {

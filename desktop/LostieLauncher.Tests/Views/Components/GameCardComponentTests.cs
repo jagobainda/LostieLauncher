@@ -51,17 +51,16 @@ public class GameCardComponentTests(AvaloniaApplicationFixture fixture)
     });
 
     [Theory]
-    [InlineData(false, false, false, false, true)]
-    [InlineData(true, false, false, false, false)]
-    [InlineData(false, true, false, false, false)]
-    [InlineData(false, false, true, false, false)]
-    [InlineData(false, false, true, true, true)]
-    [InlineData(false, false, false, true, true)]
-    public Task PlayButton_WhenUpdatingLaunchingOrOutdated_IsDisabled(bool isUpdating, bool isLaunching, bool hasUpdate, bool isSpecialVersion, bool enabled) => fixture.Dispatch(() =>
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, true, true, true)]
+    [InlineData(false, false, true, true)]
+    public Task PlayButton_WhenUpdatingOrOutdated_IsDisabled(bool isUpdating, bool hasUpdate, bool isSpecialVersion, bool enabled) => fixture.Dispatch(() =>
     {
         var strings = TestData.SettingsViewModel().Strings;
         var card = GamesCard();
-        (card.IsUpdating, card.IsLaunching, card.HasUpdate, card.IsSpecialVersion) = (isUpdating, isLaunching, hasUpdate, isSpecialVersion);
+        (card.IsUpdating, card.HasUpdate, card.IsSpecialVersion) = (isUpdating, hasUpdate, isSpecialVersion);
         var window = Show(card);
 
         var play = Button(card, strings.BtnPlay);
@@ -93,53 +92,17 @@ public class GameCardComponentTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
-    public Task GamesCard_WhileLaunching_ShowsTheIndeterminateBarAndTheVerifyingText() => fixture.Dispatch(() =>
-    {
-        var strings = TestData.SettingsViewModel().Strings;
-        var card = GamesCard();
-        card.IsLaunching = true;
-        var window = Show(card);
-
-        var bar = card.GetVisualDescendants().OfType<LauncherProgressBar>().Single();
-
-        (bar.IsEffectivelyVisible, bar.IsIndeterminate).ShouldBe((true, true));
-        VisibleTexts(card).ShouldBe(["Anil", "v1", "2 h", strings.StatusVerifying, strings.BtnPlay]);
-        window.Close();
-    });
-
-    [Fact]
     public Task LibraryCard_WhileDownloading_FillsTheBarUpToTheProgress() => fixture.Dispatch(() =>
     {
         TestData.SettingsViewModel();
         var card = LibraryCard(GameDownloadStatus.Downloading);
         var window = Show(card);
 
-        var bar = card.GetVisualDescendants().OfType<LauncherProgressBar>().Single();
+        var bar = card.GetVisualDescendants().OfType<ProgressBar>().Single();
         var parts = bar.GetVisualDescendants().OfType<Border>().ToList();
 
-        parts.Select(part => part.Name).ShouldBe([null, "PART_Indicator", "PART_GlowRect"]);
+        parts.Select(part => part.Name).ShouldBe([null, "PART_Indicator"]);
         parts[1].Bounds.Width.ShouldBe(bar.Bounds.Width * 0.426, 0.01);
-        parts[2].IsEffectivelyVisible.ShouldBeFalse();
-        window.Close();
-    });
-
-    [Fact]
-    public Task GamesCard_WhileLaunching_SweepsTheGlowAcrossTheBar() => DispatchAsync(async () =>
-    {
-        TestData.SettingsViewModel();
-        var card = GamesCard();
-        var window = Show(card);
-
-        card.IsLaunching = true;
-        await Task.Delay(300);
-        var bar = card.GetVisualDescendants().OfType<LauncherProgressBar>().Single();
-        var glow = bar.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "PART_GlowRect");
-        var sweeping = (glow.IsEffectivelyVisible, ((TranslateTransform)glow.RenderTransform!).X);
-        card.IsLaunching = false;
-
-        sweeping.IsEffectivelyVisible.ShouldBeTrue();
-        sweeping.X.ShouldBeInRange(20, 80);
-        (glow.IsEffectivelyVisible, ((TranslateTransform)glow.RenderTransform!).X).ShouldBe((false, 0));
         window.Close();
     });
 
@@ -296,7 +259,7 @@ public class GameCardComponentTests(AvaloniaApplicationFixture fixture)
     {
         TestData.SettingsViewModel();
         var games = GamesCard();
-        (games.Tipo, games.HasUpdate, games.HasHelpFolder, games.IsLaunching) = ("Beta", true, true, true);
+        (games.Tipo, games.HasUpdate, games.HasHelpFolder) = ("Beta", true, true);
         var cards = new StackPanel { Width = 860, Children = { LibraryCard(GameDownloadStatus.Downloading), games } };
         var window = ThemedWindow.Create(cards, theme);
         window.Width = 900;
@@ -317,15 +280,15 @@ public class GameCardComponentTests(AvaloniaApplicationFixture fixture)
     });
 
     [Theory]
-    [InlineData(GameCardMode.Library, false, false, 122)]
-    [InlineData(GameCardMode.Games, false, false, 122)]
-    [InlineData(GameCardMode.Games, true, false, 134.83)]
-    [InlineData(GameCardMode.Games, true, true, 136.17)]
-    public Task Card_InEachMode_HasTheExpectedHeight(GameCardMode mode, bool isLaunching, bool hasType, double height) => fixture.Dispatch(() =>
+    [InlineData(GameCardMode.Library, GameDownloadStatus.Downloading, false, 122)]
+    [InlineData(GameCardMode.Games, GameDownloadStatus.Downloaded, false, 122)]
+    [InlineData(GameCardMode.Games, GameDownloadStatus.VerifyingIntegrity, false, 134.83)]
+    [InlineData(GameCardMode.Games, GameDownloadStatus.VerifyingIntegrity, true, 136.17)]
+    public Task Card_InEachMode_HasTheExpectedHeight(GameCardMode mode, GameDownloadStatus status, bool hasType, double height) => fixture.Dispatch(() =>
     {
         TestData.SettingsViewModel();
-        var card = mode == GameCardMode.Library ? LibraryCard(GameDownloadStatus.Downloading) : GamesCard();
-        card.IsLaunching = isLaunching;
+        var card = mode == GameCardMode.Library ? LibraryCard(status) : GamesCard();
+        card.DownloadStatus = status;
         card.Tipo = hasType ? "Beta" : string.Empty;
         var window = Show(card);
 

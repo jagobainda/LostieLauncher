@@ -40,6 +40,10 @@ if (!_uiDispatcher.TryInvoke(() => InstalledGames.Add(info))) return;
 - Dialogs are synchronous: `SynchronousDialog` and `FolderPicker` keep the UI
   thread running with `Dispatcher.UIThread.PushFrame` until the user answers.
   Open them on the UI thread, through their adapters.
+- A `CustomMessageBox` with `isDismissible: false` cancels only
+  `WindowCloseReason.WindowClosing`, so hiding the main window, exiting or
+  ending the Windows session still closes it. If the dialog that owns it
+  closes, Avalonia closes it too and `Show` displays it again.
 - ViewModels change the main window through `IMainWindowState`, never through
   the application lifetime's `MainWindow`.
 - Use `Interlocked` / `Volatile` for shared counters where appropriate.

@@ -323,7 +323,7 @@ public class DialogKeyboardTests(AvaloniaApplicationFixture fixture)
 
     private static string? Identify(Control control) => control is ComboBox
         ? nameof(ComboBox)
-        : control.Name ?? AutomationProperties.GetName(control) ?? (control as Button)?.Content as string;
+        : (control.Name == nameof(CustomMessageBox.CloseButton) ? null : control.Name) ?? AutomationProperties.GetName(control) ?? (control as Button)?.Content as string;
 
     private static void Press(Window dialog, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
     {

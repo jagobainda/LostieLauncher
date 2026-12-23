@@ -7,7 +7,7 @@
 	<ImplicitUsings>enable</ImplicitUsings>
 	<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
 
-	<VersionPrefix>0.9.3</VersionPrefix>
+	<VersionPrefix>0.9.4</VersionPrefix>
 	<VersionSuffix></VersionSuffix>
 	<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 

@@ -23,10 +23,11 @@ public partial class CustomMessageBox : Window
 
     public CustomMessageBox() => InitializeComponent();
 
-    private CustomMessageBox(string title, string description, CustomMessageBoxButton button, CustomMessageBoxIcon icon) : this()
+    private CustomMessageBox(string title, string description, CustomMessageBoxButton button, CustomMessageBoxIcon icon, bool isDismissible) : this()
     {
         TitleText.Text = title;
         DescriptionText.Text = description;
+        CloseButton.IsVisible = isDismissible;
 
         TitleIcon.Kind = icon switch
         {
@@ -52,17 +53,24 @@ public partial class CustomMessageBox : Window
             KeyboardShortcuts.RegisterDialog(
                 this,
                 onConfirm: () => CloseWith(true),
-                onCancel: Close);
+                onCancel: isDismissible ? Close : null);
         }
     }
 
-    public static bool? Show(string title, string description, CustomMessageBoxButton button = CustomMessageBoxButton.OK, CustomMessageBoxIcon icon = CustomMessageBoxIcon.Update, Window? owner = null, CancellationToken cancellationToken = default)
+    public static bool? Show(string title, string description, CustomMessageBoxButton button = CustomMessageBoxButton.OK, CustomMessageBoxIcon icon = CustomMessageBoxIcon.Update, Window? owner = null, bool isDismissible = true, CancellationToken cancellationToken = default)
     {
         if (cancellationToken.IsCancellationRequested) return false;
 
-        var dialog = new CustomMessageBox(title, description, button, icon);
+        var dialog = new CustomMessageBox(title, description, button, icon, isDismissible);
+        var closedByOwner = false;
+        if (!isDismissible) dialog.Closing += (_, e) =>
+        {
+            e.Cancel = e.CloseReason == WindowCloseReason.WindowClosing && !dialog._result && !cancellationToken.IsCancellationRequested;
+            closedByOwner |= e.CloseReason == WindowCloseReason.OwnerWindowClosing;
+        };
+
         dialog.ShowAndWait(owner, cancellationToken);
-        return dialog._result;
+        return closedByOwner && !dialog._result ? Show(title, description, button, icon, owner, isDismissible, cancellationToken) : dialog._result;
     }
 
     private void CloseWith(bool result)
