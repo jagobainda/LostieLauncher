@@ -12,6 +12,7 @@ internal static class ArrowNavigation
     {
         window.AddHandler(InputElement.KeyDownEvent, IgnoreArrow, RoutingStrategies.Tunnel);
         window.KeyDown += MoveFocus;
+        window.KeyDown += ScrollToAnEnd;
     }
 
     private static void IgnoreArrow(object? sender, KeyEventArgs e) =>
@@ -26,6 +27,16 @@ internal static class ArrowNavigation
 
         if (focused.FindAncestorOfType<ScrollViewer>() is { } scroller) ScrollOneLine(scroller, e.Key);
         else FindNext((Window)sender!, focused, e.Key)?.Focus(NavigationMethod.Directional, e.KeyModifiers);
+    }
+
+    private static void ScrollToAnEnd(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Home or Key.End) || !e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Source is not Control focused || focused is TextBox) return;
+        if (focused.FindAncestorOfType<ScrollViewer>(includeSelf: true) is not { } scroller) return;
+
+        if (e.Key == Key.Home) scroller.ScrollToHome();
+        else scroller.ScrollToEnd();
+        e.Handled = true;
     }
 
     private static void ScrollOneLine(ScrollViewer scroller, Key key)

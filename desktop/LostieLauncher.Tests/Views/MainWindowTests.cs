@@ -6,11 +6,13 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using LostieLauncher.Controls;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
 using LostieLauncher.ViewModels;
 using LostieLauncher.Views;
 using LostieLauncher.Views.Dialogs;
+using LostieLauncher.Views.Partials;
 
 namespace LostieLauncher.Tests.Views;
 
@@ -178,13 +180,82 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
     public Task Content_WhenClicked_KeepsTheFocusWhereItWas() => WithWindow((window, _) =>
     {
         var games = Named(window, Strings.TitleGames);
-        var text = window.ContentHost.GetVisualDescendants().OfType<TextBlock>().Single();
+        var text = window.ContentHost.GetVisualDescendants().OfType<TextBlock>().First(block => block.IsEffectivelyVisible);
         games.Focus();
 
         window.MouseDown(text.TranslatePoint(new Point(5, 5), window)!.Value, MouseButton.Left);
         window.MouseUp(text.TranslatePoint(new Point(5, 5), window)!.Value, MouseButton.Left);
 
         window.FocusManager!.GetFocusedElement().ShouldBe(games);
+    });
+
+    [Theory]
+    [InlineData(typeof(HomeViewModel), typeof(HomeView))]
+    [InlineData(typeof(FaqsViewModel), typeof(FaqsView))]
+    [InlineData(typeof(SettingsViewModel), typeof(SettingsView))]
+    public Task Content_ForEachMigratedView_ShowsIt(Type viewModelType, Type viewType) => WithWindow((window, viewModel) =>
+    {
+        Navigate(viewModel, viewModelType);
+        Dispatcher.UIThread.RunJobs();
+
+        window.ContentHost.GetVisualDescendants().OfType<UserControl>().First().ShouldBeOfType(viewType);
+    });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public Task EscapeShortcut_WithAnOpenListInSettings_OnlyClosesTheList(int index) => WithWindow((window, viewModel) =>
+    {
+        Navigate(viewModel, typeof(SettingsViewModel));
+        Dispatcher.UIThread.RunJobs();
+        var comboBox = window.GetVisualDescendants().OfType<LauncherComboBox>().ElementAt(index);
+        comboBox.Focus();
+        Press(window, Key.F4);
+        Dispatcher.UIThread.RunJobs();
+        var opened = comboBox.IsDropDownOpen;
+
+        Press(window, Key.Escape);
+        var afterFirst = (comboBox.IsDropDownOpen, window.IsVisible);
+        Press(window, Key.Escape);
+
+        opened.ShouldBeTrue();
+        afterFirst.ShouldBe((false, true));
+        window.IsVisible.ShouldBeFalse();
+    });
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(0, false)]
+    public Task EscapeShortcut_InTheReadOnlyFolderField_HidesTheWindowOnlyWithoutItsMenu(int selected, bool hasMenu) => WithWindow((window, viewModel) =>
+    {
+        Navigate(viewModel, typeof(SettingsViewModel));
+        Dispatcher.UIThread.RunJobs();
+        var folder = window.GetVisualDescendants().OfType<LauncherTextBox>().Single();
+        folder.Text = "C:\\Games";
+        folder.Focus();
+        folder.SelectionEnd = selected;
+
+        Press(window, Key.Apps);
+        var opened = folder.ContextFlyout!.IsOpen;
+        Press(window, Key.Escape);
+
+        (opened, folder.ContextFlyout!.IsOpen, window.IsVisible).ShouldBe((hasMenu, false, hasMenu));
+    });
+
+    [Fact]
+    public Task ClearSearch_FromTheKeyboard_LeavesTheFocusInTheContentAsInWpf() => WithWindow((window, viewModel) =>
+    {
+        Navigate(viewModel, typeof(FaqsViewModel));
+        ((FaqsViewModel)viewModel.CurrentViewModel!).SearchText = "la";
+        Dispatcher.UIThread.RunJobs();
+        Named(window, Strings.TooltipClearFaqSearch).Focus();
+
+        Press(window, Key.Enter);
+        var focused = window.FocusManager!.GetFocusedElement();
+        Press(window, Key.Tab);
+
+        focused.ShouldBe(window.ContentHost);
+        window.FocusManager!.GetFocusedElement().ShouldBeOfType<LauncherTextBox>();
     });
 
     [Fact]
@@ -239,12 +310,12 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
     public Task ToolTip_WhenCtrlIsPressedBeforeItsDelay_StillOpens() => WithWindow((window, _) =>
     {
         var refresh = Named(window, Strings.TooltipRefresh);
-        ToolTip.SetShowDelay(refresh, 20);
+        ToolTip.SetShowDelay(refresh, 500);
         ToolTip.SetBetweenShowDelay(refresh, 0);
 
         Press(window, Key.Tab);
         Press(window, Key.LeftCtrl);
-        Wait(100);
+        Wait(700);
 
         ToolTip.GetIsOpen(refresh).ShouldBeTrue();
     });

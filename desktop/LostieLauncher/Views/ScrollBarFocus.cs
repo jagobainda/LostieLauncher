@@ -7,10 +7,13 @@ namespace LostieLauncher.Views;
 
 internal static class ScrollBarFocus
 {
-    internal static void KeepFocusWhenScrolling(this Window window) => window.AddHandler(InputElement.GettingFocusEvent, CancelFocusFromScrollBar);
+    internal static void KeepFocusWhenScrolling(this Window window) => window.AddHandler(InputElement.GettingFocusEvent, FocusOnlyTheScrollViewer);
 
-    private static void CancelFocusFromScrollBar(object? sender, FocusChangingEventArgs e)
+    private static void FocusOnlyTheScrollViewer(object? sender, FocusChangingEventArgs e)
     {
-        if (e.NavigationMethod == NavigationMethod.Pointer && e.NewFocusedElement is ScrollViewer scroller && scroller.GetVisualDescendants().OfType<ScrollBar>().Any(bar => bar.IsPointerOver)) e.TryCancel();
+        if (e.NavigationMethod != NavigationMethod.Pointer) return;
+
+        if (e.NewFocusedElement is ScrollViewer scroller && scroller.GetVisualDescendants().OfType<ScrollBar>().Any(bar => bar.IsPointerOver)) e.TryCancel();
+        else if (e.NewFocusedElement is ItemsControl { Parent: ScrollViewer list }) e.TrySetNewFocusedElement(list);
     }
 }

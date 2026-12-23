@@ -14,6 +14,12 @@ public sealed class WrappingTextBlock : TextBlock
 
     public WrappingTextBlock() => CoerceValue(LineHeightProperty);
 
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var size = base.MeasureOverride(availableSize);
+        return size.WithWidth(Math.Min(size.Width, TextLayout.Width));
+    }
+
     protected override TextLayout CreateTextLayout(string? text)
     {
         var marked = LineBreakHints.Add(text);

@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:LostieLauncher.Controls"
                     xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels">
 
     <ControlTheme x:Key="GameTitleTextStyle" TargetType="TextBlock">
@@ -102,10 +103,16 @@
         <Setter Property="FocusAdorner" Value="{x:Null}" />
         <Setter Property="ClearSelectionOnLostFocus" Value="False" />
         <Setter Property="IsInactiveSelectionHighlightEnabled" Value="False" />
-        <Setter Property="ContextFlyout" Value="{DynamicResource DefaultTextBoxContextFlyout}" />
+        <Setter Property="ContextFlyout">
+            <controls:TextContextFlyout />
+        </Setter>
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="10,8">
+                <Border Background="{TemplateBinding Background}" CornerRadius="4"
+                        Padding="{TemplateBinding Padding}"
+                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                     <ScrollViewer Name="PART_ScrollViewer"
                                   HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
                                   VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}"

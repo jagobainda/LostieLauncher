@@ -39,6 +39,17 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
     });
 
     [Fact]
+    public Task Text_WhenItWraps_AsksForTheWidthOfItsLongestLineAsInWpf() => fixture.Dispatch(() =>
+    {
+        var block = Create(12, FontWeight.Normal);
+        block.Text = "Los servidores estarán parados unas horas durante la noche del domingo; las descargas en curso se podrán reanudar después.";
+
+        block.Measure(new Size(330, double.PositiveInfinity));
+
+        block.DesiredSize.Width.ShouldBe(315.83, 0.01);
+    });
+
+    [Fact]
     public Task Text_WhenItsWidthChanges_KeepsTheWidthOfWpf() => fixture.Dispatch(() =>
     {
         var block = Create(13, FontWeight.Normal);

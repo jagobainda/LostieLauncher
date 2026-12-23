@@ -238,6 +238,29 @@ public class KeyDialogTests(AvaloniaApplicationFixture fixture)
         messages.ShouldAllBe(message => !message.Contains(ValidKey));
     });
 
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(0, false)]
+    public Task DownloadConfirm_WhenEscapeIsPressedInItsPath_ClosesOnlyWithoutItsMenu(int selected, bool hasMenu) => fixture.Dispatch(() =>
+    {
+        var result = (Opened: false, IsMenuOpen: true, IsDialogVisible: !hasMenu);
+
+        ShowDownloadConfirm(TestData.Game(), dialog =>
+        {
+            var path = dialog.DownloadPathText;
+            path.Focus();
+            path.SelectionEnd = selected;
+            Press(dialog, Key.Apps);
+            dialog.KeyRelease(Key.Apps, RawInputModifiers.None, PhysicalKey.None, null);
+            result.Opened = path.ContextFlyout!.IsOpen;
+            Press(dialog, Key.Escape);
+            (result.IsMenuOpen, result.IsDialogVisible) = (path.ContextFlyout!.IsOpen, dialog.IsVisible);
+            dialog.Close();
+        });
+
+        result.ShouldBe((hasMenu, false, hasMenu));
+    });
+
     private static string? ShowSpecialVersion(Action<SpecialVersionDialog> answer)
     {
         var owner = ShowOwner(answer);

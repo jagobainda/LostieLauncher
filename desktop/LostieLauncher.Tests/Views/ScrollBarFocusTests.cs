@@ -4,6 +4,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using LostieLauncher.Models;
@@ -24,6 +25,23 @@ public class ScrollBarFocusTests(AvaloniaApplicationFixture fixture)
         button.IsFocused.ShouldBeTrue();
         Press(window, Key.Tab);
         button.IsFocused.ShouldBeTrue();
+    });
+
+    [Fact]
+    public Task Press_OnAListInsideAScrollViewer_FocusesTheScrollViewerAsInWpf() => fixture.Dispatch(() =>
+    {
+        TestData.SettingsViewModel();
+        var card = new Border { Height = 50, Background = Brushes.Gray };
+        var list = new ItemsControl { Focusable = true, Items = { card } };
+        var scroller = new ScrollViewer { Content = list };
+        var window = ThemedWindow.Create(scroller, AppTheme.Volcarona);
+        window.KeepFocusWhenScrolling();
+        window.Show();
+
+        Click(window, card);
+
+        scroller.IsFocused.ShouldBeTrue();
+        window.Close();
     });
 
     [Theory]

@@ -34,6 +34,35 @@ public class LauncherTextBoxTests(AvaloniaApplicationFixture fixture)
     });
 
     [Theory]
+    [InlineData(Key.Up, RawInputModifiers.Control, 0, 0)]
+    [InlineData(Key.Down, RawInputModifiers.Control, 10, 10)]
+    [InlineData(Key.Up, RawInputModifiers.Control | RawInputModifiers.Shift, 5, 0)]
+    [InlineData(Key.Down, RawInputModifiers.Control | RawInputModifiers.Shift, 5, 10)]
+    [InlineData(Key.PageDown, RawInputModifiers.Control, 5, 5)]
+    [InlineData(Key.PageUp, RawInputModifiers.Control, 5, 5)]
+    public Task ControlVerticalKey_MovesToAnEndAndNeverLeavesTheField(Key key, RawInputModifiers modifiers, int expectedStart, int expectedEnd) => WithTextBox("test alpha", 5, 5, (window, textBox) =>
+    {
+        var reachedTheWindow = false;
+        window.KeyDown += (_, _) => reachedTheWindow = true;
+
+        Press(window, key, modifiers);
+
+        (textBox.SelectionStart, textBox.SelectionEnd, reachedTheWindow).ShouldBe((expectedStart, expectedEnd, false));
+    });
+
+    [Theory]
+    [InlineData(true, "")]
+    [InlineData(false, "test")]
+    public Task Text_WhenItChangesInAReadOnlyField_ClearsTheSelection(bool isReadOnly, string expected) => WithTextBox("test alpha", 0, 4, (_, textBox) =>
+    {
+        textBox.IsReadOnly = isReadOnly;
+
+        textBox.Text = "test beta";
+
+        textBox.SelectedText.ShouldBe(expected);
+    });
+
+    [Theory]
     [InlineData(0, 0, Key.Right, "test ")]
     [InlineData(0, 5, Key.Right, "test alpha")]
     [InlineData(10, 10, Key.Left, "alpha")]

@@ -2,8 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using LostieLauncher.Controls;
+using LostieLauncher.Models;
 
 namespace LostieLauncher.Tests.Controls;
 
@@ -162,9 +164,92 @@ public class LauncherComboBoxTests(AvaloniaApplicationFixture fixture)
         window.Close();
     });
 
-    private static (Window Window, LauncherComboBox ComboBox) ShowComboBox(int selectedIndex)
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2, 2)]
+    [InlineData(5, 4)]
+    [InlineData(9, 4)]
+    public Task LongList_WhenOpened_PlacesTheSelectedItemFirstAsInWpf(int selectedIndex, int expectedFirst) => WithLongList(selectedIndex, (_, comboBox) =>
+        FirstVisible(comboBox).ShouldBe(expectedFirst));
+
+    [Theory]
+    [InlineData("PageDown", 5, 0)]
+    [InlineData("PageDown,PageDown", 9, 4)]
+    [InlineData("PageDown,PageDown,PageUp", 4, 4)]
+    [InlineData("PageDown,PageDown,PageUp,PageUp", 0, 0)]
+    [InlineData("PageDown,Down", 6, 1)]
+    [InlineData("PageDown,Down,PageUp", 1, 1)]
+    [InlineData("End,Up", 8, 4)]
+    [InlineData("End,Home", 0, 0)]
+    public Task LongList_WhenKeysArePressed_MovesAndScrollsByItemsAsInWpf(string keys, int expectedFocused, int expectedFirst) => WithLongList(selectedIndex: 0, (window, comboBox) =>
     {
-        var comboBox = new LauncherComboBox { ItemsSource = new[] { "A", "B", "C", "D" }, SelectedIndex = selectedIndex };
+        foreach (var key in keys.Split(',').Select(Enum.Parse<Key>)) Press(window, key);
+        Dispatcher.UIThread.RunJobs();
+
+        (Focused(comboBox), FirstVisible(comboBox)).ShouldBe((expectedFocused, expectedFirst));
+        comboBox.SelectedIndex.ShouldBe(0);
+    });
+
+    [Fact]
+    public Task LongList_WhenTheWheelTurns_ScrollsThreeItems() => WithLongList(selectedIndex: 0, (_, comboBox) =>
+    {
+        var (popup, position) = Locate(comboBox.ContainerFromIndex(1)!);
+
+        popup.MouseWheel(position, new Vector(0, -1));
+
+        FirstVisible(comboBox).ShouldBe(3);
+    });
+
+    [Theory]
+    [InlineData("A", 8)]
+    [InlineData("A,A", 9)]
+    [InlineData("A,A,A", 8)]
+    [InlineData("A,U", 9)]
+    [InlineData("S,Y", 7)]
+    [InlineData("S,S", 7)]
+    [InlineData("X", 0)]
+    public Task Typing_WithTheListClosed_SelectsTheItemAsInWpf(string typed, int expected) => fixture.Dispatch(() =>
+    {
+        var (window, comboBox) = ShowComboBox(selectedIndex: 0, Enum.GetNames<AppTheme>());
+
+        foreach (var text in typed.Split(',')) window.KeyTextInput(text);
+
+        comboBox.SelectedIndex.ShouldBe(expected);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Typing_WithTheListOpen_OnlyMovesTheFocus() => WithLongList(selectedIndex: 0, (window, comboBox) =>
+    {
+        window.KeyTextInput("a");
+
+        (Focused(comboBox), comboBox.SelectedIndex).ShouldBe((8, 0));
+    });
+
+    private Task WithLongList(int selectedIndex, Action<Window, LauncherComboBox> act) => fixture.Dispatch(() =>
+    {
+        var comboBox = new LauncherComboBox { ItemsSource = Enum.GetNames<AppTheme>(), SelectedIndex = selectedIndex, MaxDropDownHeight = 200 };
+        var window = ThemedWindow.Create(comboBox, AppTheme.Volcarona);
+        comboBox.Theme = (ControlTheme)window.FindResource("SettingsComboBoxStyle")!;
+        comboBox.ItemContainerTheme = (ControlTheme)window.FindResource("SettingsComboBoxItemStyle")!;
+        ComboBoxDropDown.SetIsEnabled(comboBox, false);
+        window.Show();
+        Open(comboBox, selectedIndex);
+
+        act(window, comboBox);
+
+        window.Close();
+    });
+
+    private static int FirstVisible(LauncherComboBox comboBox) => ((ItemScrollPanel)comboBox.ItemsPanelRoot!).FirstVisible;
+
+    private static int Focused(LauncherComboBox comboBox) => comboBox.ItemsPanelRoot!.Children.ToList().FindIndex(item => item.IsFocused);
+
+    private static (Window Window, LauncherComboBox ComboBox) ShowComboBox(int selectedIndex) => ShowComboBox(selectedIndex, ["A", "B", "C", "D"]);
+
+    private static (Window Window, LauncherComboBox ComboBox) ShowComboBox(int selectedIndex, string[] items)
+    {
+        var comboBox = new LauncherComboBox { ItemsSource = items, SelectedIndex = selectedIndex };
         var window = new Window { Width = 400, Height = 400, Content = comboBox };
         window.Show();
         comboBox.Focus();

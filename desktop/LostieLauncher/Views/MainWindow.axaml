@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:LostieLauncher.Controls"
         xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
+        xmlns:partials="clr-namespace:LostieLauncher.Views.Partials"
         x:DataType="viewmodels:MainViewModel"
         Height="650"
         Width="1000"
@@ -77,7 +78,7 @@
 
     <Window.DataTemplates>
         <DataTemplate DataType="viewmodels:HomeViewModel">
-            <TextBlock Text="HomeView" Foreground="{DynamicResource SecondaryFgBrush}" />
+            <partials:HomeView />
         </DataTemplate>
         <DataTemplate DataType="viewmodels:GamesViewModel">
             <TextBlock Text="GamesView" Foreground="{DynamicResource SecondaryFgBrush}" />
@@ -86,10 +87,10 @@
             <TextBlock Text="LibraryView" Foreground="{DynamicResource SecondaryFgBrush}" />
         </DataTemplate>
         <DataTemplate DataType="viewmodels:FaqsViewModel">
-            <TextBlock Text="FaqsView" Foreground="{DynamicResource SecondaryFgBrush}" />
+            <partials:FaqsView />
         </DataTemplate>
         <DataTemplate DataType="viewmodels:SettingsViewModel">
-            <TextBlock Text="SettingsView" Foreground="{DynamicResource SecondaryFgBrush}" />
+            <partials:SettingsView />
         </DataTemplate>
     </Window.DataTemplates>
 

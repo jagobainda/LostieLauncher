@@ -1,22 +1,14 @@
 <UserControl x:Class="LostieLauncher.Views.Partials.HomeView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
              xmlns:components="clr-namespace:LostieLauncher.Views.Components"
              xmlns:models="clr-namespace:LostieLauncher.Models"
-             xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
-             d:DataContext="{d:DesignInstance Type=viewmodels:HomeViewModel}"
-             mc:Ignorable="d">
+             xmlns:controls="clr-namespace:LostieLauncher.Controls"
+             x:DataType="viewmodels:HomeViewModel"
+             UseLayoutRounding="False">
     <Grid>
-        <Grid Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}"
-              Margin="20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="20" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <Grid ColumnDefinitions="*,20,*" IsVisible="{Binding IsLoading}" Margin="20">
             <DockPanel Grid.Column="0">
                 <TextBlock DockPanel.Dock="Top"
                            Text="{Binding Strings.HomeNews, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
@@ -45,35 +37,25 @@
             </DockPanel>
         </Grid>
 
-        <Grid Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}"
+        <Grid IsVisible="{Binding IsEmpty}"
               VerticalAlignment="Center" HorizontalAlignment="Center">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <iconPacks:PackIconMaterial Kind="CloudOffOutline"
-                                           Width="48" Height="48"
-                                           HorizontalAlignment="Center"
-                                           Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                <controls:LauncherIcon Kind="CloudOffOutline"
+                                       Width="48" Height="48"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" />
                 <TextBlock Text="{Binding Strings.HomeNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                            Foreground="{DynamicResource SecondaryFgDimBrush}"
                            FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0"
-                           Visibility="{Binding IsContentStale, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                           IsVisible="{Binding !IsContentStale}" />
                 <TextBlock Text="{Binding Strings.HomeContentUnavailable, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                            Foreground="{DynamicResource SecondaryFgDimBrush}"
                            FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0"
-                           Visibility="{Binding IsContentStale, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                           IsVisible="{Binding IsContentStale}" />
             </StackPanel>
         </Grid>
 
-        <Grid Margin="20"
-              Visibility="{Binding IsListVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="20" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <Grid RowDefinitions="Auto,*" ColumnDefinitions="*,20,*" Margin="20" IsVisible="{Binding IsListVisible}">
 
             <components:ContentStatusBanner Grid.Row="0" Grid.ColumnSpan="3"
                                             IsOfflineMode="{Binding IsOfflineMode}"
@@ -87,10 +69,10 @@
                            Margin="0,0,0,14" />
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
-                              Visibility="{Binding IsNewsEmpty, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                    <ItemsControl ItemsSource="{Binding News}">
+                              IsVisible="{Binding !IsNewsEmpty}">
+                    <ItemsControl ItemsSource="{Binding News}" Focusable="True">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type models:NewsItem}">
+                            <DataTemplate DataType="models:NewsItem">
                                 <components:NewsCardComponent
                                     Title="{Binding Title}"
                                     Description="{Binding Description}"
@@ -101,12 +83,12 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <StackPanel Visibility="{Binding IsNewsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}"
+                <StackPanel IsVisible="{Binding IsNewsEmpty}"
                             VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <iconPacks:PackIconMaterial Kind="NewspaperVariantOutline"
-                                               Width="36" Height="36"
-                                               HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                    <controls:LauncherIcon Kind="NewspaperVariantOutline"
+                                           Width="36" Height="36"
+                                           HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" />
                     <TextBlock Text="{Binding Strings.HomeNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                                Foreground="{DynamicResource SecondaryFgDimBrush}"
                                FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0" />
@@ -121,10 +103,10 @@
                            Margin="0,0,0,14" />
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
-                              Visibility="{Binding IsNotificationsEmpty, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                    <ItemsControl ItemsSource="{Binding Notifications}">
+                              IsVisible="{Binding !IsNotificationsEmpty}">
+                    <ItemsControl ItemsSource="{Binding Notifications}" Focusable="True">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type models:NotificationItem}">
+                            <DataTemplate DataType="models:NotificationItem">
                                 <components:NotificationCardComponent
                                     Title="{Binding Title}"
                                     Message="{Binding Message}"
@@ -135,12 +117,12 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <StackPanel Visibility="{Binding IsNotificationsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}"
+                <StackPanel IsVisible="{Binding IsNotificationsEmpty}"
                             VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <iconPacks:PackIconMaterial Kind="BellOffOutline"
-                                               Width="36" Height="36"
-                                               HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                    <controls:LauncherIcon Kind="BellOffOutline"
+                                           Width="36" Height="36"
+                                           HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" />
                     <TextBlock Text="{Binding Strings.HomeNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
                                Foreground="{DynamicResource SecondaryFgDimBrush}"
                                FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0" />
