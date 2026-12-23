@@ -3,8 +3,6 @@ using LostieLauncher.Services;
 using LostieLauncher.ViewModels;
 using LostieLauncher.Views;
 using Microsoft.Extensions.DependencyInjection;
-using System.IO;
-using System.Net.Http;
 
 namespace LostieLauncher.Core;
 
@@ -50,16 +48,20 @@ public static class DependencyInjection
         services.AddSingleton<INetworkCostService, WindowsNetworkCostService>();
         services.AddSingleton<IDownloadService, DownloadService>();
         services.AddSingleton<IDownloadLocationService, DownloadLocationService>();
-        services.AddSingleton<IDownloadLocationNotifier, WpfDownloadLocationNotifier>();
-        services.AddSingleton<IMessageDialog, WpfMessageDialog>();
-        services.AddSingleton<ILibraryDialogs, WpfLibraryDialogs>();
-        services.AddSingleton<IFolderPicker, WpfFolderPicker>();
+        services.AddSingleton<IDownloadLocationNotifier, DownloadLocationNotifier>();
+        services.AddSingleton<IMessageDialog, MessageDialog>();
+        services.AddSingleton<ILibraryDialogs, LibraryDialogs>();
+        services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IUpdateGateway, VelopackUpdateGateway>();
-        services.AddSingleton<IUpdateNotifier, WpfUpdateNotifier>();
+        services.AddSingleton<IUpdateNotifier, UpdateNotifier>();
         services.AddSingleton<IMinimumVersionService, MinimumVersionService>();
         services.AddSingleton<ILauncherActivity>(provider => provider.GetRequiredService<GlobalViewModel>());
         services.AddSingleton<IUpdateService, UpdateService>();
         services.AddSingleton<ITwitchLiveService, TwitchLiveService>();
+        services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.AddSingleton<IMainWindowState, AvaloniaMainWindowState>();
+        services.AddSingleton<ITrayIconService, AvaloniaTrayIconService>();
+        services.AddSingleton<IRemoteImageLoader, RemoteImageLoader>();
         services.AddHttpClient("Content", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);

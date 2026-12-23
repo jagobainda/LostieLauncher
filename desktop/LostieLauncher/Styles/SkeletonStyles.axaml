@@ -1,0 +1,37 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ControlTheme x:Key="SkeletonBlockStyle" TargetType="Border">
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Background">
+            <LinearGradientBrush StartPoint="-100%,0%" EndPoint="0%,0%">
+                <GradientStop Color="#22FFFFFF" Offset="0" />
+                <GradientStop Color="#55FFFFFF" Offset="0.5" />
+                <GradientStop Color="#22FFFFFF" Offset="1" />
+            </LinearGradientBrush>
+        </Setter>
+        <ControlTheme.Animations>
+            <Animation Duration="0:0:1.2" IterationCount="Infinite">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Background">
+                        <LinearGradientBrush StartPoint="-100%,0%" EndPoint="0%,0%">
+                            <GradientStop Color="#22FFFFFF" Offset="0" />
+                            <GradientStop Color="#55FFFFFF" Offset="0.5" />
+                            <GradientStop Color="#22FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Setter>
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Background">
+                        <LinearGradientBrush StartPoint="100%,0%" EndPoint="200%,0%">
+                            <GradientStop Color="#22FFFFFF" Offset="0" />
+                            <GradientStop Color="#55FFFFFF" Offset="0.5" />
+                            <GradientStop Color="#22FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Setter>
+                </KeyFrame>
+            </Animation>
+        </ControlTheme.Animations>
+    </ControlTheme>
+
+</ResourceDictionary>

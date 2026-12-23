@@ -14,14 +14,14 @@ public interface IMessageDialog
     public bool? Confirm(string title, string message, MessageDialogIcon icon, CancellationToken cancellationToken = default);
 }
 
-internal sealed class WpfMessageDialog : IMessageDialog
+internal sealed class MessageDialog : IMessageDialog
 {
     public void Show(string title, string message, MessageDialogIcon icon) =>
-        CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, ToWpfIcon(icon));
+        CustomMessageBox.Show(title, message, CustomMessageBoxButton.OK, ToMessageBoxIcon(icon));
 
     public bool? Confirm(string title, string message, MessageDialogIcon icon, CancellationToken cancellationToken = default) =>
-        CustomMessageBox.Show(title, message, CustomMessageBoxButton.YesNo, ToWpfIcon(icon), cancellationToken: cancellationToken);
+        CustomMessageBox.Show(title, message, CustomMessageBoxButton.YesNo, ToMessageBoxIcon(icon), cancellationToken: cancellationToken);
 
-    private static CustomMessageBoxIcon ToWpfIcon(MessageDialogIcon icon) =>
+    private static CustomMessageBoxIcon ToMessageBoxIcon(MessageDialogIcon icon) =>
         icon == MessageDialogIcon.Error ? CustomMessageBoxIcon.Error : CustomMessageBoxIcon.Information;
 }

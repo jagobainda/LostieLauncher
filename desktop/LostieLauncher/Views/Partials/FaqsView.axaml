@@ -1,0 +1,110 @@
+<UserControl x:Class="LostieLauncher.Views.Partials.FaqsView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
+             xmlns:components="clr-namespace:LostieLauncher.Views.Components"
+             xmlns:partials="clr-namespace:LostieLauncher.Views.Partials"
+             xmlns:models="clr-namespace:LostieLauncher.Models"
+             xmlns:controls="clr-namespace:LostieLauncher.Controls"
+             x:DataType="viewmodels:FaqsViewModel"
+             UseLayoutRounding="False">
+    <UserControl.Resources>
+        <ControlTheme x:Key="FaqsSearchBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DialogTextInputStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </ControlTheme>
+
+        <ControlTheme x:Key="FaqsClearButtonStyle" TargetType="Button">
+            <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryFgDimBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource OverlayLightBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryFgBrush}" />
+            </Style>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <DockPanel Margin="20">
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource TertiaryBgBrush}"
+                CornerRadius="6" Padding="12,0" Height="40"
+                Margin="0,0,0,16">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <controls:LauncherIcon Pack="Lucide" Kind="Search" Width="16" Height="16"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                <Grid Grid.Column="1">
+                    <controls:LauncherTextBox x:Name="SearchBox"
+                                              Theme="{StaticResource FaqsSearchBoxStyle}"
+                                              UseLayoutRounding="True"
+                                              Text="{Binding SearchText}" />
+                    <TextBlock Text="{Binding Strings.FaqsSearchPlaceholder, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                               Foreground="{DynamicResource SecondaryFgDimBrush}"
+                               FontSize="13" VerticalAlignment="Center"
+                               IsHitTestVisible="False">
+                        <TextBlock.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="#SearchBox.Text" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                                <Binding Path="!#SearchBox.IsFocused" />
+                            </MultiBinding>
+                        </TextBlock.IsVisible>
+                    </TextBlock>
+                </Grid>
+
+                <Button Grid.Column="2"
+                        Theme="{StaticResource FaqsClearButtonStyle}"
+                        ToolTip.Tip="{Binding Strings.TooltipClearFaqSearch, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                        Command="{Binding ClearSearchCommand}"
+                        VerticalAlignment="Center"
+                        IsVisible="{Binding SearchText, Converter={StaticResource StringToVisibilityConverter}}">
+                    <controls:LauncherIcon Pack="Lucide" Kind="X" Width="12" Height="12" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          IsVisible="{Binding !HasNoResults}">
+                <ItemsControl ItemsSource="{Binding FilteredFaqs}" Focusable="True">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="models:FaqItem">
+                            <components:FaqCardComponent
+                                Question="{Binding Question}"
+                                Answer="{Binding Answer}"
+                                IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                                Highlight="{Binding $parent[partials:FaqsView].((viewmodels:FaqsViewModel)DataContext).SearchText}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <StackPanel IsVisible="{Binding HasNoResults}"
+                        VerticalAlignment="Center" HorizontalAlignment="Center">
+                <controls:LauncherIcon Pack="Lucide" Kind="SearchX"
+                                       Width="36" Height="36"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                <TextBlock Text="{Binding Strings.FaqsNoResults, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgDimBrush}"
+                           FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0" />
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

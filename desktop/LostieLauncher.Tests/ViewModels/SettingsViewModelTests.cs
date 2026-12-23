@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Markup.Xaml.Styling;
 using LostieLauncher.Content;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
@@ -5,19 +7,17 @@ using LostieLauncher.ViewModels;
 
 namespace LostieLauncher.Tests.ViewModels;
 
-[Collection(WpfCollection.Name)]
-public class SettingsViewModelTests
+[Collection(AvaloniaCollection.Name)]
+public class SettingsViewModelTests(AvaloniaApplicationFixture fixture)
 {
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IWindowsStartupService _startupService = Substitute.For<IWindowsStartupService>();
-    private readonly GlobalViewModel _globalViewModel = new();
+    private readonly GlobalViewModel _globalViewModel = new(new SynchronousUiDispatcher());
     private readonly IUpdateService _updateService = Substitute.For<IUpdateService>();
     private readonly IDownloadLocationService _downloadLocation = Substitute.For<IDownloadLocationService>();
     private readonly IDownloadLocationNotifier _downloadLocationNotifier = Substitute.For<IDownloadLocationNotifier>();
     private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
     private readonly IFolderPicker _folderPicker = Substitute.For<IFolderPicker>();
-
-    public SettingsViewModelTests(WpfApplicationFixture _) { }
 
     private SettingsViewModel CreateSut(AppSettings? initial = null, bool startupEnabled = false)
     {
@@ -31,7 +31,7 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public void Constructor_LoadsValuesFromSettingsService()
+    public Task Constructor_LoadsValuesFromSettingsService() => fixture.Dispatch(() =>
     {
         var stored = new AppSettings
         {
@@ -50,7 +50,7 @@ public class SettingsViewModelTests
         vm.AutoUpdate.ShouldBeTrue();
         vm.DownloadDirectory.ShouldBe(@"C:\games");
         vm.StartWithWindows.ShouldBeTrue();
-    }
+    });
 
     [Fact]
     public void Constructor_EnsuresGamesRootDirectoryExists()
@@ -108,6 +108,20 @@ public class SettingsViewModelTests
 
         vm.Strings.ShouldBeOfType(expectedStringsType);
     }
+
+    [Fact]
+    public Task Theme_WhenTheNewThemeCannotBeLoaded_RevertsToTheDefaultTheme() => fixture.Dispatch(() =>
+    {
+        var vm = CreateSut(new AppSettings { Theme = AppTheme.Empoleon });
+
+        vm.Theme = (AppTheme)999;
+
+        var themes = Application.Current!.Resources.MergedDictionaries.OfType<ResourceInclude>()
+            .Where(d => d.Source?.OriginalString.Contains("Themes/") == true)
+            .ToList();
+        themes.ShouldHaveSingleItem().Source.ShouldBe(new Uri($"avares://LostieLauncher/Themes/{AppSettings.DefaultTheme}.axaml"));
+        Application.Current.Resources.TryGetResource("PrimaryBgColor", null, out _).ShouldBeTrue();
+    });
 
     [Fact]
     public void Language_WhenChanged_PersistsSettings()

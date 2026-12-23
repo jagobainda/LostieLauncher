@@ -2,7 +2,6 @@ using LostieLauncher.Models;
 using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Readers;
-using System.IO;
 using System.Text;
 
 namespace LostieLauncher.Utils;

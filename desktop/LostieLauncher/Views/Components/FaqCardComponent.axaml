@@ -1,0 +1,41 @@
+<UserControl x:Class="LostieLauncher.Views.Components.FaqCardComponent"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LostieLauncher.Controls"
+             x:Name="Root"
+             UseLayoutRounding="False">
+    <UserControl.Styles>
+        <Style Selector="controls|LauncherIcon.expanded">
+            <Setter Property="RenderTransform" Value="rotate(180deg)" />
+        </Style>
+    </UserControl.Styles>
+    <Border Background="{DynamicResource OverlaySubtleBrush}" CornerRadius="8" Margin="0,0,0,10">
+        <StackPanel>
+            <Border Background="Transparent" Padding="16" Cursor="Hand"
+                    PointerPressed="Header_PointerPressed">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <controls:LauncherIcon Pack="Lucide" Kind="CircleQuestionMark" Width="16" Height="16"
+                                           Foreground="{DynamicResource PrimaryFgBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                    <controls:LinkTextBlock x:Name="QuestionText" Grid.Column="1"
+                                            TextElement.Foreground="{DynamicResource SecondaryFgBrush}"
+                                            TextElement.FontSize="14" TextElement.FontWeight="SemiBold"
+                                            VerticalAlignment="Center" />
+
+                    <controls:LauncherIcon Grid.Column="2" Pack="Lucide" Kind="ChevronDown" Width="16" Height="16"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                           VerticalAlignment="Center" Margin="10,0,0,0"
+                                           Classes.expanded="{Binding #Root.IsExpanded}" />
+                </Grid>
+            </Border>
+
+            <StackPanel IsVisible="{Binding #Root.IsExpanded}">
+                <Border Theme="{StaticResource SectionDividerStyle}" />
+                <controls:LinkTextBlock x:Name="AnswerText" Margin="16,12,16,16"
+                                        TextElement.Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                        TextElement.FontSize="13" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -1,10 +1,12 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Markup.Xaml.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LostieLauncher.Content;
 using LostieLauncher.Core;
 using LostieLauncher.Models;
 using LostieLauncher.Services;
-using System.Windows;
 
 namespace LostieLauncher.ViewModels;
 
@@ -50,7 +52,7 @@ public partial class SettingsViewModel : ObservableObject
     public static AppLanguage[] LanguageOptions { get; } = Enum.GetValues<AppLanguage>();
     public static AppTheme[] ThemeOptions { get; } = Enum.GetValues<AppTheme>();
 
-    private ResourceDictionary? _activeThemeDict;
+    private ResourceInclude? _activeThemeDict;
 
     private readonly ISettingsService _settingsService;
     private readonly IWindowsStartupService _windowsStartupService;
@@ -82,10 +84,9 @@ public partial class SettingsViewModel : ObservableObject
 
         try
         {
-            _activeThemeDict = Application.Current.Resources.MergedDictionaries
-                .FirstOrDefault(d => d.Source != null &&
-                    (d.Source.OriginalString.Contains("/Themes/") ||
-                     d.Source.OriginalString.Contains("Themes/")));
+            _activeThemeDict = ApplicationResources.MergedDictionaries
+                .OfType<ResourceInclude>()
+                .FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains("Themes/"));
 
             if (_activeThemeDict == null) ApplyTheme(Theme);
 
@@ -237,12 +238,13 @@ public partial class SettingsViewModel : ObservableObject
     {
         try
         {
-            var dicts = Application.Current.Resources.MergedDictionaries;
+            var dicts = ApplicationResources.MergedDictionaries;
 
-            var newThemeDict = new ResourceDictionary
+            var newThemeDict = new ResourceInclude((Uri?)null)
             {
-                Source = new Uri($"pack://application:,,,/Themes/{theme}.xaml")
+                Source = new Uri($"avares://LostieLauncher/Themes/{theme}.axaml")
             };
+            _ = newThemeDict.Loaded;
 
             if (_activeThemeDict != null) dicts.Remove(_activeThemeDict);
 
@@ -257,6 +259,9 @@ public partial class SettingsViewModel : ObservableObject
             return false;
         }
     }
+
+    private static IResourceDictionary ApplicationResources =>
+        Application.Current?.Resources ?? throw new InvalidOperationException("No Avalonia application is running.");
 
     public bool HasSeenWelcome => _hasSeenWelcome;
     public static string CurrentVersion => FormatVersion(AppVersion.Packed);

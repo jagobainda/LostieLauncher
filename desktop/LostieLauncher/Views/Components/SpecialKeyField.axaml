@@ -1,0 +1,36 @@
+<UserControl x:Class="LostieLauncher.Views.Components.SpecialKeyField"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LostieLauncher.Controls">
+    <StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+            <controls:LauncherIcon Kind="Key" Width="12" Height="12"
+                                   Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                   VerticalAlignment="Center" />
+            <TextBlock x:Name="KeyLabel"
+                       Foreground="{DynamicResource SecondaryFgDimBrush}"
+                       FontSize="12" Margin="6,0,0,0"
+                       VerticalAlignment="Center" />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+            <controls:LauncherTextBox x:Name="KeyBox"
+                                      Theme="{StaticResource DialogTextInputStyle}"
+                                      AutomationProperties.LabeledBy="{Binding #KeyLabel}"
+                                      TextInputOptions.ContentType="Password"
+                                      InputMethod.IsInputMethodEnabled="False"
+                                      IsUndoEnabled="False"
+                                      TextChanging="KeyBox_TextChanging" />
+            <Button x:Name="ToggleVisibilityButton" Grid.Column="1"
+                    Width="36" Margin="4,0,0,0"
+                    Theme="{StaticResource SecondaryButtonStyle}"
+                    Click="ToggleVisibilityButton_Click">
+                <controls:LauncherIcon x:Name="VisibilityIcon" Kind="Eye" Width="16" Height="16" />
+            </Button>
+        </Grid>
+        <TextBlock x:Name="KeyError" Margin="0,6,0,0"
+                   Foreground="{DynamicResource SecondaryFgBrush}"
+                   FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite"
+                   Focusable="True" IsTabStop="False" IsHitTestVisible="False" IsVisible="False" />
+    </StackPanel>
+</UserControl>

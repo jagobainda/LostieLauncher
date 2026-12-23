@@ -11,7 +11,7 @@ Use CommunityToolkit.Mvvm as the existing ViewModels do.
 - Communicate through state notifications or explicit events. A ViewModel
   does not reach into a View.
 - Code-behind handles visual concerns: initialization, injected DataContext,
-  window chrome, keyboard bindings, dependency properties and scrolling.
+  window chrome, keyboard bindings, styled properties and scrolling.
   A ViewModel requests a visual effect with an event; unsubscribe when the
   DataContext changes, following `LibraryView`.
 
@@ -21,17 +21,31 @@ Use CommunityToolkit.Mvvm as the existing ViewModels do.
 - Do not block with `.Result` or `.Wait()`, or wrap blocking work in `Task.Run`
   just to simulate an asynchronous API. Accept cancellation for long operations.
 - Restrict `async void` to event handlers, with exception handling and logging.
-- Marshal bound-state changes to the UI thread. Preserve the guard around
-  `Application.Current` so tests can execute without an application:
+- Marshal bound-state changes to the UI thread through the injected
+  `IUiDispatcher`: `Invoke` runs on the UI thread and waits, `TryInvoke` does
+  the same and returns whether there was a UI to run on, `Post` queues without
+  waiting, and `CheckAccess()` tells whether the caller is already on the UI
+  thread. ViewModels and services do not marshal through `Dispatcher.UIThread`
+  or another dispatcher of their own:
 
 ```csharp
-var app = Application.Current;
-if (app is null) return;
-app.Dispatcher.Invoke(() => { /* update bound state */ });
+if (!_uiDispatcher.TryInvoke(() => InstalledGames.Add(info))) return;
 ```
 
-- `GlobalViewModel` also uses `CheckAccess()` / `BeginInvoke`. Follow the
-  established ownership of the dispatcher rather than introducing another one.
+- Without an `Application`, `AvaloniaUiDispatcher` reports `CheckAccess()` as
+  true, skips `TryInvoke` work and returns false, runs `Invoke` work on the
+  calling thread and discards `Post` work. ViewModels that must do nothing
+  without a UI use `TryInvoke`; `UpdateNotifier` and `DownloadLocationNotifier`
+  use `Invoke`.
+- Dialogs are synchronous: `SynchronousDialog` and `FolderPicker` keep the UI
+  thread running with `Dispatcher.UIThread.PushFrame` until the user answers.
+  Open them on the UI thread, through their adapters.
+- A `CustomMessageBox` with `isDismissible: false` cancels only
+  `WindowCloseReason.WindowClosing`, so hiding the main window, exiting or
+  ending the Windows session still closes it. If the dialog that owns it
+  closes, Avalonia closes it too and `Show` displays it again.
+- ViewModels change the main window through `IMainWindowState`, never through
+  the application lifetime's `MainWindow`.
 - Use `Interlocked` / `Volatile` for shared counters where appropriate.
-- Tests use the fixtures in [testing.md](testing.md), without pumping a real
-  WPF dispatcher.
+- Tests inject `SynchronousUiDispatcher` from [testing.md](testing.md), which
+  runs the work inline, instead of pumping the real UI dispatcher.

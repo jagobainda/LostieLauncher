@@ -4,16 +4,13 @@ using LostieLauncher.Services;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
-using System.Windows.Threading;
 
 namespace LostieLauncher.ViewModels;
 
-public partial class GlobalViewModel : ObservableObject, ILauncherActivity
+public partial class GlobalViewModel(IUiDispatcher uiDispatcher) : ObservableObject, ILauncherActivity
 {
     internal const string GameExecutableName = "Game.exe";
 
-    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly ConcurrentDictionary<string, Process> _runningGames = new(StringComparer.OrdinalIgnoreCase);
 
     private int _activePlaySessions;
@@ -171,13 +168,13 @@ public partial class GlobalViewModel : ObservableObject, ILauncherActivity
 
     private void RaisePlaySessionsChanged()
     {
-        if (_dispatcher.CheckAccess())
+        if (uiDispatcher.CheckAccess())
         {
             RaisePlaySessionsChangedCore();
             return;
         }
 
-        _dispatcher.BeginInvoke(RaisePlaySessionsChangedCore);
+        uiDispatcher.Post(RaisePlaySessionsChangedCore);
     }
 
     private void RaisePlaySessionsChangedCore()

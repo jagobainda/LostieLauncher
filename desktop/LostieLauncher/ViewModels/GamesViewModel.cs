@@ -5,8 +5,6 @@ using LostieLauncher.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
-using System.Windows;
 
 namespace LostieLauncher.ViewModels;
 
@@ -18,6 +16,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private readonly IInstalledGameManifestStore _manifestStore;
     private readonly INetworkCostService _networkCostService;
     private readonly IMessageDialog _messageDialog;
+    private readonly IUiDispatcher _uiDispatcher;
+    private readonly IMainWindowState _mainWindowState;
     private readonly Func<string, Process?>? _launchProcess;
 
     private readonly Dictionary<InstalledGameInfo, (GameInfo Remote, PropertyChangedEventHandler Handler)> _remoteSubscriptions = [];
@@ -49,8 +49,10 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         GlobalViewModel globalViewModel,
         IInstalledGameManifestStore manifestStore,
         INetworkCostService networkCostService,
-        IMessageDialog messageDialog)
-        : this(contentService, libraryViewModel, globalViewModel, manifestStore, networkCostService, messageDialog, DefaultUninstallDeparture)
+        IMessageDialog messageDialog,
+        IUiDispatcher uiDispatcher,
+        IMainWindowState mainWindowState)
+        : this(contentService, libraryViewModel, globalViewModel, manifestStore, networkCostService, messageDialog, uiDispatcher, mainWindowState, DefaultUninstallDeparture)
     {
     }
 
@@ -61,10 +63,14 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         IInstalledGameManifestStore manifestStore,
         INetworkCostService networkCostService,
         IMessageDialog messageDialog,
+        IUiDispatcher uiDispatcher,
+        IMainWindowState mainWindowState,
         TimeSpan uninstallDeparture,
         Func<string, Process?>? launchProcess = null)
     {
         ArgumentNullException.ThrowIfNull(messageDialog);
+        ArgumentNullException.ThrowIfNull(uiDispatcher);
+        ArgumentNullException.ThrowIfNull(mainWindowState);
 
         _contentService = contentService;
         _libraryViewModel = libraryViewModel;
@@ -73,6 +79,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         _networkCostService = networkCostService;
         _uninstallDeparture = uninstallDeparture;
         _messageDialog = messageDialog;
+        _uiDispatcher = uiDispatcher;
+        _mainWindowState = mainWindowState;
         _launchProcess = launchProcess;
         _libraryViewModel.GameInstalled += OnGameInstalled;
         _libraryViewModel.PropertyChanged += OnLibraryPropertyChanged;
@@ -105,10 +113,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         {
             var playtimes = await _contentService.GetAllPlaytimesAsync().ConfigureAwait(false);
 
-            var app = Application.Current;
-            if (app is null) return;
-
-            app.Dispatcher.Invoke(() =>
+            var updated = _uiDispatcher.TryInvoke(() =>
             {
                 var remote = FindLibraryGame(gameName);
                 var local = new LocalGameInfo { Id = remote?.Id ?? Guid.Empty, Nombre = gameName, Version = version, Tipo = tipo };
@@ -124,6 +129,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 AttachRemoteProgress(info, remote);
                 InstalledGames.Add(info);
             });
+
+            if (!updated) return;
 
             Logs.DebugLogManager($"Games list updated after install: {gameName} {VersionUtils.FormatDisplayVersion(version)}{(tipo is not null ? $" ({tipo})" : "")}.");
         }
@@ -406,7 +413,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             if (process is not null)
             {
                 Logs.InfoLogManager($"Game launched: {gameName} (PID: {process.Id}).");
-                SetMainWindowState(WindowState.Minimized);
+                _mainWindowState.Minimize();
                 TrackPlaySession(process, gameName, FindInstalledGame(gameName)?.Id ?? Guid.Empty, startTime);
             }
         }
@@ -484,10 +491,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var app = Application.Current;
-            if (app is null) return;
-
-            app.Dispatcher.BeginInvoke(() =>
+            _uiDispatcher.Post(() =>
             {
                 try
                 {
@@ -499,11 +503,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                         libraryGame?.PlaytimeMinutes += minutes;
                     }
 
-                    if (app.MainWindow is { } mainWindow)
-                    {
-                        mainWindow.WindowState = WindowState.Normal;
-                        mainWindow.Activate();
-                    }
+                    _mainWindowState.Restore();
                 }
                 catch (Exception ex)
                 {
@@ -515,12 +515,6 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         {
             Logs.ErrorLogManager(ex);
         }
-    }
-
-    private static void SetMainWindowState(WindowState state)
-    {
-        if (Application.Current?.MainWindow is { } mainWindow)
-            mainWindow.WindowState = state;
     }
 
     [RelayCommand]

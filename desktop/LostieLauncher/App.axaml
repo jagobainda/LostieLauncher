@@ -1,0 +1,37 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:LostieLauncher.Converters"
+             x:Class="LostieLauncher.App"
+             RequestedThemeVariant="Light">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="/Styles/ScrollViewerStyle.axaml" />
+                <ResourceInclude Source="/Styles/ComboBoxStyle.axaml" />
+                <ResourceInclude Source="/Styles/DialogStyles.axaml" />
+                <ResourceInclude Source="/Styles/DividerStyle.axaml" />
+                <ResourceInclude Source="/Styles/SkeletonStyles.axaml" />
+                <ResourceInclude Source="/Styles/TextLinkStyle.axaml" />
+                <ResourceInclude Source="/Styles/Icons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <x:Double x:Key="ToolTipContentMaxWidth">Infinity</x:Double>
+            <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
+            <converters:EnumDescriptionConverter x:Key="EnumDescriptionConverter" />
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme />
+        <Style Selector=":is(Window)">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector=":is(Control)">
+            <Setter Property="ToolTip.ShowDelay" Value="1000" />
+        </Style>
+        <Style Selector="TextBox /template/ ScrollViewer">
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+        <Style Selector="ToolTip">
+            <Setter Property="UseLayoutRounding" Value="True" />
+        </Style>
+    </Application.Styles>
+</Application>

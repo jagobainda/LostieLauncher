@@ -1,0 +1,84 @@
+<Window x:Class="LostieLauncher.Views.Dialogs.CustomMessageBox"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:LostieLauncher.Controls"
+        xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
+        Title=""
+        SizeToContent="Height"
+        MinHeight="220"
+        MaxHeight="560"
+        Width="420"
+        CanResize="False"
+        CanMinimize="False"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        Background="{DynamicResource PrimaryBgBrush}">
+
+    <Border BorderBrush="{DynamicResource PrimaryFgBrush}" BorderThickness="1">
+        <Grid RowDefinitions="50,*,60">
+
+            <Grid Grid.Row="0"
+                  Background="Transparent"
+                  PointerPressed="TitleBar_PointerPressed">
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="16,0,0,0">
+                    <controls:LauncherIcon x:Name="TitleIcon"
+                                           Kind="Update"
+                                           Width="18" Height="18"
+                                           Foreground="{DynamicResource PrimaryFgBrush}"
+                                           VerticalAlignment="Center" />
+                    <TextBlock x:Name="TitleText"
+                               Foreground="{DynamicResource SecondaryFgBrush}"
+                               VerticalAlignment="Center"
+                               Margin="8,0,0,0"
+                               FontSize="13"
+                               FontWeight="SemiBold" />
+                </StackPanel>
+                <Button x:Name="CloseButton"
+                        Click="CloseButton_Click"
+                        HorizontalAlignment="Right"
+                        Theme="{StaticResource CloseButtonStyle}">
+                    <controls:LauncherIcon Kind="WindowClose" Width="12" Height="12" />
+                </Button>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1"
+                          AutomationProperties.Name="{Binding #DescriptionText.Text}"
+                          VerticalAlignment="Center"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Margin="20,0,20,0">
+                <TextBlock x:Name="DescriptionText"
+                           Foreground="{DynamicResource SecondaryFgBrush}"
+                           FontSize="13"
+                           TextWrapping="Wrap" />
+            </ScrollViewer>
+
+            <Grid Grid.Row="2" Margin="20,0,20,20" VerticalAlignment="Bottom">
+                <StackPanel x:Name="OkPanel"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Right">
+                    <Button Content="{Binding Strings.BtnOk, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                            Width="100"
+                            Theme="{StaticResource AccentButtonStyle}"
+                            Click="OkButton_Click" />
+                </StackPanel>
+                <StackPanel x:Name="YesNoPanel"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Right"
+                            IsVisible="False">
+                    <Button Content="{Binding Strings.BtnYes, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                            Width="90"
+                            Margin="0,0,8,0"
+                            Theme="{StaticResource AccentButtonStyle}"
+                            Click="YesButton_Click" />
+                    <Button Content="{Binding Strings.BtnNo, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                            Width="90"
+                            Theme="{StaticResource SecondaryButtonStyle}"
+                            Click="NoButton_Click" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

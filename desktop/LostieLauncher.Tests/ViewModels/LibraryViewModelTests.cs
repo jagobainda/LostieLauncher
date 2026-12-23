@@ -8,21 +8,21 @@ using System.Text.Json;
 
 namespace LostieLauncher.Tests.ViewModels;
 
-[Collection(WpfCollection.Name)]
+[Collection(AvaloniaCollection.Name)]
 public class LibraryViewModelTests
 {
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
-    private readonly GlobalViewModel _globalViewModel = new();
+    private readonly GlobalViewModel _globalViewModel = new(new SynchronousUiDispatcher());
     private readonly IDownloadLocationService _downloadLocation = Substitute.For<IDownloadLocationService>();
     private readonly IDownloadLocationNotifier _downloadLocationNotifier = Substitute.For<IDownloadLocationNotifier>();
     private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
     private readonly ILibraryDialogs _libraryDialogs = Substitute.For<ILibraryDialogs>();
     private readonly IInstalledGameManifestStore _manifestStore = Substitute.For<IInstalledGameManifestStore>();
 
-    public LibraryViewModelTests(WpfApplicationFixture _)
+    public LibraryViewModelTests(AvaloniaApplicationFixture _)
     {
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
         _contentService.GetLocalGamesAsync().Returns([]);

@@ -10,6 +10,9 @@ jobs:
     desktop-format-check:
         runs-on: windows-latest
 
+        env:
+            AVALONIA_TELEMETRY_OPTOUT: 1
+
         defaults:
             run:
                 working-directory: desktop
@@ -31,6 +34,9 @@ jobs:
 
     desktop-build-and-test:
         runs-on: windows-latest
+
+        env:
+            AVALONIA_TELEMETRY_OPTOUT: 1
 
         defaults:
             run:
@@ -56,6 +62,9 @@ jobs:
 
     desktop-vulnerable-dependencies:
         runs-on: windows-latest
+
+        env:
+            AVALONIA_TELEMETRY_OPTOUT: 1
 
         defaults:
             run:

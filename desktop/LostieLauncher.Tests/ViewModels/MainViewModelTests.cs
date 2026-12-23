@@ -4,12 +4,12 @@ using LostieLauncher.ViewModels;
 
 namespace LostieLauncher.Tests.ViewModels;
 
-[Collection(WpfCollection.Name)]
+[Collection(AvaloniaCollection.Name)]
 public class MainViewModelTests : IAsyncDisposable
 {
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly ITwitchLiveService _twitchLiveService = Substitute.For<ITwitchLiveService>();
-    private readonly GlobalViewModel _global = new();
+    private readonly GlobalViewModel _global = new(new SynchronousUiDispatcher());
     private readonly List<HomeViewModel> _createdHomes = [];
     private HomeViewModel _home = null!;
     private SettingsViewModel _settings = null!;
@@ -22,7 +22,7 @@ public class MainViewModelTests : IAsyncDisposable
     private readonly IMessageDialog _messageDialog = Substitute.For<IMessageDialog>();
     private readonly DownloadOptions _downloadOptions = new(BaseUrl: "https://download.test");
 
-    public MainViewModelTests(WpfApplicationFixture _)
+    public MainViewModelTests(AvaloniaApplicationFixture _)
     {
         _settingsService.Load().Returns(new AppSettings());
         _manifestStore.ReadAllAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<InstalledGameManifest>());
@@ -46,7 +46,7 @@ public class MainViewModelTests : IAsyncDisposable
             : new HomeViewModel(_contentService, _twitchLiveService, _settings);
         _createdHomes.Add(_home);
         await _home.RefreshAsync();
-        _games = new GamesViewModel(_contentService, _library, _global, _manifestStore, _networkCostService, _messageDialog);
+        _games = new GamesViewModel(_contentService, _library, _global, _manifestStore, _networkCostService, _messageDialog, new SynchronousUiDispatcher(), Substitute.For<IMainWindowState>());
         await _games.RefreshAsync();
         var faqs = new FaqsViewModel(_settings);
         return new MainViewModel(_global, _home, _games, _library, faqs, _settings);

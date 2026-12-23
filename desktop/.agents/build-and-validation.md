@@ -15,6 +15,9 @@ dotnet test LostieLauncher.slnx --no-build --configuration Release --verbosity n
 dotnet list LostieLauncher.slnx package --vulnerable --include-transitive --format json --output-version 1
 ```
 
+- Avalonia sends anonymous build telemetry. This repository turns it off: set
+  the `AVALONIA_TELEMETRY_OPTOUT` environment variable to `1` before building,
+  as the CI jobs do.
 - Formatting is a separate gate. To fix formatting, run
   `dotnet format LostieLauncher.slnx`, then repeat verification.
 - The NuGet command produces a report; success of the command alone does not

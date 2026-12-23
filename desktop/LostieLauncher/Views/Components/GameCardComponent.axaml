@@ -1,0 +1,460 @@
+<UserControl x:Class="LostieLauncher.Views.Components.GameCardComponent"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:LostieLauncher.Models"
+             xmlns:controls="clr-namespace:LostieLauncher.Controls"
+             xmlns:converters="clr-namespace:LostieLauncher.Converters"
+             xmlns:components="clr-namespace:LostieLauncher.Views.Components"
+             xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
+             x:Name="Root"
+             UseLayoutRounding="False">
+
+    <UserControl.Resources>
+        <converters:EnumToVisibilityConverter x:Key="AvailableVisibility" TargetValue="Available" />
+        <converters:EnumToVisibilityConverter x:Key="DownloadingVisibility" TargetValue="Downloading" />
+        <converters:EnumToVisibilityConverter x:Key="PausedVisibility" TargetValue="Paused" />
+        <converters:EnumToVisibilityConverter x:Key="DownloadedVisibility" TargetValue="Downloaded" />
+        <converters:EnumToVisibilityConverter x:Key="UpdateAvailableVisibility" TargetValue="UpdateAvailable" />
+        <converters:EnumToVisibilityConverter x:Key="ExtractingVisibility" TargetValue="Extracting" />
+        <converters:EnumToVisibilityConverter x:Key="VerifyingIntegrityVisibility" TargetValue="VerifyingIntegrity" />
+
+        <ControlTheme x:Key="CardButtonLabelStyle" TargetType="TextBlock">
+            <Setter Property="Text" Value="{Binding $parent[Button].(AutomationProperties.Name)}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </ControlTheme>
+
+        <ControlTheme x:Key="CardAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="110" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.5" />
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="CardSecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource OverlayMutedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryFgBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" Padding="10,0" CornerRadius="4">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource OverlayMediumBrush}" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource OverlayLightBrush}" />
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="CardIconButtonStyle" TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
+        </ControlTheme>
+
+        <ControlTheme x:Key="CardDisabledButtonStyle" TargetType="Button" BasedOn="{StaticResource CardSecondaryButtonStyle}">
+            <Setter Property="IsEnabled" Value="False" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4" Opacity="0.6" />
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10,0" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <ControlTheme x:Key="CardSuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource CardAccentButtonStyle}">
+            <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
+                <Setter Property="Opacity" Value="0.85" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
+                <Setter Property="Opacity" Value="0.7" />
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="DownloadProgressBarStyle" TargetType="ProgressBar">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid>
+                        <Border Background="{DynamicResource OverlayLightBrush}" CornerRadius="2" />
+                        <Border Name="PART_Indicator"
+                                Background="{DynamicResource PrimaryFgBrush}"
+                                CornerRadius="2"
+                                HorizontalAlignment="Left" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="components|GameCardComponent[IsUpdating=True] Button#PlayButton">
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
+        <Style Selector="components|GameCardComponent[HasUpdate=True][IsSpecialVersion=False] Button#PlayButton">
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
+        <Style Selector="components|GameCardComponent[IsUpdating=True] Button#UpdateButton">
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
+        <Style Selector="components|GameCardComponent[CanSwitchSpecialVersion=False] Button#SwitchSpecialVersionButton">
+            <Setter Property="IsEnabled" Value="False" />
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+        <Style Selector="components|GameCardComponent[IsUpdating=True] Button#OpenFolderButton">
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
+        <Style Selector="components|GameCardComponent[IsUpdating=True] Button#UninstallButton">
+            <Setter Property="IsEnabled" Value="False" />
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="0,0,0,10">
+        <Border Background="{DynamicResource SecondaryBgBrush}" CornerRadius="6" Padding="16">
+            <Grid x:Name="CardContent" ColumnDefinitions="Auto,*,Auto">
+                <Border Grid.Column="0"
+                        Width="110" Height="80"
+                        CornerRadius="6"
+                        Background="{DynamicResource TertiaryBgBrush}"
+                        VerticalAlignment="Center"
+                        ClipToBounds="True"
+                        Padding="5">
+                    <Grid>
+                        <controls:LauncherIcon Kind="Pokeball"
+                                               Width="32" Height="32"
+                                               Foreground="{DynamicResource OverlayMediumBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding #GameLogoImage.Uri, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <controls:RemoteImage x:Name="GameLogoImage"
+                                              Logo="{Binding #Root.GameLogo}"
+                                              Stretch="Uniform"
+                                              RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,16,0">
+                    <TextBlock Text="{Binding #Root.GameTitle}"
+                               Theme="{StaticResource GameTitleTextStyle}" />
+
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
+                                IsVisible="{Binding #Root.CardMode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:GameCardMode.Library}}">
+                        <controls:LauncherIcon Kind="Harddisk" Width="12" Height="12"
+                                               Foreground="{DynamicResource SecondaryFgDimBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding #Root.GameSize}"
+                                   Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="12" Margin="4,0,14,0"
+                                   VerticalAlignment="Center" />
+
+                        <controls:LauncherIcon Kind="TagOutline" Width="12" Height="12"
+                                               Foreground="{DynamicResource SecondaryFgDimBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding #Root.LatestVersion}"
+                                   Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="12" Margin="4,0,0,0"
+                                   VerticalAlignment="Center" />
+
+                        <StackPanel Orientation="Horizontal" Margin="14,0,0,0"
+                                    IsVisible="{Binding #Root.PlaytimeText, Converter={StaticResource StringToVisibilityConverter}}">
+                            <controls:LauncherIcon Kind="ClockOutline" Width="12" Height="12"
+                                                   Foreground="{DynamicResource SecondaryFgDimBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding #Root.PlaytimeText}"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="12" Margin="4,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Margin="0,6,0,0"
+                                IsVisible="{Binding #Root.CardMode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:GameCardMode.Games}}">
+                        <StackPanel Orientation="Horizontal">
+                            <controls:LauncherIcon Kind="TagOutline" Width="12" Height="12"
+                                                   Foreground="{DynamicResource SecondaryFgDimBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding #Root.InstalledVersion}"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="12" Margin="4,0,0,0"
+                                       VerticalAlignment="Center" />
+
+                            <Border Margin="8,0,0,0" CornerRadius="3" Padding="6,2"
+                                    Background="{DynamicResource PrimaryFgBrush}"
+                                    IsVisible="{Binding #Root.Tipo, Converter={StaticResource StringToVisibilityConverter}}">
+                                <TextBlock Text="{Binding #Root.Tipo}"
+                                           Foreground="{DynamicResource SecondaryBgBrush}"
+                                           FontSize="10" FontWeight="Bold"
+                                           VerticalAlignment="Center" />
+                            </Border>
+
+                            <StackPanel Orientation="Horizontal" IsVisible="{Binding #Root.HasUpdate}">
+                                <controls:LauncherIcon Kind="ArrowRight" Width="10" Height="10"
+                                                       Foreground="{DynamicResource PrimaryFgBrush}"
+                                                       VerticalAlignment="Center" Margin="8,0,8,0" />
+                                <TextBlock Text="{Binding #Root.UpdateVersion}"
+                                           Foreground="{DynamicResource PrimaryFgBrush}" FontSize="12"
+                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
+                                    IsVisible="{Binding #Root.PlaytimeText, Converter={StaticResource StringToVisibilityConverter}}">
+                            <controls:LauncherIcon Kind="ClockOutline" Width="12" Height="12"
+                                                   Foreground="{DynamicResource SecondaryFgDimBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding #Root.PlaytimeText}"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="12" Margin="4,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Margin="0,8,0,0">
+                        <StackPanel.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource DownloadingVisibility}" />
+                                <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource PausedVisibility}" />
+                                <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource ExtractingVisibility}" />
+                                <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource VerifyingIntegrityVisibility}" />
+                            </MultiBinding>
+                        </StackPanel.IsVisible>
+
+                        <ProgressBar Height="4"
+                                     Minimum="0" Maximum="100"
+                                     Value="{Binding #Root.DownloadProgress}"
+                                     Theme="{StaticResource DownloadProgressBarStyle}" />
+
+                        <Grid Margin="0,3,0,0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding #Root.DownloadProgress, StringFormat='{}{0:0}%'}"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11"
+                                           IsVisible="{Binding #Root.DownloadStatus, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static models:GameDownloadStatus.VerifyingIntegrity}}" />
+                                <TextBlock Text="{Binding #Root.DownloadRemainingText}"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                           FontSize="11" Margin="4,0,0,0"
+                                           IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource DownloadingVisibility}}" />
+                                <TextBlock Text="{Binding Strings.StatusExtracting, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11" Margin="4,0,0,0"
+                                           IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource ExtractingVisibility}}" />
+                                <TextBlock Text="{Binding Strings.StatusVerifying, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" FontSize="11"
+                                           IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource VerifyingIntegrityVisibility}}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding #Root.DownloadSpeedText}"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}"
+                                       FontSize="11" HorizontalAlignment="Right"
+                                       IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource DownloadingVisibility}}" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+
+                    <StackPanel IsVisible="{Binding #Root.CardMode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:GameCardMode.Library}}">
+                        <Button Command="{Binding #Root.DownloadCommand}"
+                                CommandParameter="{Binding #Root.DownloadArgs}"
+                                AutomationProperties.Name="{Binding Strings.BtnDownload, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                Theme="{StaticResource CardAccentButtonStyle}"
+                                IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource AvailableVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:LauncherIcon Kind="Download" Width="13" Height="13"
+                                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Theme="{StaticResource CardButtonLabelStyle}" />
+                            </StackPanel>
+                        </Button>
+
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                    <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource DownloadingVisibility}" />
+                                    <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource PausedVisibility}" />
+                                </MultiBinding>
+                            </StackPanel.IsVisible>
+                            <Button Command="{Binding #Root.PauseDownloadCommand}"
+                                    CommandParameter="{Binding #Root.GameId}"
+                                    AutomationProperties.Name="{Binding Strings.BtnPause, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                    Theme="{StaticResource CardAccentButtonStyle}"
+                                    IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource DownloadingVisibility}}"
+                                    Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:LauncherIcon Kind="Pause" Width="13" Height="13"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Theme="{StaticResource CardButtonLabelStyle}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding #Root.DownloadCommand}"
+                                    CommandParameter="{Binding #Root.DownloadArgs}"
+                                    AutomationProperties.Name="{Binding Strings.BtnResume, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                    Theme="{StaticResource CardAccentButtonStyle}"
+                                    IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource PausedVisibility}}"
+                                    Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:LauncherIcon Kind="Play" Width="13" Height="13"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Theme="{StaticResource CardButtonLabelStyle}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding #Root.CancelDownloadCommand}"
+                                    CommandParameter="{Binding #Root.GameId}"
+                                    Theme="{StaticResource CardIconButtonStyle}"
+                                    ToolTip.Tip="{Binding Strings.BtnCancel, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                                <controls:LauncherIcon Kind="Close" Width="13" Height="13" VerticalAlignment="Center" />
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                    <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource VerifyingIntegrityVisibility}" />
+                                    <Binding ElementName="Root" Path="DownloadStatus" Converter="{StaticResource ExtractingVisibility}" />
+                                </MultiBinding>
+                            </StackPanel.IsVisible>
+                            <Button Command="{Binding #Root.CancelDownloadCommand}"
+                                    CommandParameter="{Binding #Root.GameId}"
+                                    Theme="{StaticResource CardIconButtonStyle}"
+                                    ToolTip.Tip="{Binding Strings.BtnCancel, Source={x:Static viewmodels:SettingsViewModel.Instance}}">
+                                <controls:LauncherIcon Kind="Close" Width="13" Height="13" VerticalAlignment="Center" />
+                            </Button>
+                        </StackPanel>
+
+                        <Button Theme="{StaticResource CardDisabledButtonStyle}"
+                                AutomationProperties.Name="{Binding Strings.BtnDownloaded, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource DownloadedVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:LauncherIcon Kind="Check" Width="13" Height="13"
+                                                       Foreground="{DynamicResource SecondaryFgBrush}"
+                                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Theme="{StaticResource CardButtonLabelStyle}" Opacity="0.6" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Command="{Binding #Root.LibraryUpdateCommand}"
+                                CommandParameter="{Binding #Root.DownloadArgs}"
+                                AutomationProperties.Name="{Binding Strings.BtnUpdate, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                Theme="{StaticResource CardSuccessButtonStyle}"
+                                IsVisible="{Binding #Root.DownloadStatus, Converter={StaticResource UpdateAvailableVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:LauncherIcon Kind="Update" Width="13" Height="13"
+                                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Theme="{StaticResource CardButtonLabelStyle}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding #Root.CardMode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:GameCardMode.Games}}">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="PlayButton"
+                                    Command="{Binding #Root.PlayCommand}"
+                                    CommandParameter="{Binding #Root.GameTitle}"
+                                    AutomationProperties.Name="{Binding Strings.BtnPlay, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                    Theme="{StaticResource CardAccentButtonStyle}"
+                                    Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:LauncherIcon Kind="Play" Width="13" Height="13"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Theme="{StaticResource CardButtonLabelStyle}" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="UpdateButton"
+                                    Command="{Binding #Root.UpdateCommand}"
+                                    CommandParameter="{Binding #Root.GameTitle}"
+                                    AutomationProperties.Name="{Binding Strings.BtnUpdate, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                    Theme="{StaticResource CardSuccessButtonStyle}"
+                                    IsVisible="{Binding #Root.HasUpdate}"
+                                    Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:LauncherIcon Kind="Update" Width="13" Height="13"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Theme="{StaticResource CardButtonLabelStyle}" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Command="{Binding #Root.OpenHelpFolderCommand}"
+                                    CommandParameter="{Binding #Root.GameTitle}"
+                                    Margin="0,0,6,0"
+                                    ToolTip.Tip="{Binding Strings.TooltipOpenHelp, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                    Theme="{StaticResource CardIconButtonStyle}"
+                                    IsVisible="{Binding #Root.HasHelpFolder}">
+                                <controls:LauncherIcon Kind="HelpCircleOutline" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                            </Button>
+
+                            <Button x:Name="SwitchSpecialVersionButton"
+                                    Command="{Binding #Root.SwitchToSpecialVersionCommand}"
+                                    CommandParameter="{Binding #Root.GameTitle}"
+                                    Margin="0,0,6,0"
+                                    ToolTip.Tip="{Binding Strings.TooltipSwitchSpecialVersion, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                    Theme="{StaticResource CardIconButtonStyle}">
+                                <controls:LauncherIcon Kind="KeyVariant" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                            </Button>
+
+                            <Button x:Name="OpenFolderButton"
+                                    Command="{Binding #Root.OpenFolderCommand}"
+                                    CommandParameter="{Binding #Root.GameTitle}"
+                                    Margin="0,0,6,0"
+                                    ToolTip.Tip="{Binding Strings.TooltipOpenFolder, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                    Theme="{StaticResource CardIconButtonStyle}">
+                                <controls:LauncherIcon Kind="FolderOpen" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                            </Button>
+
+                            <Button x:Name="UninstallButton"
+                                    Command="{Binding #Root.UninstallCommand}"
+                                    CommandParameter="{Binding #Root.GameTitle}"
+                                    ToolTip.Tip="{Binding Strings.TooltipUninstall, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                                    Theme="{StaticResource CardIconButtonStyle}">
+                                <controls:LauncherIcon Kind="TrashCanOutline" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <StackPanel x:Name="TakeoverPanel"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Opacity="0"
+                    IsHitTestVisible="False">
+            <controls:LauncherIcon x:Name="TakeoverGlyph"
+                                   Width="36" Height="36"
+                                   HorizontalAlignment="Center"
+                                   RenderTransformOrigin="50%,50%">
+                <controls:LauncherIcon.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform />
+                        <TranslateTransform />
+                    </TransformGroup>
+                </controls:LauncherIcon.RenderTransform>
+            </controls:LauncherIcon>
+            <TextBlock x:Name="TakeoverLabel"
+                       Text="{Binding Strings.StatusUninstalling, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                       Foreground="{DynamicResource SecondaryFgDimBrush}"
+                       FontSize="11"
+                       HorizontalAlignment="Center"
+                       Margin="0,8,0,0"
+                       IsVisible="False" />
+        </StackPanel>
+        <Border x:Name="PulseBorder"
+                CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource PrimaryFgBrush}"
+                IsHitTestVisible="False" Opacity="0" />
+    </Grid>
+</UserControl>

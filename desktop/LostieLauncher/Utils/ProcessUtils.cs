@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
 using System.Diagnostics;
 
 namespace LostieLauncher.Utils;
@@ -63,6 +65,6 @@ public static class ProcessUtils
 
         public void StartProcess(string exePath) => Process.Start(exePath);
 
-        public void Shutdown() => Application.Current.Shutdown();
+        public void Shutdown() => (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
     }
 }

@@ -1,25 +1,26 @@
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Styling;
 
 namespace LostieLauncher.Tests.Styles;
 
-[Collection(WpfCollection.Name)]
-public class DividerStyleTests
+[Collection(AvaloniaCollection.Name)]
+public class DividerStyleTests(AvaloniaApplicationFixture fixture)
 {
-    public DividerStyleTests(WpfApplicationFixture _) { }
-
     [Fact]
-    public void SectionDividerStyle_WhenLoaded_DefinesDividerDimensionsAndThemeBrush()
+    public Task SectionDividerStyle_WhenLoaded_DefinesDividerDimensionsAndThemeBrush() => fixture.Dispatch(() =>
     {
-        var uri = new Uri("/LostieLauncher;component/Styles/DividerStyle.xaml", UriKind.Relative);
-        var resources = (ResourceDictionary)Application.LoadComponent(uri);
-        var style = (Style)resources["SectionDividerStyle"];
+        var resources = (ResourceDictionary)AvaloniaXamlLoader.Load(new Uri("avares://LostieLauncher/Styles/DividerStyle.axaml"));
+        var theme = (ControlTheme)resources["SectionDividerStyle"]!;
 
-        var setters = style.Setters.OfType<Setter>().ToDictionary(setter => setter.Property, setter => setter.Value);
+        var setters = theme.Setters.OfType<Setter>().ToDictionary(setter => setter.Property!, setter => setter.Value);
 
-        style.TargetType.ShouldBe(typeof(Border));
-        setters[FrameworkElement.HeightProperty].ShouldBe(1d);
-        setters[FrameworkElement.MarginProperty].ShouldBe(new Thickness(16, 0, 16, 0));
+        theme.TargetType.ShouldBe(typeof(Border));
+        setters[Layoutable.HeightProperty].ShouldBe(1d);
+        setters[Layoutable.MarginProperty].ShouldBe(new Thickness(16, 0, 16, 0));
         setters[Border.BackgroundProperty].ShouldBeOfType<DynamicResourceExtension>().ResourceKey.ShouldBe("OverlayLightBrush");
-    }
+    });
 }

@@ -10,7 +10,7 @@ public class UpdateServiceTests
     private readonly IUpdateNotifier _notifier = Substitute.For<IUpdateNotifier>();
 
     private readonly IMinimumVersionService _minimumVersionService = Substitute.For<IMinimumVersionService>();
-    private readonly GlobalViewModel _activity = new() { IsMainWindowVisible = true };
+    private readonly GlobalViewModel _activity = new(new SynchronousUiDispatcher()) { IsMainWindowVisible = true };
 
     private UpdateService CreateSut() => new(_gateway, _notifier, _minimumVersionService, _activity);
 

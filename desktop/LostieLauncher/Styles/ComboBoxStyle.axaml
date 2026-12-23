@@ -1,0 +1,77 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:LostieLauncher.Controls">
+
+    <ControlTheme x:Key="SettingsComboBoxStyle" TargetType="ComboBox">
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryFgBrush}" />
+        <Setter Property="MinWidth" Value="160" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="controls:ComboBoxDropDown.IsEnabled" Value="True" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Background="{DynamicResource TertiaryBgBrush}" CornerRadius="4">
+                        <Grid ColumnDefinitions="*,30">
+                            <Path Grid.Column="1" Data="M0,0 L4,4 8,0"
+                                  Fill="{DynamicResource SecondaryFgDimBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Width="8" Height="4" Stretch="Fill" />
+                        </Grid>
+                    </Border>
+                    <ContentPresenter IsHitTestVisible="False"
+                                      Content="{TemplateBinding SelectionBoxItem}"
+                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                      Margin="10,0,30,0"
+                                      VerticalAlignment="Center" />
+                    <Popup Name="PART_Popup"
+                           IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
+                           Placement="Bottom"
+                           VerticalOffset="-2"
+                           IsLightDismissEnabled="True">
+                        <Panel ClipToBounds="True">
+                            <Border Name="PopupBorder"
+                                    Background="{DynamicResource SecondaryBgBrush}"
+                                    CornerRadius="4" Margin="0,2,0,0" Padding="4"
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                    MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border.Effect>
+                                    <DropShadowDirectionEffect BlurRadius="8" Opacity="0.3" ShadowDepth="2" />
+                                </Border.Effect>
+                                <Border.RenderTransform>
+                                    <TranslateTransform />
+                                </Border.RenderTransform>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter Name="PART_ItemsPresenter"
+                                                    ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                </ScrollViewer>
+                            </Border>
+                        </Panel>
+                    </Popup>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="SettingsComboBoxItemStyle" TargetType="ComboBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryFgBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="3" Padding="8,6">
+                    <ContentPresenter Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OverlayLightBrush}" />
+        </Style>
+        <Style Selector="^:selected">
+            <Setter Property="Background" Value="{DynamicResource OverlayMutedBrush}" />
+        </Style>
+    </ControlTheme>
+
+</ResourceDictionary>

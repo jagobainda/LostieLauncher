@@ -1,0 +1,133 @@
+<UserControl x:Class="LostieLauncher.Views.Partials.HomeView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:viewmodels="clr-namespace:LostieLauncher.ViewModels"
+             xmlns:components="clr-namespace:LostieLauncher.Views.Components"
+             xmlns:models="clr-namespace:LostieLauncher.Models"
+             xmlns:controls="clr-namespace:LostieLauncher.Controls"
+             x:DataType="viewmodels:HomeViewModel"
+             UseLayoutRounding="False">
+    <Grid>
+        <Grid ColumnDefinitions="*,20,*" IsVisible="{Binding IsLoading}" Margin="20">
+            <DockPanel Grid.Column="0">
+                <TextBlock DockPanel.Dock="Top"
+                           Text="{Binding Strings.HomeNews, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgBrush}"
+                           FontSize="18" FontWeight="SemiBold"
+                           Margin="0,0,0,14" />
+                <StackPanel>
+                    <components:NewsCardSkeleton />
+                    <components:NewsCardSkeleton />
+                    <components:NewsCardSkeleton />
+                    <components:NewsCardSkeleton />
+                </StackPanel>
+            </DockPanel>
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top"
+                           Text="{Binding Strings.HomeNotifications, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgBrush}"
+                           FontSize="18" FontWeight="SemiBold"
+                           Margin="0,0,0,14" />
+                <StackPanel>
+                    <components:NotificationCardSkeleton />
+                    <components:NotificationCardSkeleton />
+                    <components:NotificationCardSkeleton />
+                    <components:NotificationCardSkeleton />
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+
+        <Grid IsVisible="{Binding IsEmpty}"
+              VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <controls:LauncherIcon Kind="CloudOffOutline"
+                                       Width="48" Height="48"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                <TextBlock Text="{Binding Strings.HomeNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgDimBrush}"
+                           FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0"
+                           IsVisible="{Binding !IsContentStale}" />
+                <TextBlock Text="{Binding Strings.HomeContentUnavailable, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgDimBrush}"
+                           FontSize="14" HorizontalAlignment="Center" Margin="0,16,0,0"
+                           IsVisible="{Binding IsContentStale}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid RowDefinitions="Auto,*" ColumnDefinitions="*,20,*" Margin="20" IsVisible="{Binding IsListVisible}">
+
+            <components:ContentStatusBanner Grid.Row="0" Grid.ColumnSpan="3"
+                                            IsOfflineMode="{Binding IsOfflineMode}"
+                                            IsOutOfDateWarningVisible="{Binding IsOutOfDateWarningVisible}" />
+
+            <DockPanel Grid.Row="1" Grid.Column="0">
+                <TextBlock DockPanel.Dock="Top"
+                           Text="{Binding Strings.HomeNews, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgBrush}"
+                           FontSize="18" FontWeight="SemiBold"
+                           Margin="0,0,0,14" />
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              IsVisible="{Binding !IsNewsEmpty}">
+                    <ItemsControl ItemsSource="{Binding News}" Focusable="True">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="models:NewsItem">
+                                <components:NewsCardComponent
+                                    Title="{Binding Title}"
+                                    Description="{Binding Description}"
+                                    Tag="{Binding Tag}"
+                                    Date="{Binding Date}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <StackPanel IsVisible="{Binding IsNewsEmpty}"
+                            VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <controls:LauncherIcon Kind="NewspaperVariantOutline"
+                                           Width="36" Height="36"
+                                           HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                    <TextBlock Text="{Binding Strings.HomeNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                               Foreground="{DynamicResource SecondaryFgDimBrush}"
+                               FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0" />
+                </StackPanel>
+            </DockPanel>
+
+            <DockPanel Grid.Row="1" Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top"
+                           Text="{Binding Strings.HomeNotifications, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                           Foreground="{DynamicResource SecondaryFgBrush}"
+                           FontSize="18" FontWeight="SemiBold"
+                           Margin="0,0,0,14" />
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              IsVisible="{Binding !IsNotificationsEmpty}">
+                    <ItemsControl ItemsSource="{Binding Notifications}" Focusable="True">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="models:NotificationItem">
+                                <components:NotificationCardComponent
+                                    Title="{Binding Title}"
+                                    Message="{Binding Message}"
+                                    NotificationType="{Binding Type}"
+                                    Date="{Binding Date}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <StackPanel IsVisible="{Binding IsNotificationsEmpty}"
+                            VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <controls:LauncherIcon Kind="BellOffOutline"
+                                           Width="36" Height="36"
+                                           HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource SecondaryFgDimBrush}" />
+                    <TextBlock Text="{Binding Strings.HomeNoContent, Source={x:Static viewmodels:SettingsViewModel.Instance}}"
+                               Foreground="{DynamicResource SecondaryFgDimBrush}"
+                               FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+    </Grid>
+</UserControl>
