@@ -227,6 +227,69 @@ public class MainViewModelTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task DownloadDirectoryChange_WithASlowCatalogue_ReplacesTheGamesOfTheOldFolderAtOnce()
+    {
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Old folder game")]);
+        await CreateSutAsync();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(new TaskCompletionSource<CatalogueResult>().Task);
+        var newFolder = new TaskCompletionSource<List<LocalGameInfo>>();
+        _contentService.GetLocalGamesAsync().Returns(newFolder.Task);
+
+        _settings.DownloadDirectory = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-other-folder");
+        var whileReading = (_games.InstalledGames.Count, _games.IsLoading, _games.IsEmpty);
+        newFolder.SetResult([TestData.LocalGame(name: "New folder game")]);
+        await WaitUntilAsync(() => !_games.IsLoading);
+
+        whileReading.ShouldBe((0, true, false));
+        _games.InstalledGames.Single().Nombre.ShouldBe("New folder game");
+        _library.IsLoading.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task DownloadDirectoryChange_WhileTheOldFolderIsBeingRead_DoesNotShowItsGames()
+    {
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Old folder game")]);
+        await CreateSutAsync();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(new TaskCompletionSource<CatalogueResult>().Task);
+        var oldFolder = new TaskCompletionSource<List<LocalGameInfo>>();
+        _contentService.GetLocalGamesAsync().Returns(oldFolder.Task, Task.FromResult<List<LocalGameInfo>>([TestData.LocalGame(name: "New folder game")]));
+        var shown = new List<string>();
+        _games.PropertyChanged += (_, _) => shown.AddRange(_games.InstalledGames.Select(game => game.Nombre));
+        var refresh = _games.RefreshAsync();
+
+        _settings.DownloadDirectory = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-other-folder");
+        var whileReading = (_games.InstalledGames.Count, _games.IsLoading, _games.IsEmpty);
+        shown.Clear();
+        oldFolder.SetResult([TestData.LocalGame(name: "Old folder game")]);
+        await refresh;
+
+        whileReading.ShouldBe((0, true, false));
+        shown.Distinct().ShouldBe(["New folder game"]);
+    }
+
+    [Fact]
+    public async Task RefreshDataCommand_WithASlowCatalogue_KeepsTheInstalledGamesVisible()
+    {
+        var local = TestData.LocalGame(name: "Demo", id: Guid.NewGuid());
+        _contentService.GetLocalGamesAsync().Returns([local]);
+        var vm = await CreateSutAsync();
+        var card = _games.InstalledGames.Single();
+        var catalogue = new TaskCompletionSource<CatalogueResult>();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(catalogue.Task);
+        using var recorder = new PropertyChangedRecorder(_games);
+
+        var refresh = vm.RefreshDataCommand.ExecuteAsync(null);
+        var visibleWhileWaiting = _games.IsListVisible;
+        catalogue.SetResult(CatalogueResult.Loaded([TestData.Game(name: "Demo", version: "2.0.0", id: local.Id)]));
+        await refresh;
+
+        visibleWhileWaiting.ShouldBeTrue();
+        _games.InstalledGames.ShouldBe([card]);
+        card.HasUpdate.ShouldBeTrue();
+        recorder.Changes.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task RefreshDataCommand_CanExecute_ReturnsTrueWhenIdle()
     {
         var vm = await CreateSutAsync();

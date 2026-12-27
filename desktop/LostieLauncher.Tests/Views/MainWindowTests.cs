@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -17,6 +18,7 @@ using LostieLauncher.Views.Components;
 using LostieLauncher.Views.Dialogs;
 using LostieLauncher.Views.Partials;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace LostieLauncher.Tests.Views;
 
@@ -91,6 +93,46 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
         Press(window, Key.F5);
 
         _contentService.ReceivedWithAnyArgs(reloads).GetHomeContentAsync(default, default);
+    });
+
+    [Theory]
+    [InlineData(typeof(HomeViewModel), false)]
+    [InlineData(typeof(HomeViewModel), true)]
+    [InlineData(typeof(GamesViewModel), false)]
+    [InlineData(typeof(GamesViewModel), true)]
+    [InlineData(typeof(LibraryViewModel), false)]
+    [InlineData(typeof(LibraryViewModel), true)]
+    public Task Navigate_AwayFromAViewWithSkeletons_LetsTheViewBeCollected(Type viewModelType, bool isLoading) => WithWindow((window, viewModel) =>
+    {
+        var view = VisitAndLeave(window, viewModel, viewModelType, isLoading);
+
+        CollectGarbage(window);
+
+        view.IsAlive.ShouldBeFalse();
+    });
+
+    [Theory]
+    [InlineData(typeof(HomeViewModel))]
+    [InlineData(typeof(GamesViewModel))]
+    [InlineData(typeof(LibraryViewModel))]
+    public Task Skeletons_AreAnimatedOnlyWhileTheContentLoads(Type viewModelType) => WithWindow((window, viewModel) =>
+    {
+        Navigate(viewModel, viewModelType);
+        SetLoading(viewModel.CurrentViewModel, true);
+        Render(window);
+        var blocks = window.ContentHost.GetVisualDescendants().OfType<Border>().Where(border => border.Theme == window.FindResource("SkeletonBlockStyle")).ToList();
+        bool AreAllMoving() => blocks.All(block => ((ILinearGradientBrush)block.Background!).StartPoint.Point.X > -1);
+
+        var movingWhileLoading = RenderUntil(window, AreAllMoving);
+        SetLoading(viewModel.CurrentViewModel, false);
+        Render(window);
+        var restingPoints = blocks.Select(block => ((ILinearGradientBrush)block.Background!).StartPoint.Point.X).Distinct().ToList();
+        SetLoading(viewModel.CurrentViewModel, true);
+        var movingWhenLoadingAgain = RenderUntil(window, AreAllMoving);
+
+        blocks.ShouldNotBeEmpty();
+        (movingWhileLoading, movingWhenLoadingAgain).ShouldBe((true, true));
+        restingPoints.ShouldBe([-1]);
     });
 
     [Fact]
@@ -997,6 +1039,48 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
         nameof(FaqsViewModel) => viewModel.NavigateToFaqsCommand,
         _ => viewModel.NavigateToSettingsCommand
     }).Execute(null);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference VisitAndLeave(MainWindow window, MainViewModel viewModel, Type viewModelType, bool isLoading)
+    {
+        Navigate(viewModel, typeof(FaqsViewModel));
+        Render(window);
+        Navigate(viewModel, viewModelType);
+        SetLoading(viewModel.CurrentViewModel, isLoading);
+        Render(window);
+        var view = new WeakReference(window.ContentHost.Presenter!.Child.ShouldNotBeNull());
+        Navigate(viewModel, typeof(FaqsViewModel));
+        return view;
+    }
+
+    private static void SetLoading(object viewModel, bool isLoading) => viewModel.GetType().GetProperty(nameof(HomeViewModel.IsLoading))!.SetValue(viewModel, isLoading);
+
+    private static void CollectGarbage(Window window)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            Render(window);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+    }
+
+    private static bool RenderUntil(Window window, Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++)
+        {
+            Wait(5);
+            Render(window);
+        }
+        return done();
+    }
+
+    private static void Render(Window window)
+    {
+        window.UpdateLayout();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+    }
 
     private static void Press(Window window, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
     {

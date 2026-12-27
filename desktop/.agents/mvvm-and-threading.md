@@ -18,6 +18,31 @@ Use CommunityToolkit.Mvvm as the existing ViewModels do.
   window chrome, keyboard bindings, styled properties and scrolling.
   A ViewModel requests a visual effect with an event; unsubscribe when the
   DataContext changes, following `LibraryView`.
+- An endless animation in a `ControlTheme` keeps running after its view is
+  removed, and keeps the view alive, if its control never reached the visual
+  tree, as in a hidden panel. Put it behind a class that a binding turns off, as
+  `SkeletonBlockStyle` does with `loading`. The skeletons bind it to
+  `ILoadingViewModel.IsLoading`; a removed view loses its `DataContext`, so the
+  class goes away even if the content was still loading.
+- `LineBreakHints` marks with invisible characters where a text can break, only
+  in the text that is drawn. Names, tooltips and links use the original text. A
+  line never ends after a `/` in the middle of a word, so a URL moves whole to
+  the next line; one longer than the line breaks at any character, as long words
+  do. Hyphens and the other marks still allow a break.
+
+## Installed games
+
+- `GamesViewModel` reads the installed games without waiting for the catalogue,
+  so they can be played at once. When `LibraryViewModel.Games` changes, it
+  updates the same cards. Only the automatic updates wait for
+  `LibraryLoadedTask`.
+- Loads run one at a time. A load reads again if a game was installed or
+  uninstalled, or the download directory changed, while it was reading.
+- A refresh keeps the card of a game whose identifier, version and type did not
+  change, because the card holds the state of an uninstall in progress. The
+  skeletons only show while there are no cards.
+- Changing the download directory removes the cards at once: an action on one of
+  them would affect the new directory.
 
 ## Main window
 

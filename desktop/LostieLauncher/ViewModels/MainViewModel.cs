@@ -50,7 +50,7 @@ public partial class MainViewModel : ObservableObject
         _settingsViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SettingsViewModel.Strings)) UpdateCurrentTitle(CurrentViewModel);
-            if (e.PropertyName == nameof(SettingsViewModel.DownloadDirectory)) _ = ReloadCatalogueAsync();
+            if (e.PropertyName == nameof(SettingsViewModel.DownloadDirectory)) OnDownloadDirectoryChanged();
         };
 
         _globalViewModel.PropertyChanged += (_, e) =>
@@ -80,6 +80,12 @@ public partial class MainViewModel : ObservableObject
 
         _homeViewModel.BackgroundRefreshCompleted += OnHomeBackgroundRefreshCompleted;
         if (_homeViewModel.IsOfflineMode) _libraryViewModel.IsOfflineMode = true;
+    }
+
+    private void OnDownloadDirectoryChanged()
+    {
+        _ = _gamesViewModel.ReloadFromNewDirectoryAsync();
+        _ = _libraryViewModel.RefreshAsync();
     }
 
     private void OnOfflineModeChanged()

@@ -6,7 +6,7 @@ using System.ComponentModel;
 
 namespace LostieLauncher.ViewModels;
 
-public partial class HomeViewModel : ObservableObject, IDisposable
+public partial class HomeViewModel : ObservableObject, ILoadingViewModel, IDisposable
 {
     private static readonly TimeSpan DefaultBackgroundRefreshInterval = TimeSpan.FromMinutes(2);
     private readonly IContentService _contentService;

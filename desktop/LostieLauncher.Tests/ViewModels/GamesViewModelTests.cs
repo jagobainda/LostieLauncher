@@ -1402,4 +1402,235 @@ public class GamesViewModelTests : IDisposable
         settings.BrowseDownloadDirectoryCommand.CanExecute(null).ShouldBeTrue();
         notifications.ShouldBe(2);
     }
+
+    [Fact]
+    public async Task Constructor_WhileTheCatalogueIsPending_ShowsTheInstalledGamesAndLetsThemStart()
+    {
+        InitEnglishStrings();
+        var gameDir = _gamesRoot.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "binary");
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo")]);
+        var catalogue = PendingCatalogue();
+        var launched = new List<string>();
+
+        using var vm = CreateSut(CreateLibrary(), path => { launched.Add(path); return null; });
+        vm.PlayCommand.Execute("Demo");
+
+        (vm.IsLoading, vm.IsEmpty, vm.IsListVisible).ShouldBe((false, false, true));
+        vm.InstalledGames.Single().IsInCatalogue.ShouldBeFalse();
+        launched.ShouldBe([Path.Combine(gameDir, "Game.exe")]);
+        catalogue.SetResult(CatalogueResult.Failed());
+        await vm.InitialLoadTask;
+    }
+
+    [Fact]
+    public async Task CatalogueArrival_UpdatesTheSameCardsWithoutReloadingTheList()
+    {
+        InitEnglishStrings();
+        var first = TestData.Game(name: "First", version: "2.0.0", logo: "/logos/first.png");
+        var second = TestData.Game(name: "Second", version: "1.0.0");
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "First", id: first.Id), TestData.LocalGame(name: "Second", id: second.Id), TestData.LocalGame(name: "Third")]);
+        var catalogue = PendingCatalogue();
+        var library = CreateLibrary();
+        using var vm = CreateSut(library);
+        var cards = vm.InstalledGames.ToList();
+        cards[1].IsUninstalling = true;
+        using var recorder = new PropertyChangedRecorder(vm);
+
+        catalogue.SetResult(CatalogueResult.Loaded([second, first]));
+        await vm.InitialLoadTask;
+
+        vm.InstalledGames.ShouldBe(cards);
+        recorder.Changes.ShouldBeEmpty();
+        cards.Select(card => (card.HasUpdate, card.UpdateVersion, card.Logo, card.CanSwitchSpecialVersion))
+            .ShouldBe([(true, "2.0.0", "/logos/first.png", true), (false, "", "", false), (false, "", "", false)]);
+        cards[1].IsUninstalling.ShouldBeTrue();
+        library.Games.Single(game => game.Nombre == "First").DownloadStatus = GameDownloadStatus.Extracting;
+        (cards[0].DownloadStatus, cards[0].IsUpdating).ShouldBe((GameDownloadStatus.Extracting, true));
+    }
+
+    [Theory]
+    [InlineData(CatalogueOutcome.Failed)]
+    [InlineData(CatalogueOutcome.Blocked)]
+    public async Task CatalogueArrival_WhenItIsNotAvailable_KeepsTheInstalledGames(CatalogueOutcome outcome)
+    {
+        InitEnglishStrings(autoUpdate: true);
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo")]);
+        var catalogue = PendingCatalogue();
+        using var vm = CreateSut(CreateLibrary());
+        var card = vm.InstalledGames.Single();
+
+        catalogue.SetResult(outcome == CatalogueOutcome.Failed ? CatalogueResult.Failed() : CatalogueResult.Blocked());
+        await vm.InitialLoadTask;
+
+        vm.InstalledGames.ShouldBe([card]);
+        (vm.IsLoading, card.HasUpdate, card.CanSwitchSpecialVersion).ShouldBe((false, false, false));
+    }
+
+    [Fact]
+    public async Task IsEmpty_UntilTheInstalledGamesAreRead_IsFalse()
+    {
+        var localGames = new TaskCompletionSource<List<LocalGameInfo>>();
+        var library = CreateLibrary();
+        _contentService.GetLocalGamesAsync().Returns(localGames.Task);
+        using var vm = CreateSut(library);
+
+        var whileReading = (vm.IsLoading, vm.IsEmpty);
+        localGames.SetResult([]);
+        await vm.InitialLoadTask;
+
+        whileReading.ShouldBe((true, false));
+        (vm.IsLoading, vm.IsEmpty).ShouldBe((false, true));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhileAnotherLoadIsRunning_ShowsTheLastRead()
+    {
+        var library = CreateLibrary();
+        var older = new TaskCompletionSource<List<LocalGameInfo>>();
+        var newer = Task.FromResult<List<LocalGameInfo>>([TestData.LocalGame(name: "New")]);
+        _contentService.GetLocalGamesAsync().Returns(older.Task, newer);
+        using var vm = CreateSut(library);
+
+        var refresh = vm.RefreshAsync();
+        older.SetResult([TestData.LocalGame(name: "Old")]);
+        await Task.WhenAll(vm.InitialLoadTask, refresh);
+
+        vm.InstalledGames.Single().Nombre.ShouldBe("New");
+        vm.IsLoading.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WithoutChanges_KeepsTheSameCardsAndUpdatesTheirPlaytime()
+    {
+        var game = TestData.LocalGame(name: "Demo", id: Guid.NewGuid());
+        _contentService.GetLocalGamesAsync().Returns([game]);
+        var vm = await CreateSutAsync();
+        var card = vm.InstalledGames.Single();
+        _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int> { [game.Id] = 7 });
+        using var recorder = new PropertyChangedRecorder(vm);
+
+        await vm.RefreshAsync();
+
+        vm.InstalledGames.ShouldBe([card]);
+        card.PlaytimeMinutes.ShouldBe(7);
+        recorder.Changes.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("2.0.0", null)]
+    [InlineData("1.0.0", "Beta")]
+    public async Task RefreshAsync_WhenTheInstalledVersionChanged_ReplacesTheCard(string version, string? tipo)
+    {
+        var id = Guid.NewGuid();
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+        var vm = await CreateSutAsync();
+        _contentService.GetLocalGamesAsync().Returns([new LocalGameInfo { Id = id, Nombre = "Demo", Version = version, Tipo = tipo }]);
+
+        await vm.RefreshAsync();
+
+        var card = vm.InstalledGames.Single();
+        (card.InstalledVersion, card.Tipo).ShouldBe((version, tipo));
+    }
+
+    [Fact]
+    public async Task GameInstalled_WhileTheInstalledGamesAreRead_KeepsTheNewGame()
+    {
+        var library = CreateLibrary();
+        using var vm = CreateSut(library);
+        await vm.InitialLoadTask;
+        var before = new TaskCompletionSource<List<LocalGameInfo>>();
+        _contentService.GetLocalGamesAsync().Returns(before.Task, Task.FromResult<List<LocalGameInfo>>([TestData.LocalGame(name: "Demo")]));
+
+        var refresh = vm.RefreshAsync();
+        GetGameInstalledHandler(library).ShouldNotBeNull().Invoke("Demo", "1.0.0", null);
+        before.SetResult([]);
+        await refresh;
+
+        vm.InstalledGames.Single().Nombre.ShouldBe("Demo");
+        vm.IsListVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task GameInstalled_WithAnEmptyList_AnnouncesThatItIsNoLongerEmpty()
+    {
+        var library = CreateLibrary();
+        using var vm = CreateSut(library);
+        await vm.InitialLoadTask;
+        using var recorder = new PropertyChangedRecorder(vm);
+
+        GetGameInstalledHandler(library).ShouldNotBeNull().Invoke("Demo", "1.0.0", null);
+
+        (vm.IsEmpty, vm.IsListVisible).ShouldBe((false, true));
+        recorder.Changes.ShouldBe([nameof(vm.IsEmpty), nameof(vm.IsListVisible)]);
+    }
+
+    [Fact]
+    public async Task UninstallCoreAsync_WhileTheInstalledGamesAreRead_DoesNotBringTheGameBack()
+    {
+        var game = TestData.LocalGame(name: "Demo");
+        _contentService.GetLocalGamesAsync().Returns([game]);
+        var vm = await CreateSutAsync();
+        var before = new TaskCompletionSource<List<LocalGameInfo>>();
+        _contentService.GetLocalGamesAsync().Returns(before.Task, Task.FromResult<List<LocalGameInfo>>([]));
+
+        var refresh = vm.RefreshAsync();
+        await vm.UninstallCoreAsync("Demo");
+        before.SetResult([game]);
+        await refresh;
+
+        vm.InstalledGames.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DuringAnUninstall_KeepsItsCardUntilItEnds()
+    {
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", id: Guid.NewGuid())]);
+        var unregistered = new TaskCompletionSource();
+        _contentService.RemoveGameRegistryAsync("Demo").Returns(unregistered.Task);
+        var vm = await CreateSutAsync();
+        var card = vm.InstalledGames.Single();
+
+        var uninstall = vm.UninstallCoreAsync("Demo");
+        await vm.RefreshAsync();
+        var during = (vm.InstalledGames.Single() == card, card.IsUninstalling);
+        unregistered.SetResult();
+        await uninstall;
+
+        during.ShouldBe((true, true));
+        vm.InstalledGames.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AutoUpdateOnStartup_WhenTheGameIsBeingUninstalled_SkipsItsDownload()
+    {
+        InitEnglishStrings(autoUpdate: true);
+        using var temp = new TempDirectoryFixture("autoupdate-uninstalling");
+        ArrangeAvailableUpdate(temp.Path);
+        var game = TestData.Game(name: "Demo", version: "2.0.0", id: (await _contentService.GetLocalGamesAsync()).Single().Id);
+        var catalogue = PendingCatalogue();
+        var unregistered = new TaskCompletionSource();
+        _contentService.RemoveGameRegistryAsync("Demo").Returns(unregistered.Task);
+        using var vm = CreateSut(CreateLibrary());
+
+        var uninstall = vm.UninstallCoreAsync("Demo");
+        catalogue.SetResult(CatalogueResult.Loaded([game]));
+        await vm.InitialLoadTask;
+        unregistered.SetResult();
+        await uninstall;
+
+        vm.InstalledGames.ShouldBeEmpty();
+        await _downloadService.DidNotReceiveWithAnyArgs().DownloadAsync(default!, default!, default!, default);
+    }
+
+    private TaskCompletionSource<CatalogueResult> PendingCatalogue()
+    {
+        var catalogue = new TaskCompletionSource<CatalogueResult>();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(catalogue.Task);
+        return catalogue;
+    }
+
+    private GamesViewModel CreateSut(LibraryViewModel library, Func<string, Process?>? launchProcess = null) =>
+        new(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, _messageDialog, _uiDispatcher, _mainWindowState, TimeSpan.Zero, launchProcess);
 }

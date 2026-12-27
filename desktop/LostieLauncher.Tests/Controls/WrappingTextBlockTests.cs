@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using LostieLauncher.Controls;
+using LostieLauncher.Utils;
 
 namespace LostieLauncher.Tests.Controls;
 
@@ -34,7 +35,7 @@ public class WrappingTextBlockTests(AvaloniaApplicationFixture fixture)
             block.Measure(Size.Infinity);
 
             block.DesiredSize.Width.ShouldBe(width, 0.00001);
-            block.TextLayout.HitTestTextRange(0, text.Length).Max(line => line.Right).ShouldBe(width, 0.00001);
+            block.TextLayout.HitTestTextRange(0, LineBreakHints.Add(text).Length).Max(line => line.Right).ShouldBe(width, 0.00001);
         }
     });
 

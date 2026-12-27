@@ -10,28 +10,30 @@
                 <GradientStop Color="#22FFFFFF" Offset="1" />
             </LinearGradientBrush>
         </Setter>
-        <ControlTheme.Animations>
-            <Animation Duration="0:0:1.2" IterationCount="Infinite">
-                <KeyFrame Cue="0%">
-                    <Setter Property="Background">
-                        <LinearGradientBrush StartPoint="-100%,0%" EndPoint="0%,0%">
-                            <GradientStop Color="#22FFFFFF" Offset="0" />
-                            <GradientStop Color="#55FFFFFF" Offset="0.5" />
-                            <GradientStop Color="#22FFFFFF" Offset="1" />
-                        </LinearGradientBrush>
-                    </Setter>
-                </KeyFrame>
-                <KeyFrame Cue="100%">
-                    <Setter Property="Background">
-                        <LinearGradientBrush StartPoint="100%,0%" EndPoint="200%,0%">
-                            <GradientStop Color="#22FFFFFF" Offset="0" />
-                            <GradientStop Color="#55FFFFFF" Offset="0.5" />
-                            <GradientStop Color="#22FFFFFF" Offset="1" />
-                        </LinearGradientBrush>
-                    </Setter>
-                </KeyFrame>
-            </Animation>
-        </ControlTheme.Animations>
+        <Style Selector="^.loading">
+            <Style.Animations>
+                <Animation Duration="0:0:1.2" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Background">
+                            <LinearGradientBrush StartPoint="-100%,0%" EndPoint="0%,0%">
+                                <GradientStop Color="#22FFFFFF" Offset="0" />
+                                <GradientStop Color="#55FFFFFF" Offset="0.5" />
+                                <GradientStop Color="#22FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Setter>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Background">
+                            <LinearGradientBrush StartPoint="100%,0%" EndPoint="200%,0%">
+                                <GradientStop Color="#22FFFFFF" Offset="0" />
+                                <GradientStop Color="#55FFFFFF" Offset="0.5" />
+                                <GradientStop Color="#22FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Setter>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
     </ControlTheme>
 
 </ResourceDictionary>
