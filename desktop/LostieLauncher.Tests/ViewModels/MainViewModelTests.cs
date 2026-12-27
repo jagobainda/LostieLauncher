@@ -234,6 +234,21 @@ public class MainViewModelTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task RefreshDataCommand_WhenNavigating_ReevaluatesCanExecute()
+    {
+        var vm = await CreateSutAsync();
+        var states = new List<bool>();
+        vm.RefreshDataCommand.CanExecuteChanged += (_, _) => states.Add(vm.RefreshDataCommand.CanExecute(null));
+
+        vm.NavigateToFaqsCommand.Execute(null);
+        vm.NavigateToGamesCommand.Execute(null);
+        vm.NavigateToSettingsCommand.Execute(null);
+        vm.NavigateToLibraryCommand.Execute(null);
+
+        states.ShouldBe([false, true, false, true]);
+    }
+
+    [Fact]
     public async Task BackgroundRefresh_WhenCatalogueIsStale_RetriesCatalogueAndRefreshesMyGames()
     {
         var id = Guid.NewGuid();

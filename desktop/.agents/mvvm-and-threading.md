@@ -8,12 +8,36 @@ Use CommunityToolkit.Mvvm as the existing ViewModels do.
   the generator can raise the notification.
 - Use `[RelayCommand]` and its `CanExecute` option. Refresh guards with
   `NotifyCanExecuteChanged()` when their inputs change.
+- An asynchronous command disables its button while it runs, and Avalonia takes
+  the focus away from a disabled control. `CheckForUpdatesCommand` ends in a
+  dialog that returns the focus to its button, so it allows concurrent
+  executions and ignores the ones that arrive during a check.
 - Communicate through state notifications or explicit events. A ViewModel
   does not reach into a View.
 - Code-behind handles visual concerns: initialization, injected DataContext,
   window chrome, keyboard bindings, styled properties and scrolling.
   A ViewModel requests a visual effect with an event; unsubscribe when the
   DataContext changes, following `LibraryView`.
+
+## Main window
+
+- Windows does not rescale a window hidden in the tray when the display scale
+  changes. `MainWindow` sets its minimum and maximum to its own size, so that
+  Windows cannot give it another one, and fits it to its current screen when it
+  is shown, restored or moved and when the screens change. After a move or a
+  `WindowState` change the fit is posted, because Windows has not finished
+  placing the window when it reports them.
+- The fit brings the window inside the work area only if its size in pixels or
+  the work area under it changed. Other screens do not count.
+- While the user drags the window, between `WM_ENTERSIZEMOVE` and
+  `WM_EXITSIZEMOVE`, nothing resizes or moves it: doing so could send it back
+  and forth between two screens. When the drag ends, only a change of its size
+  in pixels moves it, so it stays where it was dropped.
+- When the main window leaves the screen or returns to it, `ResetToolTips`
+  closes its tooltips, stops the pending ones and forgets that the keyboard was
+  used last. Otherwise the tooltip returns with the window, opened by the focus
+  or by the last known pointer position. It also runs on return because a dialog
+  can use the keyboard while the main window is hidden or minimized.
 
 ## Async and threading
 

@@ -481,6 +481,34 @@ public class SettingsViewModelTests(AvaloniaApplicationFixture fixture)
         _updateService.DidNotReceive().NotifyDownloadInProgress();
     }
 
+    [Fact]
+    public async Task CheckForUpdates_WhileAnotherCheckRuns_DoesNotStartASecondOne()
+    {
+        var vm = CreateSut();
+        var check = new TaskCompletionSource();
+        _updateService.CheckForUpdatesAsync(true).Returns(check.Task);
+
+        var executions = Enumerable.Range(0, 3).Select(_ => vm.CheckForUpdatesCommand.ExecuteAsync(null)).ToList();
+        await _updateService.Received(1).CheckForUpdatesAsync(true);
+        check.SetResult();
+        await Task.WhenAll(executions);
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        await _updateService.Received(2).CheckForUpdatesAsync(true);
+    }
+
+    [Fact]
+    public async Task CheckForUpdates_WhenTheCheckFails_AllowsAnotherOne()
+    {
+        var vm = CreateSut();
+        _updateService.CheckForUpdatesAsync(true).Returns(Task.FromException(new InvalidOperationException("boom")), Task.CompletedTask);
+
+        await Should.ThrowAsync<InvalidOperationException>(() => vm.CheckForUpdatesCommand.ExecuteAsync(null));
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        await _updateService.Received(2).CheckForUpdatesAsync(true);
+    }
+
     [Theory]
     [InlineData("0.9.3", "v0.9.3")]
     [InlineData("0.9.3-pre.2", "v0.9.3-pre.2")]

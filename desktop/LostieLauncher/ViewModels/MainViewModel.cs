@@ -23,6 +23,7 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsFaqsActive))]
     [NotifyPropertyChangedFor(nameof(IsSettingsActive))]
     [NotifyPropertyChangedFor(nameof(IsRefreshVisible))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshDataCommand))]
     public partial ObservableObject CurrentViewModel { get; set; } = null!;
 
     public bool IsHomeActive => CurrentViewModel is HomeViewModel;
@@ -221,7 +222,8 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private bool CanRefreshData() => !_globalViewModel.IsDownloading &&
+    private bool CanRefreshData() => IsRefreshVisible &&
+        !_globalViewModel.IsDownloading &&
         !_globalViewModel.IsRefreshing &&
         !_homeViewModel.IsLoading &&
         !_libraryViewModel.IsLoading &&

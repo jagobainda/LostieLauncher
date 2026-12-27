@@ -64,6 +64,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IFolderPicker _folderPicker;
     private bool _hasSeenWelcome;
     private bool _isLoading;
+    private bool _isCheckingForUpdates;
 
     public SettingsViewModel(ISettingsService settingsService, IWindowsStartupService windowsStartupService, GlobalViewModel globalViewModel,
         IUpdateService updateService, IDownloadLocationService downloadLocationService, IDownloadLocationNotifier downloadLocationNotifier,
@@ -316,9 +317,11 @@ public partial class SettingsViewModel : ObservableObject
         return false;
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task CheckForUpdatesAsync()
     {
+        if (_isCheckingForUpdates) return;
+
         Logs.InfoLogManager("Manual update check initiated.");
 
         if (_globalViewModel.IsDownloading)
@@ -328,6 +331,14 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        await _updateService.CheckForUpdatesAsync(notifyWhenUpToDate: true);
+        _isCheckingForUpdates = true;
+        try
+        {
+            await _updateService.CheckForUpdatesAsync(notifyWhenUpToDate: true);
+        }
+        finally
+        {
+            _isCheckingForUpdates = false;
+        }
     }
 }

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using System.Diagnostics;
 
 namespace LostieLauncher.Views;
@@ -31,6 +32,14 @@ internal static class KeyboardToolTips
             _keyboardWasLastUsed = false;
             Close();
         }, RoutingStrategies.Tunnel);
+    }
+
+    internal static void ResetToolTips(this Window window)
+    {
+        ToolTip.SetServiceEnabled(window, window.IsVisible && window.WindowState != WindowState.Minimized);
+        _keyboardWasLastUsed = false;
+        Close();
+        foreach (var control in window.GetVisualDescendants().OfType<Control>().Where(ToolTip.GetIsOpen).ToList()) ToolTip.SetIsOpen(control, false);
     }
 
     private static DispatcherTimer CreatePending()
@@ -66,12 +75,12 @@ internal static class KeyboardToolTips
     private static void Close()
     {
         Pending.Stop();
-        if (_owner is null) return;
+        if (_owner is not { } owner) return;
 
-        if (ToolTip.GetIsOpen(_owner)) _lastClosed = Stopwatch.GetTimestamp();
-        ToolTip.SetIsOpen(_owner, false);
-        _owner.ClearValue(ToolTip.PlacementProperty);
-        _owner.ClearValue(ToolTip.VerticalOffsetProperty);
         _owner = null;
+        if (ToolTip.GetIsOpen(owner)) _lastClosed = Stopwatch.GetTimestamp();
+        ToolTip.SetIsOpen(owner, false);
+        owner.ClearValue(ToolTip.PlacementProperty);
+        owner.ClearValue(ToolTip.VerticalOffsetProperty);
     }
 }

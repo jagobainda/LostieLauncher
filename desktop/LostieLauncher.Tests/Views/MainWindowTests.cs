@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LostieLauncher.Controls;
@@ -14,6 +16,7 @@ using LostieLauncher.Views;
 using LostieLauncher.Views.Components;
 using LostieLauncher.Views.Dialogs;
 using LostieLauncher.Views.Partials;
+using System.Reflection;
 
 namespace LostieLauncher.Tests.Views;
 
@@ -22,6 +25,7 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
 {
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly IDownloadLocationService _downloadLocationService = Substitute.For<IDownloadLocationService>();
+    private readonly IUpdateService _updateService = Substitute.For<IUpdateService>();
     private HomeViewModel? _home;
 
     public void Dispose()
@@ -73,22 +77,193 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
         window.WindowState.ShouldBe(WindowState.Minimized);
     });
 
-    [Fact]
-    public Task RefreshShortcut_WhenPressed_ReloadsTheContent() => WithWindow((window, _) =>
+    [Theory]
+    [InlineData(typeof(HomeViewModel), 1)]
+    [InlineData(typeof(GamesViewModel), 1)]
+    [InlineData(typeof(LibraryViewModel), 1)]
+    [InlineData(typeof(FaqsViewModel), 0)]
+    [InlineData(typeof(SettingsViewModel), 0)]
+    public Task RefreshShortcut_InEachView_ReloadsTheContentOnlyWhereItsButtonShows(Type view, int reloads) => WithWindow((window, viewModel) =>
     {
+        Navigate(viewModel, view);
         _contentService.ClearReceivedCalls();
 
         Press(window, Key.F5);
 
-        _contentService.ReceivedWithAnyArgs(1).GetHomeContentAsync(default, default);
+        _contentService.ReceivedWithAnyArgs(reloads).GetHomeContentAsync(default, default);
     });
 
     [Fact]
-    public Task Show_WhenCalled_LimitsTheWindowToTheWorkArea() => WithWindow((window, _) =>
+    public Task Show_AfterChainedScaleChangesInTheTray_RecoversItsSize() => WithWindow((window, _) =>
     {
-        var workArea = window.Screens.Primary!.WorkingArea;
+        var sizes = new List<Size>();
 
-        (window.MaxWidth, window.MaxHeight).ShouldBe((workArea.Width, workArea.Height));
+        foreach (var (scaling, resizedByWindows) in new[] { (2.0, new Size(1000, 650)), (1.0, new Size(1920, 1032)), (2.0, new Size(500, 325)) })
+        {
+            window.Hide();
+            ChangeScreen(window, new PixelSize(3840, 2064), scaling);
+            (window.Width, window.Height) = (resizedByWindows.Width, resizedByWindows.Height);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            sizes.Add(window.Bounds.Size);
+        }
+
+        sizes.ShouldAllBe(size => size == new Size(1000, 650));
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Restore_AfterAScreenWhereItDidNotFit_RecoversItsSize(bool fromTheTray) => WithWindow((window, _) =>
+    {
+        void Leave()
+        {
+            if (fromTheTray) window.Hide();
+            else window.WindowState = WindowState.Minimized;
+        }
+
+        void Return()
+        {
+            if (fromTheTray) window.Show();
+            else window.WindowState = WindowState.Normal;
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Leave();
+        ChangeScreen(window, new PixelSize(1920, 1032), 2);
+        Return();
+        var limited = window.Bounds.Size;
+        Leave();
+        ChangeScreen(window, new PixelSize(1920, 1032), 1);
+        Return();
+
+        (limited, window.Bounds.Size).ShouldBe((new Size(960, 516), new Size(1000, 650)));
+    });
+
+    [Fact]
+    public Task Screens_WhenTheyChangeWithTheWindowVisible_FitItAgain() => WithWindow((window, _) =>
+    {
+        ChangeScreen(window, new PixelSize(1920, 1032), 2);
+        NotifyScreensChanged(window);
+        var limited = window.Bounds.Size;
+        ChangeScreen(window, new PixelSize(1920, 1032), 1);
+        NotifyScreensChanged(window);
+
+        (limited, window.Bounds.Size).ShouldBe((new Size(960, 516), new Size(1000, 650)));
+    });
+
+    [Theory]
+    [InlineData(2.0, 1840, 764)]
+    [InlineData(1.0, 2500, 1300)]
+    public Task Show_WhenTheScaleChangedInTheTray_MovesTheWindowOnlyIfItNoLongerFits(double scaling, int x, int y) => WithWindow((window, _) =>
+    {
+        ChangeScreen(window, new PixelSize(3840, 2064), 1.25);
+        NotifyScreensChanged(window);
+        window.Position = new PixelPoint(2500, 1300);
+        window.Hide();
+        ChangeScreen(window, new PixelSize(3840, 2064), scaling);
+
+        window.Show();
+
+        window.Position.ShouldBe(new PixelPoint(x, y));
+    });
+
+    [Theory]
+    [InlineData(2.0, 1920, 1032, 960, 516, 1920, 0)]
+    [InlineData(1.0, 800, 600, 800, 600, 1920, 0)]
+    [InlineData(2.0, 3840, 2064, 1000, 650, 2500, 300)]
+    public Task Move_ToAnotherScreen_FitsTheWindowThereAndBack(double scaling, int areaWidth, int areaHeight, double width, double height, int x, int y) => WithWindow((window, _) =>
+    {
+        AddScreen(window, new PixelRect(1920, 0, areaWidth, areaHeight), scaling);
+
+        window.SetRenderScaling(scaling);
+        window.Position = new PixelPoint(2500, 300);
+        Dispatcher.UIThread.RunJobs();
+        var there = (window.Bounds.Size, window.Position);
+        window.SetRenderScaling(1);
+        window.Position = new PixelPoint(100, 100);
+        Dispatcher.UIThread.RunJobs();
+
+        there.ShouldBe((new Size(width, height), new PixelPoint(x, y)));
+        (window.Bounds.Size, window.Position).ShouldBe((new Size(1000, 650), new PixelPoint(100, 100)));
+    });
+
+    [Fact]
+    public Task Show_OnAnotherScreenWhereItDoesNotFit_FitsTheWindowThere() => WithWindow((window, _) =>
+    {
+        AddScreen(window, new PixelRect(1920, 0, 1920, 1032), 2);
+        window.Hide();
+        window.SetRenderScaling(2);
+        window.Position = new PixelPoint(2500, 300);
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        (window.Bounds.Size, window.Position).ShouldBe((new Size(960, 516), new PixelPoint(1920, 0)));
+    });
+
+    [Fact]
+    public Task Drag_ToAnotherScreenWhereItDoesNotFit_FitsTheWindowOnlyWhenItEnds() => WithWindow((window, _) =>
+    {
+        AddScreen(window, new PixelRect(1920, 0, 1920, 1032), 2);
+        var position = new PixelPoint(2500, 300);
+        var whileDragging = (default(Size), default(PixelPoint));
+
+        Drag(window, () =>
+        {
+            window.SetRenderScaling(2);
+            window.Position = position;
+            NotifyScreensChanged(window);
+            whileDragging = (window.Bounds.Size, window.Position);
+        });
+
+        whileDragging.ShouldBe((new Size(1000, 650), position));
+        (window.Bounds.Size, window.Position).ShouldBe((new Size(960, 516), new PixelPoint(1920, 0)));
+    });
+
+    [Fact]
+    public Task Drag_ToAnotherScreenWhereItsSizeIsTheSame_LeavesTheWindowWhereItIsDropped() => WithWindow((window, _) =>
+    {
+        AddScreen(window, new PixelRect(1920, 0, 1920, 1280), 1);
+        var position = new PixelPoint(1700, 900);
+
+        Drag(window, () => window.Position = position);
+        window.Hide();
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        window.Position.ShouldBe(position);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Screens_WhenOnlyAnotherOneChanges_KeepAWindowThatIsPartlyOutside(bool isVisible) => WithWindow((window, _) =>
+    {
+        var other = AddScreen(window, new PixelRect(1920, 0, 1920, 1280), 1);
+        var position = new PixelPoint(-300, 900);
+        window.Position = position;
+        Dispatcher.UIThread.RunJobs();
+
+        if (!isVisible) window.Hide();
+        SetScreen(other, new PixelRect(1920, 0, 1920, 1032), 2);
+        NotifyScreensChanged(window);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        window.Position.ShouldBe(position);
+    });
+
+    [Fact]
+    public Task Show_WhenTheScreensAreTheSame_KeepsAWindowThatIsPartlyOutside() => WithWindow((window, _) =>
+    {
+        var position = new PixelPoint(-300, 1100);
+        window.Position = position;
+
+        window.Hide();
+        window.Show();
+
+        window.Position.ShouldBe(position);
     });
 
     [Fact]
@@ -534,6 +709,261 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
         (window.FocusManager!.GetFocusedElement(), ToolTip.GetIsOpen(refresh)).ShouldBe((refresh, expected));
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ToolTip_WhenClosingItMovesTheFocus_KeepsTheOneOfTheNewOwner(bool newOwnerHasToolTip) => WithWindow((window, _) =>
+    {
+        var refresh = OpenRefreshToolTip(window);
+        var next = newOwnerHasToolTip ? Named(window, "Twitch") : window.ContentHost;
+        ToolTip.SetBetweenShowDelay(next, 5000);
+        ToolTip.AddToolTipClosingHandler(refresh, (_, _) => next.Focus());
+
+        Press(window, Key.LeftCtrl);
+
+        (ToolTip.GetIsOpen(refresh), refresh.IsSet(ToolTip.PlacementProperty)).ShouldBe((false, false));
+        (ToolTip.GetIsOpen(next), next.IsSet(ToolTip.PlacementProperty)).ShouldBe((newOwnerHasToolTip, newOwnerHasToolTip));
+        window.MouseDown(new Point(500, 400), MouseButton.Left);
+        ToolTip.GetIsOpen(next).ShouldBeFalse();
+    });
+
+    public static readonly TheoryData<string, bool> WaysToLeaveTheScreen = new MatrixTheoryData<string, bool>(["Escape", "CloseButton", "Close", "MinimizeShortcut", "Minimize"], [true, false]);
+
+    [Theory]
+    [MemberData(nameof(WaysToLeaveTheScreen))]
+    public Task ToolTip_WhenTheWindowLeavesTheScreen_ClosesAndDoesNotReturnWithIt(string way, bool openedByKeyboard) => WithWindow((window, _) =>
+    {
+        var refresh = Named(window, Strings.TooltipRefresh);
+        ToolTip.SetShowDelay(refresh, 20);
+        if (openedByKeyboard)
+        {
+            Press(window, Key.Tab);
+        }
+        else
+        {
+            refresh.Focus();
+            window.MouseMove(refresh.TranslatePoint(new Point(5, 5), window)!.Value);
+        }
+
+        Wait(100);
+        var opened = ToolTip.GetIsOpen(refresh);
+
+        Leave(window, way);
+        Wait(100);
+        var whileAway = ToolTip.GetIsOpen(refresh);
+        Return(window);
+        Wait(200);
+
+        (opened, whileAway, ToolTip.GetIsOpen(refresh)).ShouldBe((true, false, false));
+    });
+
+    [Theory]
+    [MemberData(nameof(WaysToLeaveTheScreen))]
+    public Task ToolTip_WhenTheWindowLeavesTheScreenBeforeItsDelay_NeverOpens(string way, bool byKeyboard) => WithWindow((window, _) =>
+    {
+        var refresh = Named(window, Strings.TooltipRefresh);
+        var opened = false;
+        ToolTip.SetShowDelay(refresh, 100);
+        ToolTip.SetBetweenShowDelay(refresh, -1);
+        ToolTip.AddToolTipOpeningHandler(refresh, (_, _) => opened = true);
+        if (byKeyboard) Press(window, Key.Tab);
+        else window.MouseMove(refresh.TranslatePoint(new Point(5, 5), window)!.Value);
+
+        Leave(window, way);
+        Return(window);
+        Wait(300);
+
+        opened.ShouldBeFalse();
+    });
+
+    [Theory]
+    [InlineData("Escape", false)]
+    [InlineData("Minimize", false)]
+    [InlineData("Minimize", true)]
+    public Task ToolTip_WhenADialogUsesTheKeyboardWhileTheWindowIsAway_DoesNotReturnWithTheWindow(string way, bool activatesFirst) => WithWindow((window, _) =>
+    {
+        var refresh = Named(window, Strings.TooltipRefresh);
+        ToolTip.SetShowDelay(refresh, 20);
+        Press(window, Key.Tab);
+        Leave(window, way);
+        var dialog = new Window();
+        Dispatcher.UIThread.Post(() =>
+        {
+            Press(dialog, Key.Enter);
+            dialog.Close();
+        });
+        dialog.ShowAndWait(null);
+
+        if (activatesFirst)
+        {
+            window.Activate();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Return(window);
+        Wait(200);
+
+        (window.FocusManager!.GetFocusedElement(), ToolTip.GetIsOpen(refresh)).ShouldBe((refresh, false));
+    });
+
+    [Fact]
+    public Task ToolTip_WhenThePointerReachesAButtonAfterRestoringTheWindow_Opens() => WithWindow((window, _) =>
+    {
+        var refresh = Named(window, Strings.TooltipRefresh);
+        var position = refresh.TranslatePoint(new Point(5, 5), window)!.Value;
+        ToolTip.SetShowDelay(refresh, 20);
+        window.MouseMove(position);
+        Wait(100);
+        Leave(window, "Escape");
+        Return(window);
+
+        window.MouseMove(new Point(500, 400));
+        window.MouseMove(position);
+        Wait(100);
+
+        ToolTip.GetIsOpen(refresh).ShouldBeTrue();
+    });
+
+    private static void Leave(MainWindow window, string way)
+    {
+        if (way == "Escape") Press(window, Key.Escape);
+        else if (way == "CloseButton") Named(window, Strings.TooltipClose).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        else if (way == "Close") window.Close();
+        else if (way == "MinimizeShortcut") Press(window, Key.M, RawInputModifiers.Control);
+        else window.WindowState = WindowState.Minimized;
+
+        Dispatcher.UIThread.RunJobs();
+        (window.IsVisible && window.WindowState != WindowState.Minimized).ShouldBeFalse();
+    }
+
+    private static void Return(MainWindow window)
+    {
+        window.Show();
+        window.WindowState = WindowState.Normal;
+        window.Activate();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void ChangeScreen(Window window, PixelSize workingArea, double scaling)
+    {
+        SetScreen(window.Screens.Primary!, new PixelRect(workingArea), scaling);
+        window.SetRenderScaling(scaling);
+    }
+
+    private static void NotifyScreensChanged(Window window)
+    {
+        var screens = PlatformScreens(window);
+        ((Action)screens.GetType().GetProperty("Changed")!.GetValue(screens)!)();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData("Escape")]
+    [InlineData("OkButton")]
+    [InlineData("CloseButton")]
+    public Task CheckForUpdates_WhenItsMessageCloses_ReturnsTheFocusToTheButton(string way) => WithWindow((window, viewModel) =>
+    {
+        var button = FocusCheckForUpdates(window, viewModel);
+
+        CheckForUpdates(window, () => { }, way);
+
+        window.FocusManager!.GetFocusedElement().ShouldBe(button);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task CheckForUpdates_WhenTheUserMovesOnMeanwhile_DoesNotTakeTheFocusBack(bool toAnotherView) => WithWindow((window, viewModel) =>
+    {
+        FocusCheckForUpdates(window, viewModel);
+        var elsewhere = Named(window, Strings.TitleFaqs);
+
+        CheckForUpdates(window, () =>
+        {
+            if (toAnotherView) viewModel.NavigateToFaqsCommand.Execute(null);
+            elsewhere.Focus();
+        }, "Enter");
+
+        window.FocusManager!.GetFocusedElement().ShouldBe(elsewhere);
+    });
+
+    private static Button FocusCheckForUpdates(MainWindow window, MainViewModel viewModel)
+    {
+        Navigate(viewModel, typeof(SettingsViewModel));
+        Dispatcher.UIThread.RunJobs();
+        var button = window.ContentHost.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Strings.SettingsCheckForUpdates));
+        button.Focus();
+        return button;
+    }
+
+    private void CheckForUpdates(Window window, Action meanwhile, string wayToClose)
+    {
+        var search = new TaskCompletionSource();
+        var closed = false;
+        _updateService.CheckForUpdatesAsync(true).Returns(_ => ShowMessageAfterSearchingAsync());
+
+        Press(window, Key.Enter);
+        Dispatcher.UIThread.RunJobs();
+        meanwhile();
+        Dispatcher.UIThread.RunJobs();
+        search.SetResult();
+        Dispatcher.UIThread.RunJobs();
+
+        closed.ShouldBeTrue();
+
+        async Task ShowMessageAfterSearchingAsync()
+        {
+            await search.Task;
+            Dispatcher.UIThread.Post(() => Close((CustomMessageBox)window.OwnedWindows.Single()));
+            CustomMessageBox.Show("Title", "Message", owner: window);
+            closed = true;
+        }
+
+        void Close(CustomMessageBox dialog)
+        {
+            if (wayToClose == "OkButton") dialog.OkPanel.GetVisualDescendants().OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            else if (wayToClose == "CloseButton") dialog.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            else dialog.KeyPress(Enum.Parse<Key>(wayToClose), RawInputModifiers.None, PhysicalKey.None, null);
+        }
+    }
+
+    private static Screen AddScreen(Window window, PixelRect workingArea, double scaling)
+    {
+        var primary = window.Screens.Primary!;
+        var screens = PlatformScreens(window);
+        var added = (Screen)screens.GetType().GetMethod("CreateScreenFromKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(screens, [2])!;
+        SetScreen(added, workingArea, scaling);
+        typeof(Screen).GetProperty(nameof(Screen.IsPrimary))!.SetValue(added, false);
+
+        var all = Array.CreateInstance(added.GetType().BaseType!, 2);
+        all.SetValue(primary, 0);
+        all.SetValue(added, 1);
+        screens.GetType().BaseType!.GetField("_allScreens", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(screens, all);
+        return added;
+    }
+
+    private static void SetScreen(Screen screen, PixelRect workingArea, double scaling)
+    {
+        typeof(Screen).GetProperty(nameof(Screen.WorkingArea))!.SetValue(screen, workingArea);
+        typeof(Screen).GetProperty(nameof(Screen.Bounds))!.SetValue(screen, workingArea);
+        typeof(Screen).GetProperty(nameof(Screen.Scaling))!.SetValue(screen, scaling);
+    }
+
+    private static object PlatformScreens(Window window) =>
+        typeof(Screens).GetField("_iScreenImpl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window.Screens)!;
+
+    private static void Drag(MainWindow window, Action move)
+    {
+        var handled = false;
+        window.FitAfterDragging(0, 0x0231, 0, 0, ref handled);
+        move();
+        Dispatcher.UIThread.RunJobs();
+        window.FitAfterDragging(0, 0x0232, 0, 0, ref handled);
+        Dispatcher.UIThread.RunJobs();
+        handled.ShouldBeFalse();
+    }
+
     private static Button OpenRefreshToolTip(Window window)
     {
         var refresh = Named(window, Strings.TooltipRefresh);
@@ -604,7 +1034,7 @@ public class MainWindowTests(AvaloniaApplicationFixture fixture) : IDisposable
         var global = new GlobalViewModel(new SynchronousUiDispatcher());
         var messageDialog = Substitute.For<IMessageDialog>();
 
-        var settings = TestData.SettingsViewModel(settingsService: settingsService, global: global);
+        var settings = TestData.SettingsViewModel(settingsService: settingsService, global: global, updateService: _updateService);
         var library = new LibraryViewModel(_contentService, settingsService, Substitute.For<IDownloadService>(), global, new DownloadOptions(BaseUrl: "https://download.test"),
             _downloadLocationService, Substitute.For<IDownloadLocationNotifier>(), manifestStore, messageDialog, Substitute.For<ILibraryDialogs>());
         _home = new HomeViewModel(_contentService, Substitute.For<ITwitchLiveService>(), settings);
