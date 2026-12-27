@@ -7,6 +7,7 @@ namespace LostieLauncher.Tests.ViewModels;
 [Collection(AvaloniaCollection.Name)]
 public class MainViewModelTests : IAsyncDisposable
 {
+    private readonly TempDirectoryFixture _gamesRoot = new("main-view-model");
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly ITwitchLiveService _twitchLiveService = Substitute.For<ITwitchLiveService>();
     private readonly GlobalViewModel _global = new(new SynchronousUiDispatcher());
@@ -31,8 +32,7 @@ public class MainViewModelTests : IAsyncDisposable
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int>());
         _contentService.GetHomeContentAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new HomeContent());
         _contentService.IsServerActionBlockedAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
-        _contentService.GetGameDirectory(Arg.Any<string>()).Returns(ci =>
-            Path.Combine(Path.GetTempPath(), "LostieLauncherTests-nonexistent", ci.Arg<string>()!));
+        _contentService.GetGameDirectory(Arg.Any<string>()).Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
     }
 
     private async Task<MainViewModel> CreateSutAsync(TimeSpan? backgroundRefreshInterval = null)
@@ -60,6 +60,7 @@ public class MainViewModelTests : IAsyncDisposable
             await home.BackgroundRefreshTask.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
+        _gamesRoot.Dispose();
         GC.SuppressFinalize(this);
     }
 

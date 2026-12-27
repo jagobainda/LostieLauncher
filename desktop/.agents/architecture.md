@@ -64,5 +64,20 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
 - Log through `Logs` in `Utils/LogUtils.cs`: debug for diagnostic detail,
   info for lifecycle and user decisions, error for failures.
 
+## Uninstalling games
+
+- `GetGameDirectory` only accepts the name of a direct folder of the games root.
+- `DirectoryRemover` stops each attempt at the first blocked item. Only the
+  uninstall passes `continuePastBlocked`, which deletes everything else; the
+  installer must not, because a blocked `.old` may be the only complete copy.
+  Links are removed without following them.
+- If items are left but at least one was deleted, folders included, the game is
+  unregistered and the message says how many are left and where. If none was
+  deleted, the game stays registered.
+- If the registry cannot be updated, or the games root is missing, the game
+  keeps its registry entry and its manifest, even if its files were deleted.
+- `GlobalViewModel.IsUninstalling` disables changing the download directory
+  during an uninstall.
+
 For ViewModel conventions and asynchronous state updates, read
 [mvvm-and-threading.md](mvvm-and-threading.md).

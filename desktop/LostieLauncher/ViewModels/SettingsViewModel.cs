@@ -82,6 +82,10 @@ public partial class SettingsViewModel : ObservableObject
         _downloadLocationNotifier = downloadLocationNotifier;
         _messageDialog = messageDialog;
         _folderPicker = folderPicker;
+        _globalViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(GlobalViewModel.IsUninstalling)) BrowseDownloadDirectoryCommand.NotifyCanExecuteChanged();
+        };
 
         try
         {
@@ -113,7 +117,6 @@ public partial class SettingsViewModel : ObservableObject
             DownloadDirectory = settings.DownloadDirectory;
             _hasSeenWelcome = settings.HasSeenWelcome;
 
-            _settingsService.EnsureGamesRootDirectoryExists();
             RefreshGamesRootState();
             Logs.DebugLogManager("Settings loaded.");
         }
@@ -207,12 +210,20 @@ public partial class SettingsViewModel : ObservableObject
     {
         Logs.InfoLogManager($"Download directory changed to: {value}.");
         SaveSettings();
-        _settingsService.EnsureGamesRootDirectoryExists();
         RefreshGamesRootState();
     }
 
     private void RefreshGamesRootState()
     {
+        try
+        {
+            _settingsService.EnsureGamesRootDirectoryExists();
+        }
+        catch (Exception ex)
+        {
+            Logs.ErrorLogManager(ex);
+        }
+
         try
         {
             GamesRootDirectory = _settingsService.GetGamesRootDirectory();
@@ -278,7 +289,9 @@ public partial class SettingsViewModel : ObservableObject
         SaveSettings();
     }
 
-    [RelayCommand]
+    private bool CanBrowseDownloadDirectory() => !_globalViewModel.IsUninstalling;
+
+    [RelayCommand(CanExecute = nameof(CanBrowseDownloadDirectory))]
     private void BrowseDownloadDirectory()
     {
         if (_globalViewModel.HasActiveOrPausedDownloads)

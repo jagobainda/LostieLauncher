@@ -604,7 +604,10 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var result = await UninstallCoreAsync(gameName);
+        UninstallResult result;
+        _globalViewModel.IsUninstalling = true;
+        try { result = await UninstallCoreAsync(gameName); }
+        finally { _globalViewModel.IsUninstalling = false; }
 
         switch (result.Outcome)
         {
@@ -617,7 +620,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 break;
 
             case UninstallOutcome.FilesLeftBehind:
-                var openFolder = _messageDialog.Confirm(strings.UninstallErrorTitle, string.Format(strings.UninstallErrorMessage, gameName, result.BlockingPath), MessageDialogIcon.Error);
+                var leftoverMessage = result.RemainingEntries == 1 ? strings.UninstallErrorMessage : strings.UninstallErrorSeveralMessage;
+                var openFolder = _messageDialog.Confirm(strings.UninstallErrorTitle, string.Format(leftoverMessage, gameName, result.BlockingPath, result.RemainingEntries), MessageDialogIcon.Error);
                 if (openFolder == true) OpenLeftoverLocation(result.BlockingPath);
                 break;
 
@@ -654,7 +658,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         target?.IsUninstalling = true;
 
         var deletion = folderExisted
-            ? await Task.Run(() => DirectoryRemover.Delete(path))
+            ? await Task.Run(() => DirectoryRemover.Delete(path, continuePastBlocked: true))
             : new DirectoryDeletionResult(Deleted: true, Attempts: 0);
 
         var blockingPath = deletion.BlockingPath ?? path;
@@ -670,7 +674,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 return new UninstallResult(UninstallOutcome.NothingDeleted, blockingPath);
             }
 
-            Logs.ErrorLogManager($"Uninstall could not delete every file of '{gameName}' after {deletion.Attempts} attempt(s). Blocked at: {blockingPath}. Unregistering the game anyway so the user is not left with an entry that cannot be launched or removed.");
+            Logs.ErrorLogManager($"Uninstall could not delete every file of '{gameName}' after {deletion.Attempts} attempt(s): {deletion.RemainingEntries} item(s) left. Blocked at: {blockingPath}. Unregistering the game anyway so the user is not left with an entry that cannot be launched or removed.");
         }
 
         try
@@ -700,7 +704,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         var libraryGame = FindLibraryGame(gameName);
         libraryGame?.DownloadStatus = GameDownloadStatus.Available;
 
-        if (!deletion.Deleted) return new UninstallResult(UninstallOutcome.FilesLeftBehind, blockingPath);
+        if (!deletion.Deleted) return new UninstallResult(UninstallOutcome.FilesLeftBehind, deletion.RemainingEntries == 1 ? blockingPath : path, deletion.RemainingEntries);
 
         Logs.InfoLogManager($"Game uninstalled: {gameName}.");
         return new UninstallResult(folderExisted ? UninstallOutcome.Completed : UninstallOutcome.FilesNotFound);

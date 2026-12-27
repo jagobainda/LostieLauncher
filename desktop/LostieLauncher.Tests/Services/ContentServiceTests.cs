@@ -364,6 +364,19 @@ public class ContentServiceTests : IDisposable
         Should.Throw<InvalidOperationException>(act);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(".")]
+    [InlineData("...")]
+    [InlineData("..")]
+    [InlineData("..\\other")]
+    [InlineData("Linked\\Demo")]
+    [InlineData("Linked/Demo")]
+    [InlineData("inner\\..\\Demo")]
+    public void GetGameDirectory_WhenTheNameIsNotAFolderOfTheGamesRoot_Throws(string name) =>
+        Should.Throw<InvalidOperationException>(() => CreateSut().GetGameDirectory(name));
+
     [Fact]
     public async Task GetLocalGamesAsync_WhenRegistryFileMissing_ReturnsEmptyList()
     {
@@ -570,6 +583,20 @@ public class ContentServiceTests : IDisposable
 
         (await File.ReadAllTextAsync(registryPath)).ShouldBe("{not valid json");
         File.Exists(registryPath + ".tmp").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RemoveGameRegistryAsync_WhenTheGamesRootDisappearsMeanwhile_Throws()
+    {
+        var gamesRoot = _temp.Combine("games");
+        Directory.CreateDirectory(gamesRoot);
+        _settings.GetGamesRootDirectory().Returns(_ =>
+        {
+            Directory.Delete(gamesRoot);
+            return gamesRoot;
+        });
+
+        await Should.ThrowAsync<DirectoryNotFoundException>(() => CreateSut().RemoveGameRegistryAsync("Demo"));
     }
 
     [Fact]

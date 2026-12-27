@@ -7,100 +7,55 @@ public static class DirectoryRemover
     private const int DefaultMaxAttempts = 3;
     private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromMilliseconds(300);
 
-    public static DirectoryDeletionResult Delete(string path) => Delete(path, DefaultMaxAttempts, DefaultRetryDelay);
+    public static DirectoryDeletionResult Delete(string path, bool continuePastBlocked = false) =>
+        Delete(path, DefaultMaxAttempts, DefaultRetryDelay, continuePastBlocked);
 
-    internal static DirectoryDeletionResult Delete(string path, int maxAttempts, TimeSpan retryDelay)
+    internal static DirectoryDeletionResult Delete(string path, int maxAttempts, TimeSpan retryDelay, bool continuePastBlocked = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxAttempts, 1);
 
-        DirectoryDeletionResult? failure = null;
-
         var deletedEntries = 0;
 
-        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
             if (!Directory.Exists(path)) return new DirectoryDeletionResult(true, attempt, DeletedEntries: deletedEntries);
 
-            try
-            {
-                DeleteTree(path, ref deletedEntries);
-                return new DirectoryDeletionResult(true, attempt, DeletedEntries: deletedEntries);
-            }
-            catch (DeletionBlockedException ex)
-            {
-                var cause = ex.InnerException ?? ex;
-                failure = new DirectoryDeletionResult(false, attempt, ex.BlockingPath, cause, deletedEntries);
+            var pass = new DeletionPass(continuePastBlocked);
+            DeleteTree(path, pass);
+            deletedEntries += pass.DeletedEntries;
 
-                if (attempt >= maxAttempts) break;
+            if (pass.BlockedEntries == 0) return new DirectoryDeletionResult(true, attempt, DeletedEntries: deletedEntries);
 
-                var backoff = retryDelay * attempt;
-                Logs.InfoLogManager($"Delete attempt {attempt}/{maxAttempts} blocked at '{ex.BlockingPath}' ({cause.Message}), retrying in {backoff.TotalMilliseconds:0} ms...");
-                if (backoff > TimeSpan.Zero) Thread.Sleep(backoff);
-            }
-        }
+            if (attempt >= maxAttempts)
+                return new DirectoryDeletionResult(false, attempt, pass.FirstBlockedPath, pass.FirstError, deletedEntries, pass.BlockedEntries);
 
-        return failure is null
-            ? new DirectoryDeletionResult(false, maxAttempts, path, DeletedEntries: deletedEntries)
-            : failure with { DeletedEntries = deletedEntries };
-    }
-
-    private static void DeleteTree(string directory, ref int deletedEntries)
-    {
-        try
-        {
-            if (IsReparsePoint(directory))
-            {
-                RemoveDirectory(directory);
-                deletedEntries++;
-                return;
-            }
-
-            foreach (var file in Directory.EnumerateFiles(directory))
-            {
-                DeleteFile(file);
-                deletedEntries++;
-            }
-
-            foreach (var subdirectory in Directory.EnumerateDirectories(directory)) DeleteTree(subdirectory, ref deletedEntries);
-
-            RemoveDirectory(directory);
-            deletedEntries++;
-        }
-        catch (DeletionBlockedException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            throw new DeletionBlockedException(directory, ex);
+            var backoff = retryDelay * attempt;
+            Logs.InfoLogManager($"Delete attempt {attempt}/{maxAttempts} left {pass.BlockedEntries} blocked item(s), the first at '{pass.FirstBlockedPath}' ({pass.FirstError?.Message}), retrying in {backoff.TotalMilliseconds:0} ms...");
+            if (backoff > TimeSpan.Zero) Thread.Sleep(backoff);
         }
     }
 
-    private static void DeleteFile(string path)
+    private static void DeleteTree(string directory, DeletionPass pass)
     {
-        try
-        {
-            ClearReadOnly(path);
-            File.Delete(path);
-        }
-        catch (Exception ex)
-        {
-            throw new DeletionBlockedException(path, ex);
-        }
-    }
+        var blockedBefore = pass.BlockedEntries;
 
-    private static void RemoveDirectory(string path)
-    {
         try
         {
-            ClearReadOnly(path);
-            Directory.Delete(path);
+            if (!IsReparsePoint(directory))
+            {
+                foreach (var file in Directory.EnumerateFiles(directory).TakeWhile(_ => !pass.IsStopped)) pass.TryDelete(file, File.Delete);
+
+                foreach (var subdirectory in Directory.EnumerateDirectories(directory).TakeWhile(_ => !pass.IsStopped)) DeleteTree(subdirectory, pass);
+            }
         }
         catch (Exception ex)
         {
-            throw new DeletionBlockedException(path, ex);
+            pass.AddBlocked(directory, ex);
+            return;
         }
+
+        if (pass.BlockedEntries == blockedBefore) pass.TryDelete(directory, Directory.Delete);
     }
 
     private static void ClearReadOnly(string path)
@@ -131,9 +86,33 @@ public static class DirectoryRemover
         }
     }
 
-    private sealed class DeletionBlockedException(string blockingPath, Exception cause)
-        : Exception($"Failed to delete '{blockingPath}'.", cause)
+    private sealed class DeletionPass(bool continuePastBlocked)
     {
-        public string BlockingPath { get; } = blockingPath;
+        public int DeletedEntries { get; private set; }
+        public int BlockedEntries { get; private set; }
+        public bool IsStopped => BlockedEntries > 0 && !continuePastBlocked;
+        public string? FirstBlockedPath { get; private set; }
+        public Exception? FirstError { get; private set; }
+
+        public void TryDelete(string path, Action<string> delete)
+        {
+            try
+            {
+                ClearReadOnly(path);
+                delete(path);
+                DeletedEntries++;
+            }
+            catch (Exception ex)
+            {
+                AddBlocked(path, ex);
+            }
+        }
+
+        public void AddBlocked(string path, Exception error)
+        {
+            BlockedEntries++;
+            FirstBlockedPath ??= path;
+            FirstError ??= error;
+        }
     }
 }

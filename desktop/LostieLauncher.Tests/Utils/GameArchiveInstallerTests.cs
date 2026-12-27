@@ -181,6 +181,27 @@ public class GameArchiveInstallerTests
     }
 
     [Fact]
+    public async Task ExtractAsync_WhenTheBackupIsBlocked_DeletesNothingAfterTheBlockedFile()
+    {
+        using var root = new TempDirectoryFixture("extract-blocked-backup");
+        var extractDir = root.Combine("Demo");
+        var backupDir = extractDir + ".old";
+        Directory.CreateDirectory(extractDir);
+        Directory.CreateDirectory(Path.Combine(backupDir, "Data"));
+        Directory.CreateDirectory(Path.Combine(backupDir, "Empty"));
+        foreach (var file in new[] { "Game.exe", "Data\\map.dat" }) File.WriteAllText(Path.Combine(backupDir, file), "v1.0");
+        string[] ReadBackup() => [.. Directory.EnumerateFileSystemEntries(backupDir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
+        var before = ReadBackup();
+        var zipPath = root.Combine("demo.zip");
+        File.WriteAllBytes(zipPath, TestData.ZipWithSingleEntry());
+        using var blocker = new FileStream(Path.Combine(backupDir, "Game.exe"), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        await Should.ThrowAsync<IOException>(() => ExtractFileAsync(zipPath, extractDir));
+
+        ReadBackup().ShouldBe(before);
+    }
+
+    [Fact]
     public async Task OpenArchive_WhileOpen_RefusesWritesDeletesAndRenamesOfTheArchive()
     {
         using var root = new TempDirectoryFixture("open-archive-share");

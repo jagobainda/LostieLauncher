@@ -27,6 +27,9 @@ public partial class GlobalViewModel(IUiDispatcher uiDispatcher) : ObservableObj
     public partial bool IsRefreshing { get; set; }
 
     [ObservableProperty]
+    public partial bool IsUninstalling { get; set; }
+
+    [ObservableProperty]
     public partial bool IsMainWindowVisible { get; set; }
 
     public bool HasActiveOrPausedDownloads => IsDownloading || HasPausedDownloads;

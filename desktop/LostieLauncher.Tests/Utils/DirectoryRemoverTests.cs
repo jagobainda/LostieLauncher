@@ -9,7 +9,8 @@ public class DirectoryRemoverTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    private static DirectoryDeletionResult DeleteOnce(string path) => DirectoryRemover.Delete(path, maxAttempts: 1, retryDelay: TimeSpan.Zero);
+    private static DirectoryDeletionResult DeleteOnce(string path, bool continuePastBlocked = false) =>
+        DirectoryRemover.Delete(path, maxAttempts: 1, retryDelay: TimeSpan.Zero, continuePastBlocked);
 
     private string ArrangeGameFolder(bool readOnlyDirectory = false, bool readOnlyFile = false)
     {
@@ -204,5 +205,66 @@ public class DirectoryRemoverTests : IDisposable
         {
             return false;
         }
+    }
+
+    [Fact]
+    public void Delete_ContinuingPastBlocked_WhenSomeFilesAreHeldOpen_DeletesTheRestAndCountsWhatRemains()
+    {
+        var root = ArrangeGameFolder();
+        var firstLocked = Path.Combine(root, "Game.exe");
+        var secondLocked = Path.Combine(root, "Animations", "Beat_Up_hit_2", "frame.png");
+        using var firstHandle = new FileStream(firstLocked, FileMode.Open, FileAccess.Read, FileShare.None);
+        using var secondHandle = new FileStream(secondLocked, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var result = DeleteOnce(root, continuePastBlocked: true);
+
+        result.Deleted.ShouldBeFalse();
+        result.RemainingEntries.ShouldBe(2);
+        result.BlockingPath.ShouldBe(firstLocked);
+        Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ShouldBe([firstLocked, secondLocked], ignoreOrder: true);
+        Directory.GetDirectories(root).ShouldBe([Path.Combine(root, "Animations")]);
+    }
+
+    [Fact]
+    public void Delete_ContinuingPastBlocked_WhenManyFilesAreHeldOpen_WaitsOncePerAttempt()
+    {
+        var retries = 0;
+        using var capture = Logs.Capture((_, line) => { if (line.Contains("retrying")) retries++; });
+        var root = _temp.Combine("Busy");
+        Directory.CreateDirectory(root);
+        var handles = Enumerable.Range(0, 20)
+            .Select(i => new FileStream(Path.Combine(root, $"file{i}.bin"), FileMode.Create, FileAccess.Write, FileShare.None))
+            .ToList();
+
+        try
+        {
+            var result = DirectoryRemover.Delete(root, maxAttempts: 3, retryDelay: TimeSpan.Zero, continuePastBlocked: true);
+
+            result.RemainingEntries.ShouldBe(20);
+            result.Attempts.ShouldBe(3);
+            retries.ShouldBe(2);
+        }
+        finally
+        {
+            handles.ForEach(handle => handle.Dispose());
+        }
+    }
+
+    [Fact]
+    public void Delete_ContinuingPastBlocked_WithAJunctionBesideAHeldFile_UnlinksItWithoutFollowingIt()
+    {
+        var preserved = _temp.Combine("outside", "important.txt");
+        Directory.CreateDirectory(_temp.Combine("outside"));
+        File.WriteAllText(preserved, "keep me");
+        var root = ArrangeGameFolder();
+        var junction = Path.Combine(root, "Data", "link");
+        Assert.SkipUnless(TryCreateJunction(junction, _temp.Combine("outside")), "Junctions cannot be created in this environment.");
+        using var handle = new FileStream(Path.Combine(root, "Data", "save.dat"), FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var result = DeleteOnce(root, continuePastBlocked: true);
+
+        result.RemainingEntries.ShouldBe(1);
+        Path.Exists(junction).ShouldBeFalse();
+        File.ReadAllText(preserved).ShouldBe("keep me");
     }
 }

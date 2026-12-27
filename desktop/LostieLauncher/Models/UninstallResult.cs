@@ -17,4 +17,4 @@ public enum UninstallOutcome
     RegistryUpdateFailed
 }
 
-public sealed record UninstallResult(UninstallOutcome Outcome, string? BlockingPath = null);
+public sealed record UninstallResult(UninstallOutcome Outcome, string? BlockingPath = null, int RemainingEntries = 0);
