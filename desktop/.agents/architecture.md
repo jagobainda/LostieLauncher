@@ -21,9 +21,16 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
 
 ## Composition root and adapters
 
-- [Program.cs](../LostieLauncher/Program.cs) is the entry point. Keep
-  `VelopackApp.Build().Run()` as its first statement: it handles the install
-  and update hooks. `App` then builds the container and opens the first window.
+- [Program.cs](../LostieLauncher/Program.cs) is the entry point. Keep running
+  `VelopackApp` as the first statement of `Main`, where `vpk` looks for the
+  call: it handles the install, update and uninstall hooks. `App` then builds
+  the container and opens the first window.
+- `CreateVelopackApp` turns off applying downloaded updates at startup. A
+  package is downloaded before asking, so a declined one stays on disk; with
+  the Velopack default, the next start or a second instance would install it.
+- The uninstall hook removes the `Run` registry value. It runs without the
+  container, so `Main` creates its `WindowsStartupService`, and Velopack kills
+  the process if the hook takes too long.
 - Register services, ViewModels and `MainWindow` as singletons in
   [DependencyInjection.cs](../LostieLauncher/Core/DependencyInjection.cs).
 - Use the named `IHttpClientFactory` clients: `Content`, `SecurityFlag`,
@@ -34,7 +41,9 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
 - `App.Services` is the existing composition-root service locator. Do not
   extend its use. `SettingsViewModel.Instance` is an existing legacy accessor;
   do not add equivalent static accessors.
-- Wrap Velopack with `IUpdateGateway` / `VelopackUpdateGateway`.
+- Wrap Velopack with `IUpdateGateway` / `VelopackUpdateGateway`. Its downloader
+  applies the check and download inactivity timeouts of `UpdateOptions`, because
+  Velopack's own never ends a download whose body stalls.
   `IUpdateNotifier` / `UpdateNotifier` and `IDownloadLocationNotifier` /
   `DownloadLocationNotifier` isolate dialogs from service orchestration.
 - ViewModels reach dialogs and the desktop through the same kind of adapter:
