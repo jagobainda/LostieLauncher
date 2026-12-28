@@ -9,8 +9,9 @@ using System.Text.Json;
 namespace LostieLauncher.Tests.ViewModels;
 
 [Collection(AvaloniaCollection.Name)]
-public class GamesViewModelTests
+public class GamesViewModelTests : IDisposable
 {
+    private readonly TempDirectoryFixture _gamesRoot = new("games-view-model");
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
@@ -29,9 +30,15 @@ public class GamesViewModelTests
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([]));
         _contentService.GetLocalGamesAsync().Returns([]);
         _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int>());
-        _contentService.GetGameDirectory(Arg.Any<string>()).Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-nonexistent", ci.Arg<string>()!));
+        _contentService.GetGameDirectory(Arg.Any<string>()).Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _downloadLocationService.Probe(Arg.Any<string>()).Returns(ci => DirectoryProbeResult.Usable(ci.Arg<string>()));
         _networkCostService.GetInternetConnectionCost().Returns(NetworkCost.Unmetered);
+    }
+
+    public void Dispose()
+    {
+        _gamesRoot.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     private LibraryViewModel CreateLibrary() =>
@@ -134,26 +141,17 @@ public class GamesViewModelTests
     public async Task BuildInstalledGameInfo_PopulatesPlaytimeAndHelpFolder_ForAFreshlyInstalledCard()
     {
         var id = Guid.NewGuid();
-        var gameDir = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-" + Guid.NewGuid());
-        Directory.CreateDirectory(Path.Combine(gameDir, "ayuda"));
-        try
-        {
-            _contentService.GetGameDirectory("Demo").Returns(gameDir);
-            var vm = await CreateSutAsync();
-            var local = TestData.LocalGame(name: "Demo", version: "1.0.0", id: id);
-            var playtimes = new Dictionary<Guid, int> { [id] = 42 };
+        Directory.CreateDirectory(_gamesRoot.Combine("Demo", "ayuda"));
+        var vm = await CreateSutAsync();
+        var local = TestData.LocalGame(name: "Demo", version: "1.0.0", id: id);
+        var playtimes = new Dictionary<Guid, int> { [id] = 42 };
 
-            var info = vm.BuildInstalledGameInfo(local, playtimes);
+        var info = vm.BuildInstalledGameInfo(local, playtimes);
 
-            info.PlaytimeMinutes.ShouldBe(42);
-            info.HasHelpFolder.ShouldBeTrue();
-            info.Nombre.ShouldBe("Demo");
-            info.InstalledVersion.ShouldBe("1.0.0");
-        }
-        finally
-        {
-            if (Directory.Exists(gameDir)) Directory.Delete(gameDir, recursive: true);
-        }
+        info.PlaytimeMinutes.ShouldBe(42);
+        info.HasHelpFolder.ShouldBeTrue();
+        info.Nombre.ShouldBe("Demo");
+        info.InstalledVersion.ShouldBe("1.0.0");
     }
 
     [Fact]
@@ -268,11 +266,9 @@ public class GamesViewModelTests
     [Fact]
     public async Task OpenHelpFolder_WhenGameDirectoryDoesNotExist_DoesNotEnumerateDirectories()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-DeletedGame-" + Guid.NewGuid());
-        _contentService.GetGameDirectory("DeletedGame").Returns(tempRoot);
         var vm = await CreateSutAsync();
 
-        Directory.Exists(tempRoot).ShouldBeFalse();
+        Directory.Exists(_gamesRoot.Combine("DeletedGame")).ShouldBeFalse();
 
         vm.OpenHelpFolderCommand.Execute("DeletedGame");
 
@@ -282,22 +278,12 @@ public class GamesViewModelTests
     [Fact]
     public async Task OpenHelpFolder_WithValidDirectoryButNoHelpSubfolder_DoesNotThrow()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-" + Guid.NewGuid());
-        Directory.CreateDirectory(tempRoot);
-        try
-        {
-            _contentService.GetGameDirectory("NoHelp").Returns(tempRoot);
-            var vm = await CreateSutAsync();
+        Directory.CreateDirectory(_gamesRoot.Combine("NoHelp"));
+        var vm = await CreateSutAsync();
 
-            var act = () => vm.OpenHelpFolderCommand.Execute("NoHelp");
+        var act = () => vm.OpenHelpFolderCommand.Execute("NoHelp");
 
-            Should.NotThrow(act);
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot))
-                Directory.Delete(tempRoot, recursive: true);
-        }
+        Should.NotThrow(act);
     }
 
     [Fact]
@@ -562,6 +548,7 @@ public class GamesViewModelTests
 
         result.Outcome.ShouldNotBe(UninstallOutcome.GameRunning);
         result.BlockingPath.ShouldBe(exePath);
+        Directory.Exists(Path.Combine(gameDir, "Data")).ShouldBeFalse();
     }
 
     [Fact]
@@ -585,6 +572,7 @@ public class GamesViewModelTests
         var (vm, gameDir) = await CreateSutWithInstalledGameAsync(temp);
         var exePath = Path.Combine(gameDir, "Game.exe");
         using var handle = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var saveHandle = new FileStream(Path.Combine(gameDir, "Data", "save.dat"), FileMode.Open, FileAccess.Read, FileShare.Read);
 
         var result = await vm.UninstallCoreAsync("Demo");
 
@@ -1344,4 +1332,305 @@ public class GamesViewModelTests
         result.Outcome.ShouldBe(UninstallOutcome.RegistryUpdateFailed);
         await _manifestStore.DidNotReceive().RemoveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task UninstallCommand_WhenOneItemIsLeft_NamesIt()
+    {
+        var strings = InitEnglishStrings().Strings;
+        using var temp = new TempDirectoryFixture("uninstall-one-left");
+        var (vm, gameDir) = await CreateSutWithInstalledGameAsync(temp);
+        var locked = Path.Combine(gameDir, "Data", "save.dat");
+        _messageDialog.Confirm(strings.UninstallConfirmTitle, Arg.Any<string>(), Arg.Any<MessageDialogIcon>()).Returns(true);
+        using var handle = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        await vm.UninstallCommand.ExecuteAsync("Demo");
+
+        _messageDialog.Received(1).Confirm(strings.UninstallErrorTitle, string.Format(strings.UninstallErrorMessage, "Demo", locked), MessageDialogIcon.Error);
+        Directory.EnumerateFiles(gameDir, "*", SearchOption.AllDirectories).ShouldBe([locked]);
+    }
+
+    [Fact]
+    public async Task UninstallCommand_WhenSeveralItemsAreLeft_CountsThemAndNamesTheGameFolder()
+    {
+        var strings = InitEnglishStrings().Strings;
+        using var temp = new TempDirectoryFixture("uninstall-several-left");
+        var (vm, gameDir) = await CreateSutWithInstalledGameAsync(temp);
+        _messageDialog.Confirm(strings.UninstallConfirmTitle, Arg.Any<string>(), Arg.Any<MessageDialogIcon>()).Returns(true);
+        using var first = new FileStream(Path.Combine(gameDir, "Data", "save.dat"), FileMode.Open, FileAccess.Read, FileShare.None);
+        using var second = new FileStream(Path.Combine(gameDir, "Data", "other.dat"), FileMode.Create, FileAccess.Write, FileShare.None);
+
+        await vm.UninstallCommand.ExecuteAsync("Demo");
+
+        var message = string.Format(strings.UninstallErrorSeveralMessage, "Demo", gameDir, 2);
+        _messageDialog.Received(1).Confirm(strings.UninstallErrorTitle, message, MessageDialogIcon.Error);
+        await _contentService.Received(1).RemoveGameRegistryAsync("Demo");
+    }
+
+    [Fact]
+    public async Task UninstallCoreAsync_WhenTheGamesRootDisappears_KeepsTheGameAndItsManifest()
+    {
+        using var temp = new TempDirectoryFixture("uninstall-missing-root");
+        var (vm, _, manifestPath, _) = await InstallGameWithRealServicesAsync(temp);
+        Directory.Delete(temp.Combine("games"), recursive: true);
+
+        var result = await vm.UninstallCoreAsync("Demo");
+
+        result.Outcome.ShouldBe(UninstallOutcome.RegistryUpdateFailed);
+        vm.InstalledGames.ShouldHaveSingleItem().IsUninstalling.ShouldBeFalse();
+        File.Exists(manifestPath).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task UninstallCommand_UntilTheGameIsUnregistered_BlocksChangingTheDownloadDirectory()
+    {
+        var settings = TestData.SettingsViewModel(global: _globalViewModel);
+        var notifications = 0;
+        settings.BrowseDownloadDirectoryCommand.CanExecuteChanged += (_, _) => notifications++;
+        _messageDialog.Confirm(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<MessageDialogIcon>()).Returns(true);
+        using var temp = new TempDirectoryFixture("uninstall-blocks-directory");
+        var (vm, _) = await CreateSutWithInstalledGameAsync(temp);
+        var allowedWhileUnregistering = true;
+        _contentService.RemoveGameRegistryAsync("Demo").Returns(_ =>
+        {
+            allowedWhileUnregistering = settings.BrowseDownloadDirectoryCommand.CanExecute(null);
+            return Task.CompletedTask;
+        });
+
+        await vm.UninstallCommand.ExecuteAsync("Demo");
+
+        allowedWhileUnregistering.ShouldBeFalse();
+        settings.BrowseDownloadDirectoryCommand.CanExecute(null).ShouldBeTrue();
+        notifications.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Constructor_WhileTheCatalogueIsPending_ShowsTheInstalledGamesAndLetsThemStart()
+    {
+        InitEnglishStrings();
+        var gameDir = _gamesRoot.Combine("Demo");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "binary");
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo")]);
+        var catalogue = PendingCatalogue();
+        var launched = new List<string>();
+
+        using var vm = CreateSut(CreateLibrary(), path => { launched.Add(path); return null; });
+        vm.PlayCommand.Execute("Demo");
+
+        (vm.IsLoading, vm.IsEmpty, vm.IsListVisible).ShouldBe((false, false, true));
+        vm.InstalledGames.Single().IsInCatalogue.ShouldBeFalse();
+        launched.ShouldBe([Path.Combine(gameDir, "Game.exe")]);
+        catalogue.SetResult(CatalogueResult.Failed());
+        await vm.InitialLoadTask;
+    }
+
+    [Fact]
+    public async Task CatalogueArrival_UpdatesTheSameCardsWithoutReloadingTheList()
+    {
+        InitEnglishStrings();
+        var first = TestData.Game(name: "First", version: "2.0.0", logo: "/logos/first.png");
+        var second = TestData.Game(name: "Second", version: "1.0.0");
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "First", id: first.Id), TestData.LocalGame(name: "Second", id: second.Id), TestData.LocalGame(name: "Third")]);
+        var catalogue = PendingCatalogue();
+        var library = CreateLibrary();
+        using var vm = CreateSut(library);
+        var cards = vm.InstalledGames.ToList();
+        cards[1].IsUninstalling = true;
+        using var recorder = new PropertyChangedRecorder(vm);
+
+        catalogue.SetResult(CatalogueResult.Loaded([second, first]));
+        await vm.InitialLoadTask;
+
+        vm.InstalledGames.ShouldBe(cards);
+        recorder.Changes.ShouldBeEmpty();
+        cards.Select(card => (card.HasUpdate, card.UpdateVersion, card.Logo, card.CanSwitchSpecialVersion))
+            .ShouldBe([(true, "2.0.0", "/logos/first.png", true), (false, "", "", false), (false, "", "", false)]);
+        cards[1].IsUninstalling.ShouldBeTrue();
+        library.Games.Single(game => game.Nombre == "First").DownloadStatus = GameDownloadStatus.Extracting;
+        (cards[0].DownloadStatus, cards[0].IsUpdating).ShouldBe((GameDownloadStatus.Extracting, true));
+    }
+
+    [Theory]
+    [InlineData(CatalogueOutcome.Failed)]
+    [InlineData(CatalogueOutcome.Blocked)]
+    public async Task CatalogueArrival_WhenItIsNotAvailable_KeepsTheInstalledGames(CatalogueOutcome outcome)
+    {
+        InitEnglishStrings(autoUpdate: true);
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo")]);
+        var catalogue = PendingCatalogue();
+        using var vm = CreateSut(CreateLibrary());
+        var card = vm.InstalledGames.Single();
+
+        catalogue.SetResult(outcome == CatalogueOutcome.Failed ? CatalogueResult.Failed() : CatalogueResult.Blocked());
+        await vm.InitialLoadTask;
+
+        vm.InstalledGames.ShouldBe([card]);
+        (vm.IsLoading, card.HasUpdate, card.CanSwitchSpecialVersion).ShouldBe((false, false, false));
+    }
+
+    [Fact]
+    public async Task IsEmpty_UntilTheInstalledGamesAreRead_IsFalse()
+    {
+        var localGames = new TaskCompletionSource<List<LocalGameInfo>>();
+        var library = CreateLibrary();
+        _contentService.GetLocalGamesAsync().Returns(localGames.Task);
+        using var vm = CreateSut(library);
+
+        var whileReading = (vm.IsLoading, vm.IsEmpty);
+        localGames.SetResult([]);
+        await vm.InitialLoadTask;
+
+        whileReading.ShouldBe((true, false));
+        (vm.IsLoading, vm.IsEmpty).ShouldBe((false, true));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhileAnotherLoadIsRunning_ShowsTheLastRead()
+    {
+        var library = CreateLibrary();
+        var older = new TaskCompletionSource<List<LocalGameInfo>>();
+        var newer = Task.FromResult<List<LocalGameInfo>>([TestData.LocalGame(name: "New")]);
+        _contentService.GetLocalGamesAsync().Returns(older.Task, newer);
+        using var vm = CreateSut(library);
+
+        var refresh = vm.RefreshAsync();
+        older.SetResult([TestData.LocalGame(name: "Old")]);
+        await Task.WhenAll(vm.InitialLoadTask, refresh);
+
+        vm.InstalledGames.Single().Nombre.ShouldBe("New");
+        vm.IsLoading.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WithoutChanges_KeepsTheSameCardsAndUpdatesTheirPlaytime()
+    {
+        var game = TestData.LocalGame(name: "Demo", id: Guid.NewGuid());
+        _contentService.GetLocalGamesAsync().Returns([game]);
+        var vm = await CreateSutAsync();
+        var card = vm.InstalledGames.Single();
+        _contentService.GetAllPlaytimesAsync().Returns(new Dictionary<Guid, int> { [game.Id] = 7 });
+        using var recorder = new PropertyChangedRecorder(vm);
+
+        await vm.RefreshAsync();
+
+        vm.InstalledGames.ShouldBe([card]);
+        card.PlaytimeMinutes.ShouldBe(7);
+        recorder.Changes.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("2.0.0", null)]
+    [InlineData("1.0.0", "Beta")]
+    public async Task RefreshAsync_WhenTheInstalledVersionChanged_ReplacesTheCard(string version, string? tipo)
+    {
+        var id = Guid.NewGuid();
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", version: "1.0.0", id: id)]);
+        var vm = await CreateSutAsync();
+        _contentService.GetLocalGamesAsync().Returns([new LocalGameInfo { Id = id, Nombre = "Demo", Version = version, Tipo = tipo }]);
+
+        await vm.RefreshAsync();
+
+        var card = vm.InstalledGames.Single();
+        (card.InstalledVersion, card.Tipo).ShouldBe((version, tipo));
+    }
+
+    [Fact]
+    public async Task GameInstalled_WhileTheInstalledGamesAreRead_KeepsTheNewGame()
+    {
+        var library = CreateLibrary();
+        using var vm = CreateSut(library);
+        await vm.InitialLoadTask;
+        var before = new TaskCompletionSource<List<LocalGameInfo>>();
+        _contentService.GetLocalGamesAsync().Returns(before.Task, Task.FromResult<List<LocalGameInfo>>([TestData.LocalGame(name: "Demo")]));
+
+        var refresh = vm.RefreshAsync();
+        GetGameInstalledHandler(library).ShouldNotBeNull().Invoke("Demo", "1.0.0", null);
+        before.SetResult([]);
+        await refresh;
+
+        vm.InstalledGames.Single().Nombre.ShouldBe("Demo");
+        vm.IsListVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task GameInstalled_WithAnEmptyList_AnnouncesThatItIsNoLongerEmpty()
+    {
+        var library = CreateLibrary();
+        using var vm = CreateSut(library);
+        await vm.InitialLoadTask;
+        using var recorder = new PropertyChangedRecorder(vm);
+
+        GetGameInstalledHandler(library).ShouldNotBeNull().Invoke("Demo", "1.0.0", null);
+
+        (vm.IsEmpty, vm.IsListVisible).ShouldBe((false, true));
+        recorder.Changes.ShouldBe([nameof(vm.IsEmpty), nameof(vm.IsListVisible)]);
+    }
+
+    [Fact]
+    public async Task UninstallCoreAsync_WhileTheInstalledGamesAreRead_DoesNotBringTheGameBack()
+    {
+        var game = TestData.LocalGame(name: "Demo");
+        _contentService.GetLocalGamesAsync().Returns([game]);
+        var vm = await CreateSutAsync();
+        var before = new TaskCompletionSource<List<LocalGameInfo>>();
+        _contentService.GetLocalGamesAsync().Returns(before.Task, Task.FromResult<List<LocalGameInfo>>([]));
+
+        var refresh = vm.RefreshAsync();
+        await vm.UninstallCoreAsync("Demo");
+        before.SetResult([game]);
+        await refresh;
+
+        vm.InstalledGames.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DuringAnUninstall_KeepsItsCardUntilItEnds()
+    {
+        _contentService.GetLocalGamesAsync().Returns([TestData.LocalGame(name: "Demo", id: Guid.NewGuid())]);
+        var unregistered = new TaskCompletionSource();
+        _contentService.RemoveGameRegistryAsync("Demo").Returns(unregistered.Task);
+        var vm = await CreateSutAsync();
+        var card = vm.InstalledGames.Single();
+
+        var uninstall = vm.UninstallCoreAsync("Demo");
+        await vm.RefreshAsync();
+        var during = (vm.InstalledGames.Single() == card, card.IsUninstalling);
+        unregistered.SetResult();
+        await uninstall;
+
+        during.ShouldBe((true, true));
+        vm.InstalledGames.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AutoUpdateOnStartup_WhenTheGameIsBeingUninstalled_SkipsItsDownload()
+    {
+        InitEnglishStrings(autoUpdate: true);
+        using var temp = new TempDirectoryFixture("autoupdate-uninstalling");
+        ArrangeAvailableUpdate(temp.Path);
+        var game = TestData.Game(name: "Demo", version: "2.0.0", id: (await _contentService.GetLocalGamesAsync()).Single().Id);
+        var catalogue = PendingCatalogue();
+        var unregistered = new TaskCompletionSource();
+        _contentService.RemoveGameRegistryAsync("Demo").Returns(unregistered.Task);
+        using var vm = CreateSut(CreateLibrary());
+
+        var uninstall = vm.UninstallCoreAsync("Demo");
+        catalogue.SetResult(CatalogueResult.Loaded([game]));
+        await vm.InitialLoadTask;
+        unregistered.SetResult();
+        await uninstall;
+
+        vm.InstalledGames.ShouldBeEmpty();
+        await _downloadService.DidNotReceiveWithAnyArgs().DownloadAsync(default!, default!, default!, default);
+    }
+
+    private TaskCompletionSource<CatalogueResult> PendingCatalogue()
+    {
+        var catalogue = new TaskCompletionSource<CatalogueResult>();
+        _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(catalogue.Task);
+        return catalogue;
+    }
+
+    private GamesViewModel CreateSut(LibraryViewModel library, Func<string, Process?>? launchProcess = null) =>
+        new(_contentService, library, _globalViewModel, _manifestStore, _networkCostService, _messageDialog, _uiDispatcher, _mainWindowState, TimeSpan.Zero, launchProcess);
 }

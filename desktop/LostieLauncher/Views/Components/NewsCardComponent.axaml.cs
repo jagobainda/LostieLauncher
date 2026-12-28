@@ -31,6 +31,7 @@ public partial class NewsCardComponent : UserControl
         base.OnPropertyChanged(change);
 
         if (change.Property == DescriptionProperty) RenderDescription();
+        else if (change.Property == TagProperty) TagBadge.IsVisible = !string.IsNullOrWhiteSpace(Tag);
     }
 
     private void RenderDescription()

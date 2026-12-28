@@ -8,7 +8,8 @@
     <Border Background="{DynamicResource OverlaySubtleBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,10">
         <Grid RowDefinitions="Auto,Auto,Auto">
             <DockPanel Grid.Row="0">
-                <Border Background="{DynamicResource PrimaryFgBrush}" CornerRadius="4" Padding="8,2"
+                <Border x:Name="TagBadge" IsVisible="False"
+                        Background="{DynamicResource PrimaryFgBrush}" CornerRadius="4" Padding="8,2"
                         DockPanel.Dock="Left" VerticalAlignment="Center">
                     <controls:WrappingTextBlock Text="{Binding #Root.Tag}"
                                                 Foreground="{DynamicResource SecondaryFgBrush}"

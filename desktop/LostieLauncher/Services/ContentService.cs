@@ -352,10 +352,10 @@ public class ContentService(
     {
         var gamesRoot = _settingsService.GetGamesRootDirectory();
         var resolved = Path.GetFullPath(Path.Combine(gamesRoot, gameName));
-        var canonicalRoot = Path.GetFullPath(gamesRoot) + Path.DirectorySeparatorChar;
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(resolved));
 
-        if (!resolved.StartsWith(canonicalRoot, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Invalid game directory: '{gameName}' escapes the games root.");
+        if (Path.GetFileName(gameName) != gameName || !string.Equals(parent, Path.GetFullPath(gamesRoot), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Invalid game directory: '{gameName}' is not a folder of the games root.");
 
         return resolved;
     }
@@ -379,7 +379,13 @@ public class ContentService(
         LocalGamesFileLock, LocalGamesFileName, async path =>
         {
             var games = await ReadLocalListAsync<LocalGameInfo>(path).ConfigureAwait(false);
-            if (games is null) return false;
+            if (games is null)
+            {
+                if (!Directory.Exists(Path.GetDirectoryName(path)))
+                    throw new DirectoryNotFoundException($"The games root is not available, so '{gameName}' stays registered.");
+
+                return false;
+            }
 
             Logs.DebugLogManager($"Removing game from registry: {gameName}.");
             List<LocalGameInfo> updated = [.. games.Where(g => !string.Equals(g.Nombre, gameName, StringComparison.OrdinalIgnoreCase))];

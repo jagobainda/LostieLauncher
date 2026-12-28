@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using LostieLauncher.Services;
 using Velopack;
 
 namespace LostieLauncher;
@@ -12,7 +13,7 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        VelopackApp.Build().Run();
+        CreateVelopackApp(new WindowsStartupService()).Run();
 
         var instanceMutex = new Mutex(true, MutexName, out var isNewInstance);
         if (!isNewInstance)
@@ -29,6 +30,10 @@ public static class Program
         BuildAvaloniaApp(() => new App(instanceMutex, showWindowEvent))
             .StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
     }
+
+    internal static VelopackApp CreateVelopackApp(IWindowsStartupService windowsStartupService) => VelopackApp.Build()
+        .SetAutoApplyOnStartup(false)
+        .OnBeforeUninstallFastCallback(_ => windowsStartupService.Disable());
 
     private static AppBuilder BuildAvaloniaApp(Func<App> createApp) => AppBuilder.Configure(createApp).UsePlatformDetect();
 

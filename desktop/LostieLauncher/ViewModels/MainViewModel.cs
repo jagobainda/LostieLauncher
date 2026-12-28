@@ -23,6 +23,7 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsFaqsActive))]
     [NotifyPropertyChangedFor(nameof(IsSettingsActive))]
     [NotifyPropertyChangedFor(nameof(IsRefreshVisible))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshDataCommand))]
     public partial ObservableObject CurrentViewModel { get; set; } = null!;
 
     public bool IsHomeActive => CurrentViewModel is HomeViewModel;
@@ -49,7 +50,7 @@ public partial class MainViewModel : ObservableObject
         _settingsViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SettingsViewModel.Strings)) UpdateCurrentTitle(CurrentViewModel);
-            if (e.PropertyName == nameof(SettingsViewModel.DownloadDirectory)) _ = ReloadCatalogueAsync();
+            if (e.PropertyName == nameof(SettingsViewModel.DownloadDirectory)) OnDownloadDirectoryChanged();
         };
 
         _globalViewModel.PropertyChanged += (_, e) =>
@@ -79,6 +80,12 @@ public partial class MainViewModel : ObservableObject
 
         _homeViewModel.BackgroundRefreshCompleted += OnHomeBackgroundRefreshCompleted;
         if (_homeViewModel.IsOfflineMode) _libraryViewModel.IsOfflineMode = true;
+    }
+
+    private void OnDownloadDirectoryChanged()
+    {
+        _ = _gamesViewModel.ReloadFromNewDirectoryAsync();
+        _ = _libraryViewModel.RefreshAsync();
     }
 
     private void OnOfflineModeChanged()
@@ -221,7 +228,8 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private bool CanRefreshData() => !_globalViewModel.IsDownloading &&
+    private bool CanRefreshData() => IsRefreshVisible &&
+        !_globalViewModel.IsDownloading &&
         !_globalViewModel.IsRefreshing &&
         !_homeViewModel.IsLoading &&
         !_libraryViewModel.IsLoading &&

@@ -35,6 +35,7 @@ public interface IStrings
     public string UninstallNotFoundMessage { get; }
     public string UninstallErrorTitle { get; }
     public string UninstallErrorMessage { get; }
+    public string UninstallErrorSeveralMessage { get; }
     public string UninstallRegistryErrorMessage { get; }
     public string UninstallBlockedTitle { get; }
     public string UninstallBlockedMessage { get; }
@@ -173,6 +174,7 @@ public class Esp : IStrings
     public string UninstallNotFoundMessage => "No se encontraron los archivos del juego, pero se ha limpiado el registro de la lista.";
     public string UninstallErrorTitle => "Error al desinstalar";
     public string UninstallErrorMessage => "No se pudieron borrar todos los archivos de {0}. El juego se ha quitado de tu lista, pero queda esto en el disco:\n\n{1}\n\n¿Quieres abrir su ubicación para borrarlo a mano?";
+    public string UninstallErrorSeveralMessage => "No se pudieron borrar todos los archivos de {0}. El juego se ha quitado de tu lista, pero quedan {2} elementos en el disco, dentro de:\n\n{1}\n\n¿Quieres abrir esa ubicación para borrarlos a mano?";
     public string UninstallRegistryErrorMessage => "No se pudo actualizar el registro local para quitar {0} de tu lista. Comprueba los permisos de la carpeta de descargas e inténtalo de nuevo.";
     public string UninstallBlockedTitle => "No se pudo desinstalar";
     public string UninstallBlockedMessage => "No se ha podido borrar ningún archivo de {0}, así que sigue instalado y en tu lista. Algo lo está bloqueando:\n\n{1}\n\nCierra los programas que puedan estar usándolo e inténtalo de nuevo. ¿Quieres abrir su ubicación?";
@@ -311,6 +313,7 @@ public class Eng : IStrings
     public string UninstallNotFoundMessage => "The game files were not found, but the entry has been cleaned up from the list.";
     public string UninstallErrorTitle => "Uninstall error";
     public string UninstallErrorMessage => "Some files of {0} could not be deleted. The game has been removed from your list, but this is still on disk:\n\n{1}\n\nDo you want to open its location to delete it manually?";
+    public string UninstallErrorSeveralMessage => "Some files of {0} could not be deleted. The game has been removed from your list, but {2} items are still on disk, inside:\n\n{1}\n\nDo you want to open that location to delete them manually?";
     public string UninstallRegistryErrorMessage => "Could not update the local registry to remove {0} from your list. Check the download folder permissions and try again.";
     public string UninstallBlockedTitle => "Could not uninstall";
     public string UninstallBlockedMessage => "No file of {0} could be deleted, so it is still installed and in your list. Something is blocking it:\n\n{1}\n\nClose any program that may be using it and try again. Do you want to open its location?";
@@ -449,6 +452,7 @@ public class Cat : IStrings
     public string UninstallNotFoundMessage => "No s'han trobat els fitxers del joc, però s'ha netejat el registre de la llista.";
     public string UninstallErrorTitle => "Error en desinstal·lar";
     public string UninstallErrorMessage => "No s'han pogut esborrar tots els fitxers de {0}. El joc s'ha tret de la teva llista, però queda això al disc:\n\n{1}\n\nVols obrir la seva ubicació per esborrar-ho a mà?";
+    public string UninstallErrorSeveralMessage => "No s'han pogut esborrar tots els fitxers de {0}. El joc s'ha tret de la teva llista, però queden {2} elements al disc, dins de:\n\n{1}\n\nVols obrir aquesta ubicació per esborrar-los a mà?";
     public string UninstallRegistryErrorMessage => "No s'ha pogut actualitzar el registre local per treure {0} de la teva llista. Comprova els permisos de la carpeta de descàrregues i torna-ho a provar.";
     public string UninstallBlockedTitle => "No s'ha pogut desinstal·lar";
     public string UninstallBlockedMessage => "No s'ha pogut esborrar cap fitxer de {0}, així que continua instal·lat i a la teva llista. Alguna cosa el bloqueja:\n\n{1}\n\nTanca els programes que el puguin estar utilitzant i torna-ho a provar. Vols obrir la seva ubicació?";
@@ -587,6 +591,7 @@ public class Eus : IStrings
     public string UninstallNotFoundMessage => "Jokoaren fitxategiak ez dira aurkitu, baina zerrenda garbi utzi da.";
     public string UninstallErrorTitle => "Desinstalazio errorea";
     public string UninstallErrorMessage => "Ezin izan dira {0} jokoaren fitxategi guztiak ezabatu. Jokoa zerrendatik kendu da, baina hau diskoan dago oraindik:\n\n{1}\n\nBere kokapena ireki nahi duzu eskuz ezabatzeko?";
+    public string UninstallErrorSeveralMessage => "Ezin izan dira {0} jokoaren fitxategi guztiak ezabatu. Jokoa zerrendatik kendu da, baina {2} elementu daude oraindik diskoan, hemen:\n\n{1}\n\nKokapen hori ireki nahi duzu eskuz ezabatzeko?";
     public string UninstallRegistryErrorMessage => "Ezin izan da tokiko erregistroa eguneratu {0} zure zerrendatik kentzeko. Egiaztatu deskarga karpetaren baimenak eta saiatu berriro.";
     public string UninstallBlockedTitle => "Ezin izan da desinstalatu";
     public string UninstallBlockedMessage => "Ezin izan da {0} jokoaren fitxategirik ezabatu, beraz instalatuta jarraitzen du eta zure zerrendan dago. Zerbaitek blokeatzen du:\n\n{1}\n\nItxi erabiltzen ari daitezkeen programak eta saiatu berriro. Bere kokapena ireki nahi duzu?";
@@ -725,6 +730,7 @@ public class Gal : IStrings
     public string UninstallNotFoundMessage => "Non se atoparon os ficheiros do xogo, pero limpouse o rexistro da lista.";
     public string UninstallErrorTitle => "Erro ao desinstalar";
     public string UninstallErrorMessage => "Non se puideron borrar todos os ficheiros de {0}. O xogo quitouse da túa lista, pero queda isto no disco:\n\n{1}\n\nQueres abrir a súa localización para borralo a man?";
+    public string UninstallErrorSeveralMessage => "Non se puideron borrar todos os ficheiros de {0}. O xogo quitouse da túa lista, pero quedan {2} elementos no disco, dentro de:\n\n{1}\n\nQueres abrir esa localización para borralos a man?";
     public string UninstallRegistryErrorMessage => "Non se puido actualizar o rexistro local para quitar {0} da túa lista. Comproba os permisos do cartafol de descargas e téntao de novo.";
     public string UninstallBlockedTitle => "Non se puido desinstalar";
     public string UninstallBlockedMessage => "Non se puido borrar ningún ficheiro de {0}, así que segue instalado e na túa lista. Algo o está bloqueando:\n\n{1}\n\nPecha os programas que poidan estar usándoo e téntao de novo. Queres abrir a súa localización?";
@@ -863,6 +869,7 @@ public class Por : IStrings
     public string UninstallNotFoundMessage => "Os arquivos do jogo não foram encontrados, mas o registro foi limpo da lista.";
     public string UninstallErrorTitle => "Erro ao desinstalar";
     public string UninstallErrorMessage => "Não foi possível apagar todos os arquivos de {0}. O jogo foi removido da sua lista, mas isto ainda está no disco:\n\n{1}\n\nDeseja abrir a localização para apagá-lo manualmente?";
+    public string UninstallErrorSeveralMessage => "Não foi possível apagar todos os arquivos de {0}. O jogo foi removido da sua lista, mas {2} itens ainda estão no disco, dentro de:\n\n{1}\n\nDeseja abrir essa localização para apagá-los manualmente?";
     public string UninstallRegistryErrorMessage => "Não foi possível atualizar o registro local para remover {0} da sua lista. Verifique as permissões da pasta de downloads e tente novamente.";
     public string UninstallBlockedTitle => "Não foi possível desinstalar";
     public string UninstallBlockedMessage => "Não foi possível apagar nenhum arquivo de {0}, portanto ele continua instalado e na sua lista. Algo o está bloqueando:\n\n{1}\n\nFeche os programas que possam estar usando-o e tente novamente. Deseja abrir a localização?";
@@ -1001,6 +1008,7 @@ public class Val : IStrings
     public string UninstallNotFoundMessage => "No s'han trobat els fitxers del joc, però s'ha netejat el registre de la llista.";
     public string UninstallErrorTitle => "Error en desinstal·lar";
     public string UninstallErrorMessage => "No s'han pogut esborrar tots els fitxers de {0}. El joc s'ha tret de la teua llista, però queda això en el disc:\n\n{1}\n\nVols obrir la seua ubicació per a esborrar-ho a mà?";
+    public string UninstallErrorSeveralMessage => "No s'han pogut esborrar tots els fitxers de {0}. El joc s'ha tret de la teua llista, però queden {2} elements en el disc, dins de:\n\n{1}\n\nVols obrir eixa ubicació per a esborrar-los a mà?";
     public string UninstallRegistryErrorMessage => "No s'ha pogut actualitzar el registre local per a traure {0} de la teua llista. Comprova els permisos de la carpeta de descàrregues i torna-ho a provar.";
     public string UninstallBlockedTitle => "No s'ha pogut desinstal·lar";
     public string UninstallBlockedMessage => "No s'ha pogut esborrar cap fitxer de {0}, així que continua instal·lat i en la teua llista. Alguna cosa el bloqueja:\n\n{1}\n\nTanca els programes que el puguen estar utilitzant i torna-ho a provar. Vols obrir la seua ubicació?";
@@ -1139,6 +1147,7 @@ public class Fra : IStrings
     public string UninstallNotFoundMessage => "Les fichiers du jeu n'ont pas été trouvés, mais l'entrée a été supprimée de la liste.";
     public string UninstallErrorTitle => "Erreur de désinstallation";
     public string UninstallErrorMessage => "Certains fichiers de {0} n'ont pas pu être supprimés. Le jeu a été retiré de votre liste, mais ceci reste sur le disque :\n\n{1}\n\nVoulez-vous ouvrir son emplacement pour le supprimer manuellement ?";
+    public string UninstallErrorSeveralMessage => "Certains fichiers de {0} n'ont pas pu être supprimés. Le jeu a été retiré de votre liste, mais {2} éléments restent sur le disque, dans :\n\n{1}\n\nVoulez-vous ouvrir cet emplacement pour les supprimer manuellement ?";
     public string UninstallRegistryErrorMessage => "Impossible de mettre à jour le registre local pour retirer {0} de votre liste. Vérifiez les permissions du dossier de téléchargement et réessayez.";
     public string UninstallBlockedTitle => "Impossible de désinstaller";
     public string UninstallBlockedMessage => "Aucun fichier de {0} n'a pu être supprimé, il est donc toujours installé et dans votre liste. Quelque chose le bloque :\n\n{1}\n\nFermez les programmes qui pourraient l'utiliser et réessayez. Voulez-vous ouvrir son emplacement ?";

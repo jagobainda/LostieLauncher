@@ -1,9 +1,11 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
+using LostieLauncher.Controls;
 using LostieLauncher.Models;
 using LostieLauncher.Views.Components;
 
@@ -20,7 +22,7 @@ public class NewsCardComponentTests(AvaloniaApplicationFixture fixture)
         var texts = card.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).Take(3);
 
         texts.ShouldBe(["Guide", "05 Dec 2026", "Patch"]);
-        Shown(card).ShouldBe("Visit lostie.gg/anil now.");
+        Shown(card).ShouldBe("Visit lostie.gg/\u2060anil now.");
         window.Close();
     });
 
@@ -35,7 +37,8 @@ public class NewsCardComponentTests(AvaloniaApplicationFixture fixture)
             ("lostie.gg/anil", "https://lostie.gg/anil"),
             ("https://lostie.example/2026/a(b", "https://lostie.example/2026/a(b"),
             ("www.lostie.es", "https://www.lostie.es/")]);
-        Shown(card).ShouldBe("See lostie.gg/anil, https://lostie.example/\u20602026/a\u200B(b) and www.lostie.es.");
+        Shown(card).ShouldBe("See lostie.gg/\u2060anil, https://\u2060lostie.example/\u20602026/\u2060a\u200B(b) and www.lostie.es.");
+        NameOf(card).ShouldBe("See lostie.gg/anil, https://lostie.example/2026/a(b) and www.lostie.es.");
         window.Close();
     });
 
@@ -67,12 +70,10 @@ public class NewsCardComponentTests(AvaloniaApplicationFixture fixture)
     });
 
     [Theory]
-    [InlineData(327, 181.03)]
-    [InlineData(328, 181.03)]
-    [InlineData(329, 163.74)]
-    [InlineData(402, 163.74)]
-    [InlineData(403, 163.74)]
-    [InlineData(404, 146.45)]
+    [InlineData(387.9, 181.03)]
+    [InlineData(387.92, 163.74)]
+    [InlineData(441.47, 163.74)]
+    [InlineData(441.49, 146.45)]
     public Task Card_WhenALineFitsByHundredthsOfAPixel_HasTheExpectedHeight(double textWidth, double height) => fixture.Dispatch(() =>
     {
         var (window, card) = Show("Descarga (https://lostiefangames.blogspot.com/2026/12/pokemon-anil-v4.html), y luego www.lostie.es/juegos/pokemon_anil_version_definitiva/2026 o \"lostie.gg/a+b,c;d=e%20f~g\".");
@@ -84,6 +85,86 @@ public class NewsCardComponentTests(AvaloniaApplicationFixture fixture)
         (card.DescriptionText.Bounds.Width, card.Bounds.Height).ShouldSatisfyAllConditions(
             size => size.Width.ShouldBe(textWidth, 0.001),
             size => size.Height.ShouldBe(height, 0.02));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData("https://github.com/jagobainda/LostieLauncher at the start of the text")]
+    [InlineData("In the middle of the text, https://github.com/jagobainda/LostieLauncher is a link")]
+    [InlineData("Several (https://github.com/jagobainda/LostieLauncher), https://lostie.gg/anil/2026/; and \"www.lostie.es/games/(anil)/+1\".")]
+    public Task Description_AtEachWidth_OnlyBreaksTheUrlsThatDoNotFitInALine(string description) => fixture.Dispatch(() =>
+    {
+        const double GluedPunctuation = 12;
+        var (window, card) = Show(description);
+        var text = card.DescriptionText.Children.OfType<TextBlock>().Single();
+        card.HorizontalAlignment = HorizontalAlignment.Left;
+        card.Width = 2000;
+        window.Width = 2100;
+        window.UpdateLayout();
+        List<Rect> LinesOf(TextLink link) => [.. text.TextLayout.HitTestTextRange(link.Start, link.Length)];
+        var links = card.DescriptionText.Links.Select(link => (Link: link, LinesOf(link).ShouldHaveSingleItem().Width)).ToList();
+        var problems = new List<string>();
+
+        for (var width = 60; width < 420; width++)
+        {
+            card.Width = width + 32;
+            window.UpdateLayout();
+
+            foreach (var (link, linkWidth) in links)
+            {
+                var lines = LinesOf(link);
+                if (lines.Count > 1 && linkWidth + GluedPunctuation < width) problems.Add($"broken at {width}");
+                if (lines.Count == 1 && linkWidth > width) problems.Add($"not broken at {width}");
+            }
+            if (text.TextLayout.TextLines.Any(line => line.Width > width)) problems.Add($"overflows at {width}");
+            if (string.Concat(text.TextLayout.TextLines.SelectMany(line => line.TextRuns).Select(run => run.Text)) != Shown(card)) problems.Add($"cut at {width}");
+        }
+
+        problems.ShouldBeEmpty();
+        window.Close();
+    });
+
+    [Fact]
+    public Task Description_WhenTheUrlFitsByHundredthsOfAPixel_KeepsItWholeInTheNextLine() => fixture.Dispatch(() =>
+    {
+        var (window, card) = Show("Visit https://github.com/jagobainda/LostieLauncher");
+        var text = card.DescriptionText.Children.OfType<TextBlock>().Single();
+        var url = text.TextLayout.HitTestTextRange(card.DescriptionText.Links.Single().Start, int.MaxValue / 2).Single().Width;
+
+        var lines = new[] { 0.01, -0.01 }.Select(margin =>
+        {
+            card.Width = url + margin + 32;
+            window.UpdateLayout();
+            return text.TextLayout.TextLines.Count;
+        }).ToList();
+
+        lines.ShouldBe([2, 3]);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("  ", false)]
+    [InlineData("Guide", true)]
+    public Task Tag_WhenItIsBlank_LeavesNoBadgeNorGap(string? tag, bool isShown) => fixture.Dispatch(() =>
+    {
+        TestData.SettingsViewModel();
+        var fromTheStart = new NewsCardComponent { Tag = tag!, Title = "Patch" };
+        var changed = new NewsCardComponent { Tag = "Before", Title = "Patch" };
+        var untouched = new NewsCardComponent { Title = "Patch" };
+        var window = ThemedWindow.Create(new StackPanel { Children = { fromTheStart, changed, untouched } }, AppTheme.Volcarona);
+        window.Show();
+
+        changed.Tag = tag!;
+        window.UpdateLayout();
+
+        foreach (var card in new[] { fromTheStart, changed })
+        {
+            card.TagBadge.IsEffectivelyVisible.ShouldBe(isShown);
+            (card.Bounds.Height > untouched.Bounds.Height).ShouldBe(isShown);
+        }
+        untouched.TagBadge.IsVisible.ShouldBeFalse();
         window.Close();
     });
 

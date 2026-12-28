@@ -8,7 +8,7 @@ using System.Diagnostics;
 
 namespace LostieLauncher.ViewModels;
 
-public partial class GamesViewModel : ObservableObject, IDisposable
+public partial class GamesViewModel : ObservableObject, ILoadingViewModel, IDisposable
 {
     private readonly IContentService _contentService;
     private readonly LibraryViewModel _libraryViewModel;
@@ -25,6 +25,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     private const string HelpFolderName = "ayuda";
     private static readonly TimeSpan DefaultUninstallDeparture = GameCardTakeoverPolicy.EjectLoop + GameCardTakeoverPolicy.TakeoverFade;
     private readonly TimeSpan _uninstallDeparture;
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private int _localChanges;
     private bool _disposed;
 
     public event Action? NavigateToLibraryRequested;
@@ -84,10 +86,19 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         _launchProcess = launchProcess;
         _libraryViewModel.GameInstalled += OnGameInstalled;
         _libraryViewModel.PropertyChanged += OnLibraryPropertyChanged;
-        InitialLoadTask = LoadInstalledGamesAsync(waitForLibrary: true);
+        InitialLoadTask = LoadAndAutoUpdateAsync();
     }
 
-    public async Task RefreshAsync() => await LoadInstalledGamesAsync(waitForLibrary: false);
+    public Task RefreshAsync() => LoadInstalledGamesAsync();
+
+    public Task ReloadFromNewDirectoryAsync()
+    {
+        _localChanges++;
+        IsLoading = true;
+        DetachAllRemoteSubscriptions();
+        InstalledGames = [];
+        return LoadInstalledGamesAsync();
+    }
 
     public void Dispose()
     {
@@ -103,8 +114,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
     {
         if (e.PropertyName != nameof(LibraryViewModel.Games)) return;
 
-        foreach (var installed in InstalledGames)
-            AttachRemoteProgress(installed, FindLibraryGame(installed.Nombre, installed.Id));
+        foreach (var installed in InstalledGames) LinkToCatalogue(installed);
     }
 
     private async void OnGameInstalled(string gameName, string version, string? tipo)
@@ -128,6 +138,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
                 AttachRemoteProgress(info, remote);
                 InstalledGames.Add(info);
+                OnLocalGamesChanged();
             });
 
             if (!updated) return;
@@ -140,23 +151,25 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task LoadInstalledGamesAsync(bool waitForLibrary = true)
+    private async Task LoadInstalledGamesAsync()
     {
-        IsLoading = true;
+        await _loadGate.WaitAsync();
+        IsLoading = InstalledGames.Count == 0;
 
         try
         {
-            if (waitForLibrary) await _libraryViewModel.LibraryLoadedTask;
+            int changes;
+            List<LocalGameInfo> localGames;
+            Dictionary<Guid, int> playtimes;
 
-            var localGames = await _contentService.GetLocalGamesAsync();
-            var playtimes = await _contentService.GetAllPlaytimesAsync();
+            do
+            {
+                changes = _localChanges;
+                localGames = await _contentService.GetLocalGamesAsync();
+                playtimes = await _contentService.GetAllPlaytimesAsync();
+            } while (changes != _localChanges);
 
-            DetachAllRemoteSubscriptions();
-            List<InstalledGameInfo> installed = [.. localGames.Select(local => BuildInstalledGameInfo(local, playtimes))];
-            foreach (var info in installed)
-                AttachRemoteProgress(info, FindLibraryGame(info.Nombre, info.Id));
-
-            InstalledGames = new ObservableCollection<InstalledGameInfo>(installed);
+            ShowInstalledGames(localGames, playtimes);
             Logs.DebugLogManager($"Installed games loaded: {InstalledGames.Count} games.");
         }
         catch (Exception ex)
@@ -166,12 +179,47 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         finally
         {
             IsLoading = false;
+            _loadGate.Release();
         }
+    }
 
-        if (!waitForLibrary || !SettingsViewModel.Instance.AutoUpdate) return;
+    private void ShowInstalledGames(List<LocalGameInfo> localGames, IReadOnlyDictionary<Guid, int> playtimes)
+    {
+        List<InstalledGameInfo> installed = [.. localGames.Select(local => ReuseOrBuildInstalledGameInfo(local, playtimes))];
+
+        DetachAllRemoteSubscriptions();
+        foreach (var info in installed) LinkToCatalogue(info);
+
+        if (!installed.SequenceEqual(InstalledGames)) InstalledGames = new ObservableCollection<InstalledGameInfo>(installed);
+    }
+
+    private InstalledGameInfo ReuseOrBuildInstalledGameInfo(LocalGameInfo local, IReadOnlyDictionary<Guid, int> playtimes)
+    {
+        var info = BuildInstalledGameInfo(local, playtimes);
+        var shown = FindInstalledGame(local.Nombre);
+        if (shown is null || (shown.Id, shown.InstalledVersion, shown.Tipo) != (info.Id, info.InstalledVersion, info.Tipo)) return info;
+
+        shown.PlaytimeMinutes = info.PlaytimeMinutes;
+        shown.HasHelpFolder = info.HasHelpFolder;
+        return shown;
+    }
+
+    private void OnLocalGamesChanged()
+    {
+        _localChanges++;
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(IsListVisible));
+    }
+
+    private async Task LoadAndAutoUpdateAsync()
+    {
+        await LoadInstalledGamesAsync();
+        await _libraryViewModel.LibraryLoadedTask;
+
+        if (!SettingsViewModel.Instance.AutoUpdate) return;
         foreach (var game in InstalledGames.Where(g => g.HasUpdate && !g.IsSpecialVersion).ToList())
         {
-            if (!InstalledGames.Contains(game)) continue;
+            if (!InstalledGames.Contains(game) || game.IsUninstalling) continue;
 
             var cost = _networkCostService.GetInternetConnectionCost();
             if (cost != NetworkCost.Unmetered)
@@ -193,23 +241,33 @@ public partial class GamesViewModel : ObservableObject, IDisposable
 
     internal InstalledGameInfo BuildInstalledGameInfo(LocalGameInfo local, IReadOnlyDictionary<Guid, int> playtimes)
     {
-        var remote = FindLibraryGame(local.Nombre, local.Id);
-        var hasUpdate = remote != null && VersionUtils.IsNewerVersion(remote.Version, local.Version);
-        var playtimeMinutes = local.Id != Guid.Empty && playtimes.TryGetValue(local.Id, out var pt) ? pt : 0;
-
-        return new InstalledGameInfo
+        var info = new InstalledGameInfo
         {
             Id = local.Id,
             Nombre = local.Nombre,
             InstalledVersion = local.Version,
-            HasUpdate = hasUpdate,
-            UpdateVersion = hasUpdate && remote != null ? remote.Version : string.Empty,
-            Logo = remote?.Logo ?? string.Empty,
             Tipo = local.Tipo,
-            IsInCatalogue = remote != null,
-            PlaytimeMinutes = playtimeMinutes,
+            PlaytimeMinutes = local.Id != Guid.Empty && playtimes.TryGetValue(local.Id, out var pt) ? pt : 0,
             HasHelpFolder = SafeHasHelpFolder(local.Nombre)
         };
+        SyncCatalogueData(info, FindLibraryGame(info.Nombre, info.Id));
+        return info;
+    }
+
+    private static void SyncCatalogueData(InstalledGameInfo installed, GameInfo? remote)
+    {
+        var hasUpdate = remote is not null && VersionUtils.IsNewerVersion(remote.Version, installed.InstalledVersion);
+        installed.HasUpdate = hasUpdate;
+        installed.UpdateVersion = hasUpdate && remote is not null ? remote.Version : string.Empty;
+        installed.Logo = remote?.Logo ?? string.Empty;
+        installed.IsInCatalogue = remote is not null;
+    }
+
+    private void LinkToCatalogue(InstalledGameInfo installed)
+    {
+        var remote = FindLibraryGame(installed.Nombre, installed.Id);
+        SyncCatalogueData(installed, remote);
+        AttachRemoteProgress(installed, remote);
     }
 
     private GameInfo? FindLibraryGame(string gameName, Guid id = default) =>
@@ -604,7 +662,10 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var result = await UninstallCoreAsync(gameName);
+        UninstallResult result;
+        _globalViewModel.IsUninstalling = true;
+        try { result = await UninstallCoreAsync(gameName); }
+        finally { _globalViewModel.IsUninstalling = false; }
 
         switch (result.Outcome)
         {
@@ -617,7 +678,8 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 break;
 
             case UninstallOutcome.FilesLeftBehind:
-                var openFolder = _messageDialog.Confirm(strings.UninstallErrorTitle, string.Format(strings.UninstallErrorMessage, gameName, result.BlockingPath), MessageDialogIcon.Error);
+                var leftoverMessage = result.RemainingEntries == 1 ? strings.UninstallErrorMessage : strings.UninstallErrorSeveralMessage;
+                var openFolder = _messageDialog.Confirm(strings.UninstallErrorTitle, string.Format(leftoverMessage, gameName, result.BlockingPath, result.RemainingEntries), MessageDialogIcon.Error);
                 if (openFolder == true) OpenLeftoverLocation(result.BlockingPath);
                 break;
 
@@ -654,7 +716,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
         target?.IsUninstalling = true;
 
         var deletion = folderExisted
-            ? await Task.Run(() => DirectoryRemover.Delete(path))
+            ? await Task.Run(() => DirectoryRemover.Delete(path, continuePastBlocked: true))
             : new DirectoryDeletionResult(Deleted: true, Attempts: 0);
 
         var blockingPath = deletion.BlockingPath ?? path;
@@ -670,7 +732,7 @@ public partial class GamesViewModel : ObservableObject, IDisposable
                 return new UninstallResult(UninstallOutcome.NothingDeleted, blockingPath);
             }
 
-            Logs.ErrorLogManager($"Uninstall could not delete every file of '{gameName}' after {deletion.Attempts} attempt(s). Blocked at: {blockingPath}. Unregistering the game anyway so the user is not left with an entry that cannot be launched or removed.");
+            Logs.ErrorLogManager($"Uninstall could not delete every file of '{gameName}' after {deletion.Attempts} attempt(s): {deletion.RemainingEntries} item(s) left. Blocked at: {blockingPath}. Unregistering the game anyway so the user is not left with an entry that cannot be launched or removed.");
         }
 
         try
@@ -693,14 +755,13 @@ public partial class GamesViewModel : ObservableObject, IDisposable
             target.IsUninstalling = false;
             DetachRemoteSubscription(target);
             InstalledGames.Remove(target);
-            OnPropertyChanged(nameof(IsEmpty));
-            OnPropertyChanged(nameof(IsListVisible));
+            OnLocalGamesChanged();
         }
 
         var libraryGame = FindLibraryGame(gameName);
         libraryGame?.DownloadStatus = GameDownloadStatus.Available;
 
-        if (!deletion.Deleted) return new UninstallResult(UninstallOutcome.FilesLeftBehind, blockingPath);
+        if (!deletion.Deleted) return new UninstallResult(UninstallOutcome.FilesLeftBehind, deletion.RemainingEntries == 1 ? blockingPath : path, deletion.RemainingEntries);
 
         Logs.InfoLogManager($"Game uninstalled: {gameName}.");
         return new UninstallResult(folderExisted ? UninstallOutcome.Completed : UninstallOutcome.FilesNotFound);

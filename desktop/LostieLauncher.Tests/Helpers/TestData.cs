@@ -23,7 +23,8 @@ public static class TestData
         AppSettings? initial = null,
         ISettingsService? settingsService = null,
         GlobalViewModel? global = null,
-        IWindowsStartupService? windowsStartupService = null)
+        IWindowsStartupService? windowsStartupService = null,
+        IUpdateService? updateService = null)
     {
         if (settingsService is null)
         {
@@ -35,7 +36,7 @@ public static class TestData
             settingsService,
             windowsStartupService ?? Substitute.For<IWindowsStartupService>(),
             global ?? new GlobalViewModel(new SynchronousUiDispatcher()),
-            Substitute.For<IUpdateService>(),
+            updateService ?? Substitute.For<IUpdateService>(),
             Substitute.For<IDownloadLocationService>(),
             Substitute.For<IDownloadLocationNotifier>(),
             Substitute.For<IMessageDialog>(),

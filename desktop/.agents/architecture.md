@@ -21,9 +21,16 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
 
 ## Composition root and adapters
 
-- [Program.cs](../LostieLauncher/Program.cs) is the entry point. Keep
-  `VelopackApp.Build().Run()` as its first statement: it handles the install
-  and update hooks. `App` then builds the container and opens the first window.
+- [Program.cs](../LostieLauncher/Program.cs) is the entry point. Keep running
+  `VelopackApp` as the first statement of `Main`, where `vpk` looks for the
+  call: it handles the install, update and uninstall hooks. `App` then builds
+  the container and opens the first window.
+- `CreateVelopackApp` turns off applying downloaded updates at startup. A
+  package is downloaded before asking, so a declined one stays on disk; with
+  the Velopack default, the next start or a second instance would install it.
+- The uninstall hook removes the `Run` registry value. It runs without the
+  container, so `Main` creates its `WindowsStartupService`, and Velopack kills
+  the process if the hook takes too long.
 - Register services, ViewModels and `MainWindow` as singletons in
   [DependencyInjection.cs](../LostieLauncher/Core/DependencyInjection.cs).
 - Use the named `IHttpClientFactory` clients: `Content`, `SecurityFlag`,
@@ -34,7 +41,9 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
 - `App.Services` is the existing composition-root service locator. Do not
   extend its use. `SettingsViewModel.Instance` is an existing legacy accessor;
   do not add equivalent static accessors.
-- Wrap Velopack with `IUpdateGateway` / `VelopackUpdateGateway`.
+- Wrap Velopack with `IUpdateGateway` / `VelopackUpdateGateway`. Its downloader
+  applies the check and download inactivity timeouts of `UpdateOptions`, because
+  Velopack's own never ends a download whose body stalls.
   `IUpdateNotifier` / `UpdateNotifier` and `IDownloadLocationNotifier` /
   `DownloadLocationNotifier` isolate dialogs from service orchestration.
 - ViewModels reach dialogs and the desktop through the same kind of adapter:
@@ -54,6 +63,21 @@ table are relative to [LostieLauncher/](../LostieLauncher/).
   `ShutdownWarningPolicy`, `DownloadPathUtils` and `VersionUtils` as examples.
 - Log through `Logs` in `Utils/LogUtils.cs`: debug for diagnostic detail,
   info for lifecycle and user decisions, error for failures.
+
+## Uninstalling games
+
+- `GetGameDirectory` only accepts the name of a direct folder of the games root.
+- `DirectoryRemover` stops each attempt at the first blocked item. Only the
+  uninstall passes `continuePastBlocked`, which deletes everything else; the
+  installer must not, because a blocked `.old` may be the only complete copy.
+  Links are removed without following them.
+- If items are left but at least one was deleted, folders included, the game is
+  unregistered and the message says how many are left and where. If none was
+  deleted, the game stays registered.
+- If the registry cannot be updated, or the games root is missing, the game
+  keeps its registry entry and its manifest, even if its files were deleted.
+- `GlobalViewModel.IsUninstalling` disables changing the download directory
+  during an uninstall.
 
 For ViewModel conventions and asynchronous state updates, read
 [mvvm-and-threading.md](mvvm-and-threading.md).

@@ -68,4 +68,33 @@ public class StringsTests
         message.ShouldContain("1.2.3");
         message.ShouldNotBe(string.Format(strings.UpdateAvailableMessage, "1.2.3"));
     }
+
+    [Theory]
+    [InlineData(typeof(Esp))]
+    [InlineData(typeof(Eng))]
+    [InlineData(typeof(Cat))]
+    [InlineData(typeof(Eus))]
+    [InlineData(typeof(Gal))]
+    [InlineData(typeof(Por))]
+    [InlineData(typeof(Val))]
+    [InlineData(typeof(Fra))]
+    public void UninstallErrorSeveralMessage_InEveryLanguage_NamesTheGameTheFolderAndTheCount(Type stringsType)
+    {
+        var strings = (IStrings)Activator.CreateInstance(stringsType)!;
+
+        var message = string.Format(strings.UninstallErrorSeveralMessage, "Demo", @"C:\games\folder", 27);
+
+        message.ShouldContain("Demo");
+        message.ShouldContain(@"C:\games\folder");
+        message.ShouldContain("27");
+        message.ShouldNotContain("{");
+    }
+
+    [Fact]
+    public void UninstallErrorSeveralMessage_IsTranslatedInEveryLanguage()
+    {
+        IStrings[] catalogues = [new Esp(), new Eng(), new Cat(), new Eus(), new Gal(), new Por(), new Val(), new Fra()];
+
+        catalogues.Select(strings => strings.UninstallErrorSeveralMessage).Distinct().Count().ShouldBe(catalogues.Length);
+    }
 }

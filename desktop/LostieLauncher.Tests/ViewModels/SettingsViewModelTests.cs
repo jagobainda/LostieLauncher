@@ -481,6 +481,34 @@ public class SettingsViewModelTests(AvaloniaApplicationFixture fixture)
         _updateService.DidNotReceive().NotifyDownloadInProgress();
     }
 
+    [Fact]
+    public async Task CheckForUpdates_WhileAnotherCheckRuns_DoesNotStartASecondOne()
+    {
+        var vm = CreateSut();
+        var check = new TaskCompletionSource();
+        _updateService.CheckForUpdatesAsync(true).Returns(check.Task);
+
+        var executions = Enumerable.Range(0, 3).Select(_ => vm.CheckForUpdatesCommand.ExecuteAsync(null)).ToList();
+        await _updateService.Received(1).CheckForUpdatesAsync(true);
+        check.SetResult();
+        await Task.WhenAll(executions);
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        await _updateService.Received(2).CheckForUpdatesAsync(true);
+    }
+
+    [Fact]
+    public async Task CheckForUpdates_WhenTheCheckFails_AllowsAnotherOne()
+    {
+        var vm = CreateSut();
+        _updateService.CheckForUpdatesAsync(true).Returns(Task.FromException(new InvalidOperationException("boom")), Task.CompletedTask);
+
+        await Should.ThrowAsync<InvalidOperationException>(() => vm.CheckForUpdatesCommand.ExecuteAsync(null));
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        await _updateService.Received(2).CheckForUpdatesAsync(true);
+    }
+
     [Theory]
     [InlineData("0.9.3", "v0.9.3")]
     [InlineData("0.9.3-pre.2", "v0.9.3-pre.2")]
@@ -506,4 +534,51 @@ public class SettingsViewModelTests(AvaloniaApplicationFixture fixture)
 
         current.ShouldMatch(@"^v\d+\.\d+\.\d+(-pre\.\d+)?$");
     }
+
+    [Fact]
+    public Task Constructor_WhenTheDownloadDriveIsMissing_KeepsTheStoredSettings() => fixture.Dispatch(() =>
+    {
+        _settingsService.GetGamesRootDirectory().Returns(@"Q:\Juegos\LostieLauncher");
+        _settingsService.When(s => s.EnsureGamesRootDirectoryExists()).Do(_ => throw new DirectoryNotFoundException());
+
+        var vm = CreateSut(new AppSettings { DownloadDirectory = @"Q:\Juegos", HasSeenWelcome = true });
+
+        vm.HasSeenWelcome.ShouldBeTrue();
+        vm.DownloadDirectory.ShouldBe(@"Q:\Juegos");
+        vm.GamesRootDirectory.ShouldBe(@"Q:\Juegos\LostieLauncher");
+        _settingsService.DidNotReceive().Save(Arg.Any<AppSettings>());
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task SavedSettings_AfterEveryChangeWithoutTheDownloadDrive_KeepTheDirectoryAndTheWelcomeFlag(bool hasSeenWelcome) => fixture.Dispatch(() =>
+    {
+        using var temp = new TempDirectoryFixture("settings-missing-drive");
+        var unavailableDrive = temp.Combine("drive");
+        File.WriteAllText(unavailableDrive, string.Empty);
+        var stored = Path.Combine(unavailableDrive, "Juegos");
+        File.WriteAllText(temp.Combine("launcher_settings.json"),
+            System.Text.Json.JsonSerializer.Serialize(new AppSettings { DownloadDirectory = stored, HasSeenWelcome = hasSeenWelcome }));
+
+        using (var service = new SettingsService(temp.Path, temp.Combine("legacy.json"), TimeSpan.FromMinutes(1)))
+        {
+            var vm = TestData.SettingsViewModel(settingsService: service);
+            vm.HasSeenWelcome.ShouldBe(hasSeenWelcome);
+            vm.Language = AppLanguage.Eng;
+            vm.Theme = AppTheme.Empoleon;
+            vm.StartMinimized = true;
+            vm.MarkWelcomeSeen();
+            vm.Theme = AppSettings.DefaultTheme;
+        }
+
+        using var restarted = new SettingsService(temp.Path, temp.Combine("legacy.json"), TimeSpan.FromMinutes(1));
+        var saved = restarted.Load();
+        saved.Language.ShouldBe(AppLanguage.Eng);
+        saved.DownloadDirectory.ShouldBe(stored);
+        saved.HasSeenWelcome.ShouldBeTrue();
+        File.Delete(unavailableDrive);
+        TestData.SettingsViewModel(settingsService: restarted).GamesRootDirectory.ShouldBe(Path.Combine(stored, "LostieLauncher"));
+        Directory.Exists(Path.Combine(stored, "LostieLauncher")).ShouldBeTrue();
+    });
 }

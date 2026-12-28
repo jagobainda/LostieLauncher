@@ -7,12 +7,21 @@ public partial class InstalledGameInfo : ObservableObject
     public Guid Id { get; init; }
     public string Nombre { get; init; } = string.Empty;
     public string InstalledVersion { get; init; } = string.Empty;
-    public bool HasUpdate { get; init; }
-    public string UpdateVersion { get; init; } = string.Empty;
-    public string Logo { get; init; } = string.Empty;
     public string? Tipo { get; init; }
     public bool IsSpecialVersion => !string.IsNullOrEmpty(Tipo);
-    public bool IsInCatalogue { get; init; }
+
+    [ObservableProperty]
+    public partial bool HasUpdate { get; set; }
+
+    [ObservableProperty]
+    public partial string UpdateVersion { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string Logo { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSwitchSpecialVersion))]
+    public partial bool IsInCatalogue { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSwitchSpecialVersion))]

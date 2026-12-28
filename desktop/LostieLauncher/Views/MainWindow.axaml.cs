@@ -2,12 +2,19 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using LostieLauncher.ViewModels;
 
 namespace LostieLauncher.Views;
 
 public partial class MainWindow : Window
 {
+    private const uint EnterSizeMoveMessage = 0x0231;
+    private const uint ExitSizeMoveMessage = 0x0232;
+
+    private readonly Size _size;
+    private (PixelRect WorkingArea, PixelSize Size) _fitted;
+    private bool _isDragged;
     private bool _placed;
 
     public MainWindow()
@@ -18,6 +25,13 @@ public partial class MainWindow : Window
         this.EnableKeyboardToolTips();
         this.KeepFocusWhenScrolling();
         this.MoveFocusOutOfHiddenControls();
+        _size = new Size(Width, Height);
+        Screens.Changed += (_, _) => FitToScreen();
+        PositionChanged += (_, _) =>
+        {
+            if (!_isDragged) Dispatcher.UIThread.Post(() => FitToScreen());
+        };
+        Win32Properties.AddWndProcHookCallback(this, FitAfterDragging);
     }
 
     public MainWindow(MainViewModel viewModel) : this()
@@ -33,6 +47,32 @@ public partial class MainWindow : Window
         _placed = true;
 
         base.Show();
+        FitToScreen();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == IsVisibleProperty || change.Property == WindowStateProperty) this.ResetToolTips();
+        if (change.Property == WindowStateProperty) Dispatcher.UIThread.Post(() => FitToScreen());
+    }
+
+    internal nint FitAfterDragging(nint window, uint message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message is EnterSizeMoveMessage or ExitSizeMoveMessage) _isDragged = message == EnterSizeMoveMessage;
+        if (message == ExitSizeMoveMessage) Dispatcher.UIThread.Post(() => FitToScreen(wasDragged: true));
+
+        return 0;
+    }
+
+    private void FitToScreen(bool wasDragged = false)
+    {
+        if (_isDragged || !IsVisible || WindowState == WindowState.Minimized || (Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+
+        var size = this.ResizeWithin(screen, _size);
+        if (size != _fitted.Size || (!wasDragged && screen.WorkingArea != _fitted.WorkingArea)) this.MoveInside(screen.WorkingArea, size);
+        _fitted = (screen.WorkingArea, size);
     }
 
     private void RegisterShortcuts(MainViewModel vm)

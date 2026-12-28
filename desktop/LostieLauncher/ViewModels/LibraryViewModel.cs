@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 namespace LostieLauncher.ViewModels;
 
-public partial class LibraryViewModel : ObservableObject
+public partial class LibraryViewModel : ObservableObject, ILoadingViewModel
 {
     private readonly IContentService _contentService;
     private readonly ISettingsService _settingsService;

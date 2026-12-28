@@ -9,8 +9,9 @@ using System.Text.Json;
 namespace LostieLauncher.Tests.ViewModels;
 
 [Collection(AvaloniaCollection.Name)]
-public class LibraryViewModelTests
+public class LibraryViewModelTests : IDisposable
 {
+    private readonly TempDirectoryFixture _gamesRoot = new("library-view-model");
     private readonly IContentService _contentService = Substitute.For<IContentService>();
     private readonly ISettingsService _settingsService = Substitute.For<ISettingsService>();
     private readonly IDownloadService _downloadService = Substitute.For<IDownloadService>();
@@ -30,6 +31,12 @@ public class LibraryViewModelTests
 
         _downloadLocation.Probe(Arg.Any<string>())
             .Returns(ci => DirectoryProbeResult.Usable(ci.Arg<string>()));
+    }
+
+    public void Dispose()
+    {
+        _gamesRoot.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     private LibraryViewModel CreateSut(DownloadOptions? downloadOptions = null) => new(
@@ -299,9 +306,9 @@ public class LibraryViewModelTests
                 calls.Add((ci.ArgAt<string>(0), ci.ArgAt<string>(1)));
                 return Task.FromResult(DownloadResult.Cancelled());
             });
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([
             TestData.Game(name: "Alpha", version: "1.0.0"),
             TestData.Game(name: "Bravo", version: "1.0.0"),
@@ -346,9 +353,9 @@ public class LibraryViewModelTests
                 }
                 return DownloadResult.Cancelled();
             });
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
 
         var vm = CreateSut();
@@ -382,9 +389,9 @@ public class LibraryViewModelTests
                 fetches++;
                 return Task.FromResult(DownloadResult.Succeeded());
             });
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
 
         var vm = CreateSut();
@@ -402,10 +409,10 @@ public class LibraryViewModelTests
     public async Task StartUpdate_WhenTheDownloadDirectoryCannotFinalizeFiles_NeverStartsTheTransfer()
     {
         InitEnglishStrings();
-        var root = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root");
+        var root = _gamesRoot.Path;
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadLocation.Probe(Arg.Any<string>())
             .Returns(ci => new DirectoryProbeResult(DirectoryProbeOutcome.CannotRename, ci.Arg<string>(), "UnauthorizedAccessException: Access to the path is denied."));
@@ -430,10 +437,10 @@ public class LibraryViewModelTests
     public async Task StartUpdate_ProbesTheFolderTheArchiveIsFinalizedIn()
     {
         InitEnglishStrings();
-        var root = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root");
+        var root = _gamesRoot.Path;
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
@@ -523,10 +530,10 @@ public class LibraryViewModelTests
     public async Task ResumingPausedGame_RunsThePreFlightAgain()
     {
         InitEnglishStrings();
-        var root = Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root");
+        var root = _gamesRoot.Path;
         _settingsService.GetGamesRootDirectory().Returns(root);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
@@ -559,9 +566,9 @@ public class LibraryViewModelTests
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
             .Returns<Task<DownloadResult>>(_ => { attempts++; throw new IOException("boom"); });
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
 
         var vm = CreateSut();
@@ -1304,9 +1311,9 @@ public class LibraryViewModelTests
         InitEnglishStrings();
         var idA = Guid.NewGuid();
         var idB = Guid.NewGuid();
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DownloadResult.Cancelled()));
@@ -1447,9 +1454,9 @@ public class LibraryViewModelTests
     [Fact]
     public async Task StartSessionAsync_AfterCatalogueReload_UpdatesTheCurrentCardInGames()
     {
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DownloadResult.Cancelled()));
@@ -1476,9 +1483,9 @@ public class LibraryViewModelTests
     public async Task RefreshAsync_SilentReloadInFlightWhenDownloadStarts_DoesNotReplaceGames()
     {
         InitEnglishStrings();
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         var releaseDownload = new TaskCompletionSource<DownloadResult>();
         _downloadService
             .DownloadAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<DownloadProgressInfo>>(), Arg.Any<CancellationToken>())
@@ -1534,9 +1541,9 @@ public class LibraryViewModelTests
                 }
                 return Task.FromResult(DownloadResult.Cancelled());
             });
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(
             CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]),
             CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
@@ -1574,9 +1581,9 @@ public class LibraryViewModelTests
     public async Task RefreshAsync_WithActiveDownload_PreservesDownloadingStateAndRoutesProgressToNewCard()
     {
         InitEnglishStrings();
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         var releaseDownload = new TaskCompletionSource<DownloadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         IProgress<DownloadProgressInfo>? capturedProgress = null;
         _downloadService
@@ -1651,9 +1658,9 @@ public class LibraryViewModelTests
                 calls.Add(ci.ArgAt<string>(0));
                 return Task.FromResult(DownloadResult.Cancelled());
             });
-        _settingsService.GetGamesRootDirectory().Returns(Path.Combine(Path.GetTempPath(), "LostieLauncherTests-root"));
+        _settingsService.GetGamesRootDirectory().Returns(_gamesRoot.Path);
         _contentService.GetGameDirectory(Arg.Any<string>())
-            .Returns(ci => Path.Combine(Path.GetTempPath(), "LostieLauncherTests-extract", ci.Arg<string>()!));
+            .Returns(ci => _gamesRoot.Combine(ci.Arg<string>()));
         _contentService.GetGamesAsync(Arg.Any<bool>()).Returns(
             CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]),
             CatalogueResult.Loaded([TestData.Game(name: "Alpha", version: "1.0.0")]));
